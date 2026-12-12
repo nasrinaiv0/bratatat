@@ -1,3 +1,4 @@
+import { effects } from './effects.js'
 import { asset } from './assets.js'
 const image = (src) => {
   const img = new Image()
@@ -12,6 +13,8 @@ export function arena({
   gun,
   state,
   stream,
+  location,
+  cue,
   tone,
   icon,
   Pause,
@@ -66,6 +69,7 @@ export function arena({
     labels = [],
     beam = null
   const get = (s) => root.querySelector(s)
+  root.style.backgroundImage = 'url("' + asset(location[0]) + '")'
   root.hidden = false
   root.innerHTML = `<video muted playsinline autoplay></video><div class="shade"></div><img id="blaster" src="${asset('fps')}" alt=""><canvas></canvas>
  <div class="hud"><button class="square" aria-label="${duel ? 'Leave' : 'Pause'}">${icon(duel ? X : Pause)}</button>
@@ -80,6 +84,7 @@ export function arena({
     health = get('#health'),
     points = get('.points'),
     tip = get('.tip')
+  const fx = effects(c, motion)
   if (stream) video.srcObject = stream
   else video.hidden = true
   blaster.style.filter = gun.povFilter
@@ -134,9 +139,9 @@ export function arena({
         : elapsed < 0
           ? duel
             ? 'Duel • ' + Math.ceil(-elapsed / 1000)
-            : practice
-              ? 'Practice'
-              : 'Wave ' + wave
+            : stream
+              ? 'Camera'
+              : location[1]
           : duel && elapsed >= 45000
             ? 'Scoring…'
             : elapsed < 3300
@@ -219,7 +224,7 @@ export function arena({
   function reload() {
     if (paused || ended || reloadUntil || ammo === max) return
     reloadUntil = elapsed + 950
-    tone(180, 0.34, 520, 'triangle')
+    cue('reload')
   }
   function burst(x, y, color, num) {
     if (!motion) num = Math.min(4, num)
@@ -249,8 +254,7 @@ export function arena({
     shot = elapsed
     nextShot = elapsed + rate
     ammo--
-    tone(610 - gun.base * 36, 0.115, 55, 'triangle', 0.2)
-    tone(145, 0.09, 32, 'sawtooth', 0.045)
+    cue('shot', gun.base)
     beam = { x: aimX, y: aimY }
     let best = Infinity,
       target
@@ -268,7 +272,7 @@ export function arena({
       target.flash = elapsed
       if (!duel && [3, 4, 6].includes(gun.base)) target.hp -= 2
       else target.hp--
-      burst(x, y, '#56ffef', 12)
+      if (target.hp > 0) burst(x, y, '#56ffef', 12)
       if (target.hp <= 0) {
         drones.splice(drones.indexOf(target), 1)
         kills++
@@ -290,8 +294,9 @@ export function arena({
             (combo > 1 && !duel ? '  ×' + combo : ''),
           t: elapsed,
         })
-        burst(x, y, '#ffab46', 24)
-        tone(620 + combo * 90, 0.22, 1350 + combo * 65)
+        fx.explode(x, y, position(target).r, elapsed)
+        cue('boom', target.boss)
+        cue('combo', combo)
       }
     } else burst(aimX, aimY, '#bc96ff', 4)
     if (!ammo) reload()
@@ -348,19 +353,38 @@ export function arena({
     const recoil = clamp(1 - (elapsed - shot) / 120, 0, 1)
     const offsetX = motion ? (aimX / W - 0.5) * W * 0.17 : 0,
       offsetY = motion ? (aimY / H - 0.5) * H * 0.09 : 0
+    // Transform the flash anchor with the sprite, including the recovery arc.
+    const dip =
+      motion && reloadUntil
+        ? Math.sin(Math.PI * clamp((reloadUntil - elapsed) / 950, 0, 1))
+        : 0
+    const degrees = motion ? recoil * 3 + dip * 11 : 0
+    const angle = (degrees * Math.PI) / 180
+    const dx = offsetX,
+      dy =
+        offsetY +
+        (motion ? recoil * 23 + Math.sin(elapsed / 530) * 3 : 0) +
+        dip * blaster.offsetHeight * 0.36
+    const localX = -blaster.offsetWidth * 0.939,
+      localY = -blaster.offsetHeight * 0.85
     muzzleX =
-      W - blaster.offsetWidth * 0.94 + W * (H > W ? 0.34 : 0.1) + offsetX
+      blaster.offsetLeft +
+      blaster.offsetWidth +
+      dx +
+      localX * Math.cos(angle) -
+      localY * Math.sin(angle)
     muzzleY =
-      H - blaster.offsetHeight * 0.91 + H * (H > W ? 0.03 : 0.11) + offsetY
-    blaster.style.transform =
-      'translate(' +
-      offsetX +
-      'px,' +
-      (offsetY + (motion ? recoil * 23 + Math.sin(elapsed / 530) * 3 : 0)) +
-      'px) rotate(' +
-      (motion ? recoil * 3 : 0) +
-      'deg)'
-    if (reloadUntil) blaster.style.transform += ' translateY(36%) rotate(12deg)'
+      blaster.offsetTop +
+      blaster.offsetHeight +
+      dy +
+      localX * Math.sin(angle) +
+      localY * Math.cos(angle)
+    blaster.style.transform = `translate(${dx}px,${dy}px) rotate(${degrees}deg)`
+    if (motion)
+      blaster.style.filter =
+        recoil > 0
+          ? `${gun.povFilter} brightness(${1 + 0.32 * recoil * recoil})`
+          : gun.povFilter
     for (const d of drones) {
       const { x, y, r, age } = position(d)
       c.save()
@@ -400,13 +424,13 @@ export function arena({
     }
     if (beam && recoil) {
       c.save()
-      c.globalAlpha = recoil
+      c.globalAlpha = motion ? recoil ** 3 * 0.66 : 0.16
       c.beginPath()
       c.moveTo(muzzleX, muzzleY)
       c.lineTo(beam.x, beam.y)
       c.strokeStyle = 'hsl(' + gun.h + ' 100% 75%)'
-      c.lineWidth = 7 * scale
-      c.shadowColor = '#49eeff'
+      c.lineWidth = 3 * scale
+      c.shadowColor = '#ffab4a'
       c.shadowBlur = 16
       c.stroke()
       c.strokeStyle = 'white'
@@ -414,6 +438,9 @@ export function arena({
       c.stroke()
       c.restore()
     }
+    if (beam && recoil)
+      fx.flash(muzzleX, muzzleY, beam, recoil ** 1.5, scale, shot)
+    fx.render(elapsed)
     sparks = sparks.filter((p) => elapsed - p.t < 420)
     for (const p of sparks) {
       const t = (elapsed - p.t) / 1000

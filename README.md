@@ -27,3 +27,9 @@ With the server running on port 3000, Python Playwright and Chromium installed, 
 Run `python tests/mobile.py` to check a simulated camera, stream cleanup, settings, matchmaking cancellation, and hit targets across eight viewport sizes. This does not verify camera hardware or permissions on a physical phone. The standalone test supplies the downloaded HTML as the sole response while the browser is offline.
 
 Run `python tests/glass.py` to check for borderless buttons in desktop and phone layouts across the lobby, armory, ranks, dialogs, and game.
+
+## Philippine arenas and sound
+
+Select **Arena** in the lobby to switch between Mayon Volcano, El Nido’s Big Lagoon, the Chocolate Hills, Batad’s rice terraces, Neon City and your live camera. The four Philippine scenes are generated landscape illustrations inspired by real places. Drone Rush and Practice use your saved selection. Online duels use the city by default. The solo maps are included in both offline editions.
+
+Settings includes a master volume slider and independent sound and motion switches. Shot, impact and reward sounds are synthesized locally. Turning motion off disables flash bursts, camera kick, blast clouds and animated recharge movement. Use `python tests/locations.py` with the local server running to verify offline scene changes and hit registration.

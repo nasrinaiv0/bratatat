@@ -1,3 +1,4 @@
+import { makeAudio } from './audio.js'
 import { asset } from './assets.js'
 import '@fontsource/exo-2/latin-900-italic.css'
 import '@fontsource/exo-2/latin-800.css'
@@ -31,6 +32,7 @@ import {
   Search,
   Radio,
   Flame,
+  MapPin,
 } from 'lucide'
 import { crest, finish as colorFinish } from './finishes.js'
 import { arena } from './arena.js'
@@ -52,6 +54,8 @@ const state = {
   wins: 0,
   owned: [0, 1, 2, 3, 4, 5, 6],
   gun: 0,
+  scene: 0,
+  volume: 72,
   sound: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   camera: false,
@@ -71,28 +75,20 @@ const save = () => {
     toast('Storage unavailable • Progress lasts this session')
   }
 }
-let ctx
-function tone(
-  hz = 500,
-  duration = 0.09,
-  end = hz * 1.3,
-  type = 'sine',
-  volume = 0.07,
-) {
-  if (!state.sound || !window.AudioContext) return
-  ctx ??= new AudioContext()
-  if (ctx.state === 'suspended') ctx.resume()
-  const oscillator = ctx.createOscillator(),
-    gain = ctx.createGain(),
-    t = ctx.currentTime
-  oscillator.frequency.value = hz
-  oscillator.frequency.exponentialRampToValueAtTime(end, t + duration)
-  oscillator.type = type
-  gain.gain.value = volume
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-  oscillator.connect(gain).connect(ctx.destination)
-  oscillator.start()
-  oscillator.stop(t + duration)
+const { tone, cue, volume } = makeAudio(state)
+const locations = [
+  ['mayon', 'Mayon Volcano', 'Albay'],
+  ['palawan', 'Big Lagoon', 'El Nido, Palawan'],
+  ['bohol', 'Chocolate Hills', 'Bohol'],
+  ['banaue', 'Batad Terraces', 'Banaue, Ifugao'],
+  ['sky', 'Neon City', 'Rooftop'],
+]
+function locationPicker() {
+  pop(
+    'locations',
+    'Choose arena',
+    `<div class="scenes">${locations.map(([file, name, region], i) => `<button class="scene" data-a="scene:${i}" aria-pressed="${!state.camera && state.scene === i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!state.camera && state.scene === i ? icon(Check) : ''}</button>`).join('')}<button class="scene live" data-a="scene:5" aria-pressed="${state.camera}">${icon(Camera, 30)}<div><strong>Camera</strong><small>Live surroundings</small></div>${state.camera ? icon(Check) : ''}</button></div><p>Choose a backdrop for Drone Rush and Practice. Camera video stays on this device.</p>`,
+  )
 }
 let toastTimer
 function toast(message) {
@@ -252,6 +248,7 @@ function lobby() {
   if (!quick.includes(g.id)) quick[3] = g.id
   return `<div class="lobby">
  <button class="profile" data-a="Ranks">${badge(rank())}<div><strong>${ranks[rank()]}</strong>${starRow()}<small>${state.rating.toLocaleString('en-US')} MMR</small></div>${icon(ChevronRight, 17)}</button>
+ ${mode === 1 ? '' : `<button class="place" data-a="locations" aria-label="Choose arena">${icon(MapPin, 19)}<span><small>ARENA</small><strong>${state.camera ? 'Camera' : locations[state.scene][1]}</strong></span>${icon(ChevronDown, 16)}</button>`}
  <div class="display"><div class="float">${weapon(g, 'hero')}</div></div>
  <button aria-label="Previous weapon" class="arrow prev" data-a="prev">${icon(ChevronLeft, 34)}</button>
  <button aria-label="Next weapon" class="arrow next" data-a="next">${icon(ChevronRight, 34)}</button>
@@ -372,9 +369,19 @@ function settings() {
           `<button class="option" data-a="${key}" aria-pressed="${state[key]}">${icon(ico)}${title}<i class="switch"></i></button>`,
       )
       .join('') +
-      `<p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
+      `<label class="volume">Volume<input type="range" min="0" max="100" value="${state.volume}"><span>${state.volume}%</span></label><p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
   )
 }
+dialog.addEventListener('input', (e) => {
+  if (e.target.type !== 'range') return
+  state.volume = Number(e.target.value)
+  e.target.nextElementSibling.textContent = state.volume + '%'
+  volume()
+  save()
+})
+dialog.addEventListener('change', (e) => {
+  if (e.target.type === 'range') cue('tap')
+})
 function equip(id) {
   if (!state.owned.includes(id)) return
   state.gun = id
@@ -432,7 +439,7 @@ async function start() {
     pop(
       'camera',
       'Camera mode',
-      '<p>Allow camera access to play over your surroundings.</p><button class="secondary wide" data-a="city">Use city arena</button>',
+      '<p>Allow camera access to play over your surroundings.</p><button class="secondary wide" data-a="city">Use selected arena</button>',
     )
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -449,7 +456,7 @@ async function start() {
     }
     dialog.close()
     modal = ''
-    if (!cameraStream) toast('Camera unavailable • Using city arena')
+    if (!cameraStream) toast('Camera unavailable • Using selected arena')
   }
   if (mode !== 1) return launch()
   if (window.brAssets || location.protocol === 'file:') {
@@ -495,6 +502,8 @@ function launch(info = {}) {
     gun: collection[state.gun],
     state,
     stream: cameraStream,
+    location: locations[mode === 1 ? 4 : state.scene],
+    cue,
     tone,
     icon,
     Pause,
@@ -551,7 +560,8 @@ function finish({
   )
   save()
   home()
-  tone(395, 0.5, 780)
+  if (rank() > previous || result === 1) cue('win')
+  else tone(395, 0.5, 780)
   pop(
     'result',
     practice
@@ -574,7 +584,7 @@ function finish({
 function act(action) {
   const [a, value] = action.split(':'),
     id = Number(value)
-  tone()
+  if (a !== 'sound') cue(a === 'start' ? 'start' : 'tap')
   if (['Play', 'Armory', 'Ranks'].includes(a)) {
     page = a
     render()
@@ -642,6 +652,10 @@ function act(action) {
     case 'motion':
     case 'camera':
       state[a] = !state[a]
+      if (a === 'sound') {
+        volume()
+        if (state.sound) cue('tap')
+      }
       save()
       render()
       if (modal === 'settings') settings()
@@ -657,6 +671,16 @@ function act(action) {
     case 'close':
       if (modal === 'queue') stopCamera()
       close()
+      break
+    case 'locations':
+      locationPicker()
+      break
+    case 'scene':
+      state.camera = id === 5
+      if (!state.camera) state.scene = id
+      save()
+      close()
+      render()
       break
     case 'modes':
       pop(
