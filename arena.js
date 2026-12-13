@@ -1,569 +1,242 @@
-import { effects } from './effects.js'
+import {pilotStats,aircraft} from './pilots.js'
+import {mapOf,destination,districts,hiddenByBlock} from './districts.js'
+import {move} from './movement.js'
+import { battlefield,chasePose } from './view3d.js'
+import { controls } from './controls.js'
+import {cameraControls} from './tilt.js'
+import { optics } from './sight.js'
 import { asset } from './assets.js'
-const image = (src) => {
-  const img = new Image()
-  img.src = asset(src)
-  return img
+import {clip,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
+
+// Render effects locally. The server owns the clock, damage, ammo, team scans,
+// movement limits and points in online rounds.
+export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,district,look,getGun,cue,tone,finish,pause}){
+ const root=document.getElementById('game')
+ root.hidden=false
+ const online=!!info.game,seat=info.seat??0
+ let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':'solo',[createPilot(0,0,gun.id,state.drone,state.name,false,look)],district)
+ const mine=()=>g.players[seat]
+ let p=online?{...mine()}:mine()
+ let W,H,raf,paused=false,leaving=false,stopped=false
+ let last=performance.now(),sync=last,reported=g.t,count=info.countdown||0
+ let lastShot=-1000,phase=0,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
+ const others=new Map()
+ const def=stats(gun.id)
+ const hint=(text,n=1400)=>{message=text;expires=g.t+n}
+ let thirdView=state.thirdPerson&&!stream,previousDistrict=g.district
+ const canFly=!!g.district&&!g.titan&&(!online||g.type==='squad'&&info.owner)
+ const ui=controls({root,online,gun,mods,state,pause,cue,game:g,canFly,live:!!stream,
+  doCommand(id){
+   if(!p.hp||paused||g.trip)return
+   if(id==='view'&&!stream){
+    thirdView=!thirdView
+    cue('tap');hint(thirdView?'Third person':'First person',730);return
+   }
+   if(id==='skill'){
+    if(p.skillReady>g.t)return hint('Ability charging',740)
+    if(online)queued.skill=true
+    else ability(g,p)
+   }
+   if(id==='flight'&&canFly){
+    if(g.flightReady>g.t)return hint('Flight ready in '+Math.ceil((g.flightReady-g.t)/1000)+'s',990)
+    if(online){if(g.length-g.t<14500)return hint('Flight unavailable near match end');queued.flight=true}
+    else board(g,p)
+   }
+  },
+  doReload(){
+    if(!p.hp||paused||p.charge)return
+    if(p.ammo===def.capacity)return hint('Ammo full',650)
+    if(online)queued.reload=true
+    else reload(g,p)
+  },
+  doDeploy(){
+    if(!p.hp||paused)return
+    if(p.ready>g.t)return hint('Drone ready in '+Math.ceil((p.ready-g.t)/1000)+'s',940)
+    if(online)queued.deploy=true
+    else deploy(g,p)
+  }})
+ const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint):null
+ if(sensor)root.querySelector('#center').onclick=()=>{sensor.center(p);cue('tap')}
+ const scene=root.querySelector('.scenery'),video=root.querySelector('video')
+ scene.style.backgroundImage='url("'+asset(location[0])+'")'
+ if(stream){
+  video.srcObject=stream
+  video.play().then(()=>{scene.hidden=true}).catch(()=>{video.hidden=true})
+ }else video.hidden=true
+ const surface=stream?video:scene
+ const fallback=root.querySelector('.no-gl')
+ const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion)
+ const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun)
+ fallback.style.filter=gun.tier?gun.povFilter:'grayscale(1)'
+ function fit(){
+  W=root.clientWidth;H=root.clientHeight
+  ui.resize(W,H);world?.fit(W,H);lens.resize(W,H)
+ }
+ fit()
+ const watch=new ResizeObserver(fit)
+ watch.observe(root)
+ if(!online&&!g.titan)hint(mode===2?'Practice  •  Unlimited shields':mode===4?'Camera Rush  •  Turn to aim':(mapOf(g)?.area||location[1])+'  •  Survive the swarm',2450)
+ if(!world&&g.district)hint('3D graphics unavailable  •  Simplified view',2700)
+
+ function receive(msg){
+   if(stopped||!msg.game)return
+   sync=performance.now();g=msg.game;count=msg.countdown||0;reported=g.t
+   const server=mine()
+   if(g.district!==previousDistrict||server.vehicle>=0||p.vehicle>=0||!p.hp||!server.hp||Math.hypot(server.x-p.x,server.z-p.z)>2.3){
+     p={...server}
+     if(p.vehicle<0||g.district!==previousDistrict)ui.clear()
+     previousDistrict=g.district
+   }else{
+     const {x,z,yaw,pitch}=p
+     p={...server,x,z,yaw,pitch}
+   }
+   pending.push(...g.events)
+   if(pending.length>200)pending=pending.slice(-200)
+   if(g.over)complete()
+ }
+ function packet(){
+   if(leaving||!p.hp||!ready)return {...readyInput(),yaw:p.yaw,pitch:p.pitch}
+   const packet={...latest,yaw:p.yaw,pitch:p.pitch,...queued}
+   queued={}
+   return packet
+ }
+ function collect(dt){
+   const list=[]
+   function add(data){
+    const prior=others.get(data.key)
+    if(prior&&online&&Math.hypot(data.x-prior.x,data.z-prior.z)<4){
+     const a=1-Math.exp(-dt/47)
+     for(const axis of ['x','y','z'])data[axis]=prior[axis]+a*(data[axis]-prior[axis])
+    }
+    list.push(data)
+    if(online)others.set(data.key,data)
+   }
+   for(const o of g.drones)add({...o,key:'target'+(o.id%32),tier:o.kind==='boss'?4:o.kind==='armor'?2:0,ally:false})
+   for(const r of g.players){
+     if(!r.hp)continue
+     const ally=r.team===p.team
+     if(r.id!==seat)add({...r,key:'pilot'+r.id,kind:'pilot',tier:r.drone,size:1.04,ally})
+     if(r.flight>g.t&&r.wing?.hp)add({...r.wing,key:'wing'+r.id,ally,companion:true,name:ally?droneBay[r.drone].name:'Drone'})
+   }
+   return list
+ }
+ function feedback(e){
+  if(e.n<=cursor)return
+  cursor=e.n
+  lens.event(e)
+  const me=e.from===seat
+  switch(e.type){
+    case 'foot':ui.buzz(36);tone(88,.2,38,'triangle',.14);break
+    case 'danger':tone(330,.49,210,'triangle',.19);break
+    case 'quake':cue('boom');ui.buzz(82);break
+    case 'phase':cue('scan');hint('Phase '+e.phase);break
+    case 'land':cue('start');hint('Arrived  •  '+mapOf(g).area,1600);break
+    case 'board':cue('scan');break
+    case 'ability':
+     if(e.team===p.team){cue('scan');ui.buzz(35);hint(pilotStats(g.players[e.from].look).skill,1140)}
+     break
+    case 'fire':
+     if(me){lastShot=g.t;cue(mods.silencer?'quiet':'shot',gun.base);ui.buzz(14)}
+     else if(e.team!==p.team)cue('flyby')
+     break
+    case 'reload':if(me)cue('reload');break
+    case 'loaded':if(me)tone(670,.08,866);break
+    case 'escape':cue('shock');ui.buzz(60);hint('Drone escaped  −1',820);break
+    case 'wound':cue('shock');ui.buzz(52);hint(mode===2?'Incoming fire':'Hit  −1',700);break
+    case 'hit':
+     if(me)cue('hit')
+     if(e.to===seat){cue('shock');ui.buzz(45)}
+     break
+    case 'burst':
+     cue('boom',e.kind==='boss')
+     if(me&&e.streak){
+       cue('combo',e.streak)
+       if(e.streak>1)hint('Combo ×'+e.streak,870)
+       if(e.kind==='medic')hint('+1 shield',900)
+     }
+     if(e.to===seat+50)hint('Drone down',1300)
+     break
+    case 'clear':cue('win');hint('Wave '+(e.wave-1)+' cleared  •  +1 shield',1700);break
+    case 'boss':cue('shock');hint('Boss incoming',1340);break
+    case 'deploy':
+     if(e.team===p.team){
+       cue('scan');hint((me?droneBay[p.drone].name+' online':'Team scan')+'  •  Enemies revealed',1420)
+     }
+     break
+    case 'zap':cue('wing');break
+    case 'respawn':if(me){cue('start');hint('Shield active',1260)}break
+  }
+ }
+ function complete(){
+   if(stopped)return
+   const final=mine()
+   finish({victory:g.victory,shots:final.shots||0,hits:final.hits||0,wave:g.wave,kills:final.kills,score:final.score,peakCombo:final.best,cleared:g.wave-1,
+    mine:g.scores[final.team],theirs:g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==final.team)):g.scores[1-final.team],rival:info.roster?.find(o=>o.id!==seat)?.rating??1000})
+ }
+ function tick(now){
+  if(stopped)return
+  raf=requestAnimationFrame(tick)
+  if(paused)return
+  const dt=clip(now-last,0,110);last=now
+  const countdown=online?Math.max(0,count-(now-sync)):0
+  if(online)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
+  if(!ready&&!countdown){ready=true;if(online)cue('start')}
+  const sway=sensor?.step(p,dt)
+  const aim=ui.read(p,leaving||!ready||!p.hp?0:dt)
+  const input=ready&&p.hp&&!leaving?aim.input:readyInput()
+  if(online){
+    latest={...input}
+    for(const flag of ['tap','jump','crouch','ride'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
+    if(ready&&p.hp&&p.vehicle<0&&!g.trip){
+     move(p,input,dt,mapOf(g),g.t)
+     const actual=mine()
+     const forecast={...actual,yaw:p.yaw}
+     move(forecast,input,clip(now-sync,0,105),mapOf(g),g.t)
+     const w=1-Math.exp(-dt/100)
+     p.x+=(forecast.x-p.x)*w;p.z+=(forecast.z-p.z)*w
+    }
+  }else{
+    p.input=input
+    step(g,dt)
+    if(g.over)return complete()
+  }
+  const all=collect(dt)
+  const city=mapOf(g)
+  const units=city?all.filter(u=>!hiddenByBlock(city,p,u)):all
+  if(g.trip||p.vehicle>=0){aim.sniper=false;aim.mag=1;aim.laser=false}
+  const third=!!world&&(p.vehicle>=0||thirdView&&!aim.sniper)
+  const eye=chasePose(p,city,third)
+  root.dataset.view=p.vehicle>=0?'drive':third?'third':aim.sniper?'scope':'first'
+  const events=online?pending:g.events
+  if(events.some(e=>e.n>cursor&&e.type==='fire'&&e.from===seat))lastShot=g.t
+  const recoil=state.motion?Math.max(0,1-(g.t-lastShot)/121)**2:0
+  const dip=p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
+  if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
+  const tip=world?.draw({p,g,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  if(!world){
+    fallback.hidden=aim.sniper
+    fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'
+  }
+  const ox=-Math.sin(p.yaw)*4.8-p.x*.14,oy=p.pitch*8.2
+  if(!stream)surface.style.transform='translate('+ox+'%,'+oy+'%) scale('+aim.mag*1.18+')'
+  else surface.style.setProperty('--zoom',aim.mag)
+  lens.setup(p,aim,tip,g.t,eye)
+  for(const e of events)feedback(e)
+  if(online)pending=[]
+  if(!g.trip)lens.paint(g,units,!!world)
+  const text=countdown?'Ready  •  '+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
+  ui.update(g,p,all,text)
+  if(world?.metrics)root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp}}))
+ }
+ raf=requestAnimationFrame(tick)
+ return {
+  receive,packet,complete,
+  pause(){ui.clear();queued={};leaving=online;paused=!online},
+  resume(){sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
+  destroy(){
+   stopped=true;cancelAnimationFrame(raf);watch.disconnect();world?.destroy()
+   sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
+  },
+ }
 }
-const drone = image('drone')
-const clamp = (v, min, max) => Math.max(min, Math.min(max, v))
-export function arena({
-  mode,
-  info,
-  gun,
-  state,
-  stream,
-  location,
-  cue,
-  tone,
-  icon,
-  Pause,
-  RotateCw,
-  X,
-  finish,
-  pause,
-  hit,
-}) {
-  const root = document.querySelector('#game')
-  const duel = mode === 1,
-    practice = mode === 2,
-    motion = state.motion
-  const max = duel ? 24 : [24, 32, 26, 10, 12, 16, 18][gun.base],
-    rate = duel ? 110 : [100, 75, 125, 300, 335, 170, 210][gun.base]
-  let W,
-    H,
-    scale,
-    aimX,
-    aimY,
-    now = performance.now(),
-    elapsed = -(info.delay ?? 1450),
-    last = now,
-    raf,
-    paused = false,
-    ended = false,
-    held = false,
-    nextShot = 0,
-    reloadUntil = 0,
-    ammo = max
-  let wave = 1,
-    kills = 0,
-    score = 0,
-    hp = 5,
-    combo = 0,
-    lastKill = -5000,
-    nextSpawn = 0,
-    spawned = 0,
-    waveGoal = 6,
-    count = 0,
-    rivalScore = 0,
-    damage = -500,
-    shot = -10000
-  let muzzleX,
-    muzzleY,
-    peakCombo = 0,
-    cleared = 0,
-    announcement = '',
-    announceEnd = 0
-  let drones = [],
-    sparks = [],
-    labels = [],
-    beam = null
-  const get = (s) => root.querySelector(s)
-  root.style.backgroundImage = 'url("' + asset(location[0]) + '")'
-  root.hidden = false
-  root.innerHTML = `<video muted playsinline autoplay></video><div class="shade"></div><img id="blaster" src="${asset('fps')}" alt=""><canvas></canvas>
- <div class="hud"><button class="square" aria-label="${duel ? 'Leave' : 'Pause'}">${icon(duel ? X : Pause)}</button>
- <div class="points">0</div><strong id="wave"></strong><div id="health"></div></div>
- <div class="tip"></div><button class="ammo" aria-label="Reload">${icon(RotateCw)}<span></span></button>`
-  const video = get('video'),
-    blaster = get('#blaster'),
-    canvas = get('canvas'),
-    c = canvas.getContext('2d'),
-    ammoText = get('.ammo span'),
-    header = get('#wave'),
-    health = get('#health'),
-    points = get('.points'),
-    tip = get('.tip')
-  const fx = effects(c, motion)
-  if (stream) video.srcObject = stream
-  else video.hidden = true
-  blaster.style.filter = gun.povFilter
-  function sizeBlaster() {
-    blaster.style.width =
-      'min(' +
-      [55, 47, 57, 61, 58, 39, 63][gun.base] +
-      'vw,' +
-      [90, 80, 95, 99, 94, 70, 108][gun.base] +
-      'vh)'
-    if (innerHeight > innerWidth) blaster.style.width = ''
-  }
-  function resize() {
-    sizeBlaster()
-    W = innerWidth
-    H = innerHeight
-    const dpr = Math.min(2, devicePixelRatio)
-    canvas.width = W * dpr
-    canvas.height = H * dpr
-    c.setTransform(dpr, 0, 0, dpr, 0, 0)
-    scale = clamp(Math.min(W, H) / 740, 0.73, 1.5)
-    aimX = W / 2
-    aimY = H / 2
-  }
-  resize()
-  const controller = new AbortController(),
-    opts = { signal: controller.signal }
-  window.addEventListener('resize', resize, opts)
-  const set = (el, txt) => {
-    if (el.textContent !== String(txt)) el.textContent = txt
-  }
-  function hud() {
-    set(
-      header,
-      duel
-        ? Math.max(0, Math.ceil((45000 - elapsed) / 1000)) + 's'
-        : practice
-          ? 'Practice'
-          : 'Wave ' + wave,
-    )
-    set(
-      health,
-      duel ? 'Rival ' + rivalScore : practice ? '∞' : '♥ '.repeat(hp).trim(),
-    )
-    set(points, score)
-    set(ammoText, reloadUntil ? 'Charging…' : ammo + ' / ' + max)
-    const left = waveGoal - spawned + drones.length
-    set(
-      tip,
-      elapsed >= 0 && elapsed < announceEnd
-        ? announcement
-        : elapsed < 0
-          ? duel
-            ? 'Duel • ' + Math.ceil(-elapsed / 1000)
-            : stream
-              ? 'Camera'
-              : location[1]
-          : duel && elapsed >= 45000
-            ? 'Scoring…'
-            : elapsed < 3300
-              ? 'Tap or hold on drones to fire'
-              : practice
-                ? 'Practice • Pause to leave'
-                : duel
-                  ? ''
-                  : left + ' drone' + (left === 1 ? '' : 's') + ' left',
-    )
-  }
-  function spawn(t) {
-    const id = count++,
-      seed = info.seed ?? Math.random() * 10000
-    const random = (n) => {
-      let r = Math.sin((id + 1) * 39.41 + seed * 13 + n * 6.912) * 41318.126
-      return r - Math.floor(r)
-    }
-    const rush = !duel && !practice
-    const boss = rush && wave % 5 === 0 && spawned === waveGoal - 1
-    const medic = rush && !boss && wave >= 2 && spawned === 2
-    const armored = rush && !medic && wave >= 3 && id % 4 === 0
-    const swift = rush && !medic && !armored && wave >= 2 && id % 3 === 0
-    const strength = boss ? 8 + wave : armored ? 2 : 1
-    const life = duel
-      ? 3200
-      : practice
-        ? 5500
-        : boss
-          ? 7500
-          : Math.max(1900, 5300 - wave * 310) * (swift ? 0.83 : 1)
-    const d = {
-      id,
-      born: t,
-      x: 0.16 + random(0) * 0.68,
-      y: 0.24 + random(1) * 0.42,
-      phase: random(2) * 6.28,
-      life,
-      hp: strength,
-      strength,
-      boss,
-      medic,
-      armored,
-      swift,
-      flash: -500,
-    }
-    if (boss) {
-      d.x = 0.5
-      d.y = 0.42
-      announcement = 'Overlord • Hold to break its shield'
-      announceEnd = elapsed + 2300
-      tone(90, 0.7, 180, 'sawtooth', 0.05)
-    }
-    if (medic && wave === 2) {
-      announcement = 'Green drone • Restore a heart'
-      announceEnd = elapsed + 2200
-    }
-    drones.push(d)
-    spawned++
-  }
-  function position(d) {
-    const age = (elapsed - d.born) / d.life
-    const x =
-      (d.x +
-        Math.sin(age * (d.swift ? 9 : 5) + d.phase) *
-          (d.swift ? 0.145 : d.boss ? 0.21 : 0.075)) *
-      W
-    const y = (d.y + Math.cos(age * 6 + d.phase) * 0.055) * H
-    const r =
-      clamp(Math.min(W, H) * 0.11, 46, 120) *
-      (0.7 + 0.55 * age) *
-      (d.boss ? 1.85 : d.armored ? 1.15 : d.swift ? 0.87 : 1)
-    return {
-      x: clamp(x, r + 8, W - r - 8),
-      y: clamp(y, Math.min(H * 0.33, 80 + r * 0.45), H * 0.74),
-      r,
-      age,
-    }
-  }
-  function reload() {
-    if (paused || ended || reloadUntil || ammo === max) return
-    reloadUntil = elapsed + 950
-    cue('reload')
-  }
-  function burst(x, y, color, num) {
-    if (!motion) num = Math.min(4, num)
-    for (let i = 0; i < num; i++) {
-      const a = Math.random() * 6.28,
-        s = (40 + Math.random() * 270) * scale
-      sparks.push({
-        x,
-        y,
-        dx: s * Math.cos(a),
-        dy: s * Math.sin(a),
-        color: i % 3 ? color : 'white',
-        t: elapsed,
-      })
-    }
-  }
-  function fire() {
-    if (
-      paused ||
-      ended ||
-      elapsed < nextShot ||
-      reloadUntil ||
-      elapsed < 0 ||
-      (duel && elapsed >= 45000)
-    )
-      return
-    shot = elapsed
-    nextShot = elapsed + rate
-    ammo--
-    cue('shot', gun.base)
-    beam = { x: aimX, y: aimY }
-    let best = Infinity,
-      target
-    for (const d of drones) {
-      const { x, y, r } = position(d)
-      const dist = Math.hypot(aimX - x, (aimY - y) * 1.38)
-      const bonus = duel ? 0 : [0, 0, 3, 10, 25, 8, 15][gun.base]
-      if (dist < r * 0.95 + 12 + bonus && dist < best) {
-        best = dist
-        target = d
-      }
-    }
-    if (target) {
-      const { x, y } = position(target)
-      target.flash = elapsed
-      if (!duel && [3, 4, 6].includes(gun.base)) target.hp -= 2
-      else target.hp--
-      if (target.hp > 0) burst(x, y, '#56ffef', 12)
-      if (target.hp <= 0) {
-        drones.splice(drones.indexOf(target), 1)
-        kills++
-        if (duel) hit(target.id)
-        combo = elapsed - lastKill < 1550 ? Math.min(combo + 1, 5) : 1
-        lastKill = elapsed
-        peakCombo = Math.max(peakCombo, combo)
-        const healed = target.medic && hp < 5
-        if (healed) hp++
-        const value = duel ? 100 : (target.boss ? 1000 : 100) * combo
-        score += value
-        labels.push({
-          x,
-          y,
-          text:
-            (healed ? '+♥  ' : '') +
-            '+' +
-            value +
-            (combo > 1 && !duel ? '  ×' + combo : ''),
-          t: elapsed,
-        })
-        fx.explode(x, y, position(target).r, elapsed)
-        cue('boom', target.boss)
-        cue('combo', combo)
-      }
-    } else burst(aimX, aimY, '#bc96ff', 4)
-    if (!ammo) reload()
-  }
-  function aim(e) {
-    aimX = e.clientX
-    aimY = e.clientY
-  }
-  canvas.onpointerdown = (e) => {
-    if (e.button !== 0) return
-    canvas.setPointerCapture(e.pointerId)
-    aim(e)
-    held = true
-    fire()
-  }
-  canvas.onpointermove = aim
-  canvas.onpointercancel =
-    canvas.onpointerup =
-    canvas.onlostpointercapture =
-      () => (held = false)
-  canvas.oncontextmenu = (e) => e.preventDefault()
-  window.addEventListener('blur', () => (held = false), opts)
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      if (paused || document.querySelector('dialog').open) return
-      if (e.code === 'Space') {
-        e.preventDefault()
-        held = true
-        fire()
-      }
-      if (e.code === 'KeyR') reload()
-    },
-    opts,
-  )
-  window.addEventListener(
-    'keyup',
-    (e) => {
-      if (e.code === 'Space') held = false
-    },
-    opts,
-  )
-  get('.square').onclick = pause
-  get('.ammo').onclick = reload
-  function ring(x, y, r, color, width, part = 1) {
-    c.beginPath()
-    c.arc(x, y, r, -Math.PI / 2, (part * 2 - 0.5) * Math.PI)
-    c.strokeStyle = color
-    c.lineWidth = width
-    c.stroke()
-  }
-  function draw() {
-    c.clearRect(0, 0, W, H)
-    const recoil = clamp(1 - (elapsed - shot) / 120, 0, 1)
-    const offsetX = motion ? (aimX / W - 0.5) * W * 0.17 : 0,
-      offsetY = motion ? (aimY / H - 0.5) * H * 0.09 : 0
-    // Transform the flash anchor with the sprite, including the recovery arc.
-    const dip =
-      motion && reloadUntil
-        ? Math.sin(Math.PI * clamp((reloadUntil - elapsed) / 950, 0, 1))
-        : 0
-    const degrees = motion ? recoil * 3 + dip * 11 : 0
-    const angle = (degrees * Math.PI) / 180
-    const dx = offsetX,
-      dy =
-        offsetY +
-        (motion ? recoil * 23 + Math.sin(elapsed / 530) * 3 : 0) +
-        dip * blaster.offsetHeight * 0.36
-    const localX = -blaster.offsetWidth * 0.939,
-      localY = -blaster.offsetHeight * 0.85
-    muzzleX =
-      blaster.offsetLeft +
-      blaster.offsetWidth +
-      dx +
-      localX * Math.cos(angle) -
-      localY * Math.sin(angle)
-    muzzleY =
-      blaster.offsetTop +
-      blaster.offsetHeight +
-      dy +
-      localX * Math.sin(angle) +
-      localY * Math.cos(angle)
-    blaster.style.transform = `translate(${dx}px,${dy}px) rotate(${degrees}deg)`
-    if (motion)
-      blaster.style.filter =
-        recoil > 0
-          ? `${gun.povFilter} brightness(${1 + 0.32 * recoil * recoil})`
-          : gun.povFilter
-    for (const d of drones) {
-      const { x, y, r, age } = position(d)
-      c.save()
-      c.translate(x, y)
-      if (motion) c.rotate(Math.sin(age * 5 + d.phase) * 0.15)
-      ring(0, 0, r * 0.69, '#15133188', 4)
-      ring(
-        0,
-        0,
-        r * 0.69,
-        age > 0.72 ? '#ff536c' : d.armored ? '#69f2ff' : '#ffbd68',
-        3,
-        age,
-      )
-      if (d.armored && d.hp > 1) ring(0, 0, r * 0.76, '#40faff', 2)
-      if (d.boss || d.armored || d.swift || d.medic)
-        c.filter =
-          'hue-rotate(' +
-          (d.boss ? 280 : d.medic ? 120 : d.swift ? 325 : 180) +
-          'deg) saturate(1.65)'
-      if (drone.naturalWidth) c.drawImage(drone, -r, -r * 0.5, r * 2, r)
-      c.filter = 'none'
-      if (d.boss) {
-        c.fillStyle = '#251332'
-        c.fillRect(-r * 0.65, -r * 0.7, r * 1.3, 10)
-        c.fillStyle = '#ff59ed'
-        c.fillRect(-r * 0.65, -r * 0.7, (r * 1.3 * d.hp) / d.strength, 10)
-      }
-      if (d.medic) {
-        c.fillStyle = '#aeff57'
-        c.font = 'bold 25px Nunito'
-        c.textAlign = 'center'
-        c.fillText('+', 0, -r * 0.77)
-      }
-      if (elapsed - d.flash < 80) ring(0, 0, r * 0.8, 'white', 6)
-      c.restore()
-    }
-    if (beam && recoil) {
-      c.save()
-      c.globalAlpha = motion ? recoil ** 3 * 0.66 : 0.16
-      c.beginPath()
-      c.moveTo(muzzleX, muzzleY)
-      c.lineTo(beam.x, beam.y)
-      c.strokeStyle = 'hsl(' + gun.h + ' 100% 75%)'
-      c.lineWidth = 3 * scale
-      c.shadowColor = '#ffab4a'
-      c.shadowBlur = 16
-      c.stroke()
-      c.strokeStyle = 'white'
-      c.lineWidth = 2 * scale
-      c.stroke()
-      c.restore()
-    }
-    if (beam && recoil)
-      fx.flash(muzzleX, muzzleY, beam, recoil ** 1.5, scale, shot)
-    fx.render(elapsed)
-    sparks = sparks.filter((p) => elapsed - p.t < 420)
-    for (const p of sparks) {
-      const t = (elapsed - p.t) / 1000
-      c.globalAlpha = 1 - t / 0.42
-      c.fillStyle = p.color
-      c.fillRect(
-        p.x + t * p.dx,
-        p.y + t * p.dy + t * t * 200,
-        5 * scale,
-        4 * scale,
-      )
-    }
-    labels = labels.filter((l) => elapsed - l.t < 720)
-    c.textAlign = 'center'
-    c.font = 'italic 900 ' + Math.round(31 * scale) + 'px "Exo 2"'
-    for (const l of labels) {
-      const t = (elapsed - l.t) / 720,
-        y = l.y - (motion ? t * 63 : 20)
-      c.globalAlpha = 1 - t * t
-      c.strokeStyle = '#191535'
-      c.lineWidth = 5
-      c.strokeText(l.text, l.x, y)
-      c.fillStyle = '#ceff58'
-      c.fillText(l.text, l.x, y)
-    }
-    c.globalAlpha = 1
-    if (motion && elapsed - damage < 300 && damage >= 0) {
-      c.fillStyle =
-        'rgba(255,40,70,' + (1 - (elapsed - damage) / 300) * 0.25 + ')'
-      c.fillRect(0, 0, W, H)
-    }
-    const r = 13 + 5 * recoil
-    ring(aimX, aimY, r, '#131131b3', 5)
-    ring(aimX, aimY, r, 'white', 2)
-    ring(aimX, aimY, 1.6, 'white', 3)
-    for (let a = 0; a < 4; a++) {
-      c.save()
-      c.translate(aimX, aimY)
-      c.rotate((a * Math.PI) / 2)
-      c.fillStyle = 'white'
-      c.fillRect(-1, r - 4, 2, 10)
-      c.restore()
-    }
-  }
-  function frame(t) {
-    if (paused || ended) return
-    elapsed += Math.max(0, t - last)
-    last = t
-    if (reloadUntil && elapsed >= reloadUntil) {
-      reloadUntil = 0
-      ammo = max
-      tone(690, 0.16, 990)
-    }
-    if (held) fire()
-    if (
-      elapsed >= nextSpawn &&
-      (practice || (duel && count < 60) || (!duel && spawned < waveGoal))
-    ) {
-      spawn(nextSpawn)
-      nextSpawn += duel
-        ? 750
-        : practice
-          ? 1200
-          : Math.max(430, 1460 - wave * 115)
-    }
-    for (const d of [...drones]) {
-      if (elapsed - d.born >= d.life) {
-        drones.splice(drones.indexOf(d), 1)
-        if (!practice && !duel && !d.medic) {
-          damage = elapsed
-          hp = Math.max(0, hp - (d.boss ? 3 : 1))
-          tone(200, 0.36, 45, 'square', 0.055)
-          if (hp <= 0) {
-            ended = true
-            finish({ score, wave, kills, peakCombo, cleared })
-            return
-          }
-        }
-      }
-    }
-    if (!duel && !practice && spawned === waveGoal && !drones.length) {
-      cleared++
-      wave++
-      waveGoal = Math.min(24, 5 + wave)
-      spawned = 0
-      nextSpawn = elapsed + 1950
-      announcement = 'Wave ' + (wave - 1) + ' clear  •  +10 XP'
-      announceEnd = nextSpawn
-      labels.push({ text: 'WAVE ' + wave, x: W / 2, y: H * 0.46, t: elapsed })
-      hp = Math.min(5, hp + 1)
-      tone(420, 0.5, 1100)
-    }
-    hud()
-    draw()
-    raf = requestAnimationFrame(frame)
-  }
-  hud()
-  raf = requestAnimationFrame(frame)
-  return {
-    update(n) {
-      rivalScore = n
-    },
-    end(msg) {
-      ended = true
-      finish({ ...msg, kills: msg.mine / 100, rival: info.rival })
-    },
-    pause() {
-      paused = true
-      held = false
-      cancelAnimationFrame(raf)
-    },
-    resume() {
-      paused = false
-      last = performance.now()
-      raf = requestAnimationFrame(frame)
-    },
-    destroy() {
-      ended = true
-      cancelAnimationFrame(raf)
-      controller.abort()
-      video.srcObject = null
-      root.hidden = true
-      root.innerHTML = ''
-    },
-  }
-}
+

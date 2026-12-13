@@ -1,0 +1,341 @@
+import {titanModel} from './titan-model.js'
+import {avatar} from './avatar.js'
+import {aircraftModel,motorModel} from './rides.js'
+import {cityModel} from './city.js'
+import {blocked,districts,travelTime} from './districts.js'
+import * as T from 'three'
+import {blaster,droneModel,gauntlet} from './models.js'
+import {electric,chargeBlaster,plasma} from './electric.js'
+import {clip} from './rules.js'
+let device
+function renderer(){
+ if(device!==undefined)return device
+ try{
+  device=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
+  device.autoClear=false
+  device.setClearColor(0,0)
+  device.domElement.className='scene3d'
+  device.domElement.setAttribute('aria-hidden','true')
+  return device
+ }catch{device=null;return null}
+}
+function stage(mono=false){
+ if(mono){
+   const scene=new T.Scene()
+   scene.add(new T.HemisphereLight(0xffffff,0x929292,1.6))
+   for(const [x,y,z,i] of [[1,4,3,2.2],[-1,-1,-2,1.9]]){
+     const lamp=new T.DirectionalLight(0xffffff,i)
+     lamp.position.set(x,y,z);scene.add(lamp)
+   }
+   return scene
+ }
+ const scene=new T.Scene()
+ scene.add(new T.HemisphereLight(0xfffaff,0xaf8cff,1.5))
+ for(const [c,i,x,y,z] of [[0xfffaff,2.25,-4,8,4],[0x78cfff,2.4,0,2,-5],[0xffb4fc,1.1,6,-3,3]]){
+  const lamp=new T.DirectionalLight(c,i);lamp.position.set(x,y,z);scene.add(lamp)
+ }
+ return scene
+}
+function dispose(scene){
+ const mats=new Set(),geos=new Set()
+ scene.traverse(m=>{if(m.material)mats.add(m.material);if(m.geometry)geos.add(m.geometry)})
+ for(const geo of geos)geo.dispose()
+ for(const mat of mats){mat.map?.dispose();mat.dispose()}
+}
+export const portrait=()=>innerHeight>innerWidth
+export const point=(e,rect)=>portrait()?{x:e.clientY-rect.top,y:rect.right-e.clientX}:{x:e.clientX-rect.left,y:e.clientY-rect.top}
+export function spin(element,gun,mods,motion=true,pilot=null){
+ const gl=renderer()
+ if(!gl)return ()=>{}
+ const scene=stage(!gun.tier&&!pilot),cam=new T.PerspectiveCamera(29,1,.05,5000)
+ const body=pilot?new T.Group():blaster(gun,mods)
+ const character=pilot&&avatar(pilot)
+ if(character){
+   body.add(character);character.position.y=-.46
+   body.userData={width:1.65,height:2.18}
+ }
+ const spark=!pilot&&mods.electric&&chargeBlaster(body,gun)
+ const pivot=new T.Group()
+ scene.add(pivot);pivot.add(body)
+ const light=new T.PointLight(gun.tier?0x72ffdb:0xffffff,36000,400)
+ light.position.set(30,70,130);if(!pilot)scene.add(light)
+ element.append(gl.domElement)
+ element.classList.add('webgl')
+ let w=0,h=0,down=null,angle=-.16,dip=.12,velocity=0,raf,dirty=true,last=0,zoom=1
+ const watch=new ResizeObserver(()=>{dirty=true})
+ watch.observe(element)
+ function paint(t){
+  raf=requestAnimationFrame(paint)
+  if(!dirty&&!motion&&!down&&Math.abs(velocity)<.001)return
+  if(!dirty&&!down&&t-last<(Math.abs(velocity)>.002?14:33))return
+  if(dirty){
+    w=element.clientWidth;h=element.clientHeight
+    if(!w||!h)return
+    gl.setPixelRatio(Math.min(devicePixelRatio,1.75))
+    gl.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
+    dirty=false
+  }
+  const elapsed=Math.min(60,t-last)/16.7
+  last=t
+  if(!down){angle+=velocity*elapsed;velocity*=.91**elapsed}
+  const idle=motion&&!down&&Math.abs(velocity)<.001
+  const {width,height}=body.userData
+  cam.position.set(0,0,Math.max(width/(cam.aspect*.924),height/.77)/(2*Math.tan(29*Math.PI/360))/zoom)
+  pivot.rotation.z=pilot?0:.158+(idle?Math.sin(t/2700)*.011:0)
+  body.rotation.set(dip,angle+(idle?Math.sin(t/2100)*.074:0),0,'YXZ')
+  pivot.position.y=pilot?.01:idle?Math.sin(t/1350)*5:0
+  gl.clear()
+  if(character)character.userData.animate({},t,motion,'preview')
+  if(spark)spark(t,0,motion)
+  gl.render(scene,cam)
+ }
+ const controller=new AbortController(),opts={signal:controller.signal}
+ element.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return
+  element.setPointerCapture(e.pointerId)
+  down={...point(e,element.getBoundingClientRect()),id:e.pointerId}
+  velocity=0;dirty=true
+ },opts)
+ element.addEventListener('pointermove',e=>{
+  if(!down||e.pointerId!==down.id)return
+  const pos=point(e,element.getBoundingClientRect()),dx=pos.x-down.x
+  const delta=dx*6.3/w
+  dip=clip(dip+(pos.y-down.y)*3/h,-1.53,1.53)
+  angle+=delta
+  velocity=motion?clip(delta*.35,-.07,.07):0
+  Object.assign(down,pos)
+ },opts)
+ const up=e=>{if(down?.id===e.pointerId){down=null;dirty=true}}
+ for(const name of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(name,up,opts)
+ element.addEventListener('dblclick',()=>{angle=-.16;dip=.12;velocity=0;dirty=true},opts)
+ element.addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return
+  e.preventDefault();e.stopPropagation()
+  if(e.key==='ArrowLeft')angle-=.35
+  if(e.key==='ArrowRight')angle+=.35
+  if(e.key==='ArrowUp')dip-=.25
+  if(e.key==='ArrowDown')dip+=.25
+  dirty=true
+ },opts)
+ paint(performance.now())
+ return ()=>{cancelAnimationFrame(raf);watch.disconnect();controller.abort();dispose(scene);gl.domElement.remove()}
+}
+
+function deck(){
+ const c=document.createElement('canvas');c.width=c.height=1024
+ const ctx=c.getContext('2d')
+ ctx.fillStyle='#262540';ctx.fillRect(0,0,1024,1024)
+ for(let y=0;y<1024;y+=128)for(let x=0;x<1024;x+=128){
+  const l=ctx.createLinearGradient(x,y,x+105,y+100)
+  l.addColorStop(0,'#3c3962');l.addColorStop(1,'#242540')
+  ctx.fillStyle=l;ctx.fillRect(x+1,y+1,126,126)
+  ctx.fillStyle='#60598b';ctx.fillRect(x+10,y+1,90,1)
+  ctx.fillStyle='#141329';ctx.fillRect(x+10,y+14,26,4)
+  ctx.fillStyle='#53d9ff';ctx.fillRect(x+12,y+15,14,2)
+ }
+ ctx.lineWidth=5;ctx.strokeStyle='#8082ba';ctx.strokeRect(61,61,902,902)
+ ctx.beginPath();ctx.arc(512,512,150,0,Math.PI*2);ctx.stroke()
+ ctx.fillStyle='#b2ff58';ctx.font='italic 900 58px sans-serif';ctx.textAlign='center'
+ ctx.fillText('VOLT',512,530)
+ const texture=new T.CanvasTexture(c)
+ texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
+ const mesh=new T.Mesh(new T.PlaneGeometry(36,36),new T.MeshBasicMaterial({map:texture}))
+ mesh.rotation.x=-Math.PI/2;mesh.position.y=-2.9
+ return mesh
+}
+
+export function chasePose(p,city,third){
+ if(!third)return p
+ const car=p.vehicle>=0
+ let back=car?6.28:3.52
+ const side=car?0:.78
+ const {yaw,pitch}=p
+ const cos=Math.cos(yaw),sin=Math.sin(yaw)
+ let x,z
+ do{
+  x=p.x-sin*back+cos*side
+  z=p.z-cos*back-sin*side
+  if(!blocked(city,x,z,.21))break
+  back-=.38
+ }while(back>.35)
+ return {yaw,pitch:car?-.225:pitch-.066,x,z,y:car?2.22:p.y+.48-back*Math.sin(pitch)}
+}
+
+export function battlefield(root,gun,mods,online,live,initial,getGun){
+ const gl=renderer()
+ if(!gl)return null
+ const scene=stage(),hand=stage(!gun.tier),cam=new T.PerspectiveCamera(55,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
+ const model=blaster(gun,mods)
+ hand.add(model)
+ const spark=mods.electric&&chargeBlaster(model,gun)
+ const arm=gauntlet(gun,plasma(gun))
+ arm.scale.setScalar(.0022)
+ hand.add(arm)
+ const armPower=mods.electric&&electric(arm,[
+   [[-233,47,22],[-80,41,21],1.18,1.1],
+   [[-247,20,49],[-71,23,46],1.15,1],
+   [[-131,61,1],[-32,35,20],.78,.74],
+ ],plasma(gun))
+ const palm=new T.Vector3()
+ const armLength=model.userData.width,ratio=(gun.base===5?.97:1.46)/armLength
+ model.scale.setScalar(ratio)
+ const start=new T.Vector3(),objects=new Map(),sources=new Map()
+ let floor=null
+ if(!live&&online&&!initial){floor=deck();scene.add(floor)}
+ let terrain,level,craft,planeType,giant,far
+ const humans=new Map(),vehicles=new Map()
+ function changeCity(id){
+   if(id===level||!id)return
+   if(terrain){scene.remove(terrain.terrain);dispose(terrain.terrain)}
+   level=id;terrain=cityModel(districts[id],scene)
+ }
+ changeCity(initial)
+ function character(p,t,motion){
+   let slot=humans.get(p.id)
+   if(!slot){
+    const rig=avatar(p.look)
+    const gear=blaster(getGun(p.gun),{silencer:p.mods&1,laser:p.mods&2,scope:p.mods&4})
+    gear.scale.setScalar(1.39/gear.userData.width)
+    rig.add(gear);gear.rotation.y=-1.30;gear.position.set(-.12,.25,.68)
+    scene.add(rig);slot={rig,gear};humans.set(p.id,slot)
+   }
+   const {rig,gear}=slot,v=p.vehicle>=0
+   rig.visible=true
+   rig.rotation.y=Math.PI-p.yaw
+   rig.position.set(p.x,v?-.71:p.y-1,-p.z)
+   rig.userData.animate(p,t,motion,v?'riding':'armed')
+   gear.visible=!v
+   gear.rotation.z=p.pitch||0
+   gear.position.y=.25+.37*Math.sin(p.pitch||0)
+ }
+ function car(v,t){
+   let data=vehicles.get(v.id)
+   if(!data){
+     data={obj:motorModel(v.type),x:v.x,z:v.z}
+     scene.add(data.obj);vehicles.set(v.id,data)
+   }
+   const car=data.obj
+   car.visible=true
+   car.position.set(v.x,-1.72,-v.z);car.rotation.y=Math.PI-v.yaw
+   car.userData.animate(v.speed,t)
+ }
+ function takeoff(trip,t,input){
+  if(planeType!==trip.ride){
+    if(craft){scene.remove(craft);dispose(craft)}
+    craft=aircraftModel(trip.ride);scene.add(craft);planeType=trip.ride
+  }
+  craft.visible=true
+  const f=clip((t-trip.start)/travelTime,0,1)
+  const curve=Math.sin(f*Math.PI)
+  const next=f>=.5
+  const id=next?trip.to:trip.from
+  changeCity(id)
+  const city=districts[id],a=city.yaw
+  const sign=next?-1:1
+  const span=sign*curve*84,bank=.31*Math.sin(f*6)+input.side*.19
+  const high=3.26+curve*83
+  const tx=city.x+Math.sin(a)*span+input.side*curve*6
+  const tz=city.z+Math.cos(a)*span
+  craft.position.set(tx,high,-tz)
+  craft.rotation.set(.29*Math.cos(f*Math.PI),Math.PI-a,bank,'YXZ')
+  const k=a+.36*Math.sin(f*4.9)
+  cam.position.set(tx-Math.sin(k)*10.5,high+3.28+curve*2.86,-tz+Math.cos(k)*10.5)
+  cam.lookAt(tx+Math.sin(a)*3.8,high-curve*1.8,-tz-Math.cos(a)*3.8)
+ }
+ const flash=new T.PointLight(0xffb567,0,3);hand.add(flash)
+ const instrument=new URLSearchParams(location.search).has('benchmark')
+ if(instrument)gl.info.autoReset=false
+ root.insertBefore(gl.domElement,root.querySelector('.overlay'))
+ let W,H
+ const fit=(w,h)=>{
+  W=w;H=h
+  gl.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(2120000/(W*H))))
+  gl.setSize(w,h,false)
+  cam.aspect=fps.aspect=w/h;fps.updateProjectionMatrix();cam.updateProjectionMatrix()
+ }
+ function add(key,type,tier,ally){
+  if(objects.has(key))return objects.get(key)
+  const idx=type+':'+tier+':'+ally
+  if(!sources.has(idx))sources.set(idx,droneModel(tier,type,ally))
+  const mob=sources.get(idx).clone()
+  objects.set(key,mob);scene.add(mob);return mob
+ }
+ function draw({p,g,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,t,motion}){
+  if(instrument)gl.info.reset()
+  cam.fov=2*Math.atan(Math.tan(55*Math.PI/360)/zoom)*180/Math.PI
+  cam.updateProjectionMatrix()
+  cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
+  for(const {rig} of humans.values())rig.visible=false
+  for(const {obj} of vehicles.values())obj.visible=false
+  for(const mob of objects.values())mob.visible=false
+  if(giant)giant.visible=false
+  if(g.trip){
+    takeoff(g.trip,t,input)
+    terrain?.animate(cam.position,t)
+    gl.clear();gl.render(scene,cam)
+    return {x:W*.5,y:H*.55}
+  }
+  if(craft)craft.visible=false
+  changeCity(g.district)
+  terrain?.animate(cam.position,motion?t:0)
+  for(const v of g.vehicles)car(v,t)
+  if(third&&p.hp)character(p,t,motion)
+  for(const u of units){
+    if(u.kind==='titan'){
+      const distant=Math.hypot(u.x-p.x,u.z-p.z)>41
+      if(!giant||far!==distant){
+        if(giant){scene.remove(giant);dispose(giant)}
+        giant=titanModel(distant);scene.add(giant);far=distant
+      }
+      giant.visible=true;giant.rotation.y=Math.PI-u.yaw
+      giant.position.set(u.x,1.54,-u.z)
+      giant.userData.animate(u,t,motion)
+      continue
+    }
+    if(u.kind==='pilot'&&!live){character(u,t,motion);continue}
+    const mob=add(u.key,u.kind,u.tier,u.ally)
+    mob.visible=true
+    mob.rotation.z=0
+    mob.scale.setScalar(u.size/77)
+    mob.position.set(u.x,u.y,-u.z)
+    mob.lookAt(cam.position)
+    if(motion)mob.rotateZ(.12*Math.sin(t/580+u.id*12)+(u.evade?.55*Math.sin(clip((t-u.evade)/770,0,1)*Math.PI*2):0))
+  }
+  gl.clear()
+  gl.render(scene,cam)
+  if(third)return {x:W*.5-H*.154,y:H*.604}
+  const a=(x-W*.5)/H,b=(y-H*.5)/H
+  const targetX=clip(a,-.66,.72),targetY=clip(b,-.33,.34)
+  model.position.set((mods.scope||gun.base===3?.222:.274)+targetX*.17,-.357-targetY*.16-dip*.25+Math.sin(walk)*.013,-.99+recoil*.075)
+  model.rotation.set(-.04+dip*.78,Math.PI*.5+.198-targetX*.57,.105-targetY*.65+recoil*.05,'YXZ')
+  if(sway&&motion){
+    model.rotation.z-=sway.lift*.54
+    model.rotation.y+=sway.bank*.45
+    model.position.x-=sway.bank*.21
+    model.position.y-=sway.lift*.14
+  }
+  if(p.gait==='sprint'){model.position.y-=.053;model.rotation.y+=.064}
+  if(p.gait==='slide')model.rotation.x-=.15
+  model.updateMatrixWorld()
+  // Keep the wrist just underneath the emitter as the aim changes.
+  palm.set([489,422,489,484,490,379,502][gun.base],-161,22)
+  palm.sub(model.userData.center)
+  arm.position.copy(model.localToWorld(palm))
+  arm.rotation.set(.05,1.05,.28+dip*.44,'YXZ')
+  if(spark){spark(t,recoil,motion);armPower(t,recoil,motion)}
+  start.copy(model.userData.tip);model.localToWorld(start)
+  flash.position.copy(start);flash.intensity=recoil*recoil*.9
+  start.project(fps)
+  if(!scope){gl.clearDepth();gl.render(hand,fps)}
+  return {x:(start.x*.5+.5)*W,y:(-start.y*.5+.5)*H}
+ }
+ return {fit,draw,metrics:instrument?()=>({
+   draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
+  }):null,destroy(){
+  gl.info.autoReset=true
+  for(const obj of objects.values())scene.remove(obj)
+  for(const src of sources.values())dispose(src)
+  dispose(scene);dispose(hand);gl.domElement.remove()
+ }}
+}

@@ -1,11 +1,17 @@
+import {native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
+import {sign,modeSign,locationSign} from './emblems.js'
+import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
+import {motors} from './vehicles.js'
+import {districtId,districts} from './districts.js'
 import { makeAudio } from './audio.js'
 import { asset } from './assets.js'
 import '@fontsource/exo-2/latin-900-italic.css'
 import '@fontsource/exo-2/latin-800.css'
 import './style.css'
+import './combat.css'
 import {
   createElement,
-  Gamepad2,
+  Gamepad2,Wind,Heart,UserRound,ScanFace,Bot,
   Boxes,
   Trophy,
   Settings,
@@ -21,8 +27,7 @@ import {
   Check,
   Swords,
   Camera,
-  Pause,
-  RotateCw,
+  Drone, Vibrate, Joystick, SlidersHorizontal, UsersRound, Copy, ScanLine, Focus, Volume1, Rotate3d, Zap,
   Shield,
   Crosshair,
   Maximize,
@@ -35,6 +40,10 @@ import {
   MapPin,
 } from 'lucide'
 import { crest, finish as colorFinish } from './finishes.js'
+import {allowTilt} from './tilt.js'
+import { spin } from './view3d.js'
+import {stats,tierOf,speedOf,droneBay,dronePower} from './rules.js'
+import {connect} from './network.js'
 import { arena } from './arena.js'
 const $ = (s) => document.querySelector(s),
   main = $('main'),
@@ -58,8 +67,16 @@ const state = {
   volume: 72,
   sound: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  camera: false,
+  gyro:true,field:'bucana',hero:0,operators:{},thirdPerson:false,sensitivity:100,
+  mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:true,vibration:true,
+  name:'Cat '+(1000+Math.floor(Math.random()*9000)),
   ...readSave(),
+}
+// New players and previous saves both receive all seven unpainted models.
+for(let id=294;id<=300;id++)if(!state.owned.includes(id))state.owned.push(id)
+function loadout(g){
+ const mods=state.mods[g.base]||{}
+ return {silencer:!!mods.silencer,laser:!!mods.laser,scope:!!mods.scope,electric:state.electric&&g.tier>0}
 }
 function readSave() {
   try {
@@ -75,7 +92,7 @@ const save = () => {
     toast('Storage unavailable • Progress lasts this session')
   }
 }
-const { tone, cue, volume } = makeAudio(state)
+const { tone, cue, volume,interrupt } = makeAudio(state)
 const locations = [
   ['mayon', 'Mayon Volcano', 'Albay'],
   ['palawan', 'Big Lagoon', 'El Nido, Palawan'],
@@ -83,13 +100,32 @@ const locations = [
   ['banaue', 'Batad Terraces', 'Banaue, Ifugao'],
   ['sky', 'Neon City', 'Rooftop'],
 ]
-function locationPicker() {
-  pop(
-    'locations',
-    'Choose arena',
-    `<div class="scenes">${locations.map(([file, name, region], i) => `<button class="scene" data-a="scene:${i}" aria-pressed="${!state.camera && state.scene === i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!state.camera && state.scene === i ? icon(Check) : ''}</button>`).join('')}<button class="scene live" data-a="scene:5" aria-pressed="${state.camera}">${icon(Camera, 30)}<div><strong>Camera</strong><small>Live surroundings</small></div>${state.camera ? icon(Check) : ''}</button></div><p>Choose a backdrop for Drone Rush and Practice. Camera video stays on this device.</p>`,
-  )
+function field(){
+ return districts[districtId(state.field)]
 }
+function chooseGroup(){
+ if(field())return field().city==='bgc'?'bgc':'davao'
+ return 'solo'
+}
+function minimap(city){
+ const w=116,h=70,span=city.bridge?240:106
+ const inside=pts=>pts.some((a,i)=>i%2===0&&Math.abs(a-city.x)<span&&Math.abs(pts[i+1]-city.z)<span)
+ const path=pts=>pts.join(' ')
+ const bridge=city.bridge
+ const land=bridge?'#18758a':city.light==='night'?'#261e50':'#3c486d'
+ const roads=bridge?'':city.roads.filter(([r,pts])=>r>2&&inside(pts)).map(([r,pts])=>`<polyline points="${path(pts)}" stroke-width="${r*.86}" />`).join('')
+ const blocks=bridge?'':city.blocks.filter(([_,pts])=>inside(pts)).map(([_,pts])=>`<polygon points="${path(pts)}" />`).join('')
+ const green=bridge?'':city.parks.filter(inside).map(pts=>`<polygon points="${path(pts)}"/>`).join('')
+ return `<svg viewBox="0 0 ${w} ${h}" class="city-map" preserveAspectRatio="xMidYMid slice"><rect width="116" height="70" fill="${land}"/><g transform="translate(58 35) scale(${w/span} -${w/span}) translate(${-city.x} ${-city.z})"><g fill="#4bad94">${green}</g><g fill="none" stroke-linecap="round" stroke="#d4d2f48c">${roads}</g><g fill="#7c77ad" stroke="#afa4e6" stroke-width=".55">${blocks}</g>${bridge?`<polygon points="${path(bridge)}" stroke="#ffe09c" fill="#766c98" stroke-width="3"/><path d="M-147 -86 L147 86" stroke="#f8f6ce" stroke-width="1.5" stroke-dasharray="4 4"/>`:''}</g><circle cx="58" cy="35" r="5.5" fill="#afff395c"/><circle cx="58" cy="35" r="2.6" fill="#ccff67"/></svg>`
+}
+function locationPicker(group=chooseGroup()) {
+ const city=group!=='solo'
+ const tabs=[['davao','Davao City'],['bgc','BGC'],['solo','Landscapes']]
+ const top=`<div class="switch-tabs">${tabs.map(([id,title])=>`<button class="${id===group?'selected':''}" data-a="group:${id}">${title}</button>`).join('')}</div>`
+ const scenes=city?Object.values(districts).filter(d=>group==='davao'?d.city!=='bgc':d.city==='bgc').map(d=>`<button class="scene" data-a="field:${d.id}" aria-pressed="${mode!==4&&state.field===d.id}">${minimap(d)}<div><strong>${d.area}</strong><small>${d.bridge?'★ Favorite':d.label} • ${d.light}</small></div>${state.field===d.id?icon(Check):''}</button>`).join(''):locations.map(([file,name,region],i)=>`<button class="scene" data-a="scene:${i}" aria-pressed="${mode!==4&&!field()&&state.scene===i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!field()&&state.scene===i?icon(Check):''}</button>`).join('')+`<button class="scene live" data-a="scene:5" aria-pressed="${mode===4}">${icon(Camera,30)}<div><strong>Camera Rush</strong><small>Turn your phone to aim</small></div></button>`
+ pop('locations','Battlefields',top+`<div class="scenes">${scenes}</div><p class="credit">${city?'3D districts • © OpenStreetMap contributors • ODbL 1.0':'Drone Rush & Practice • Live camera stays on this device.'}</p>`)
+}
+
 let toastTimer
 function toast(message) {
   const out = $('output')
@@ -160,13 +196,14 @@ const skins = [
   'Dusk',
   'Vortex',
   'Cosmic',
+  'Standard',
 ]
 const tiers = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic'],
   colors = ['#c1d0e6', '#59ccff', '#c391ff', '#ffbc45', '#ff658c']
 const collection = Array.from({ length: skins.length * 7 }, (_, id) => {
   const base = id % 7,
     skin = Math.floor(id / 7),
-    tier = skin ? (skin + base * 2) % 5 : [2, 4, 3, 1, 4, 3, 1][base]
+    tier = tierOf(id)
   return {
     id,
     base,
@@ -178,10 +215,11 @@ const collection = Array.from({ length: skins.length * 7 }, (_, id) => {
     color: colors[tier],
     price: [100, 200, 350, 550, 800][tier],
     ...colorFinish(base, skin),
+    ...(tier===0?{filter:'grayscale(1) contrast(1.08)',povFilter:'grayscale(1)'}:{}),
   }
 })
 const weapon = (g, cls = '') =>
-  `<span class="weapon ${cls} ${g.skin ? 'painted' : ''}" style="--art:url('${asset(g.base)}');--paint:${g.paint};--glow:hsl(${g.h} 100% 68%)">${crest(g)}<img draggable="false" style="filter:${g.filter}" src="${asset(g.base)}" alt="${g.finish} ${g.name}"></span>`
+  `<span class="weapon ${cls} ${g.skin&&g.tier ? 'painted' : ''}" style="--art:url('${asset(g.base)}');--paint:${g.paint};--glow:hsl(${g.h} 100% 68%)">${crest(g)}<img draggable="false" style="filter:${g.filter}" src="${asset(g.base)}" alt="${g.finish} ${g.name}"></span>`
 const tierTag = (g) =>
   `<span class="tier" style="--t:${g.color}">${icon(Diamond, 15)} ${tiers[g.tier]}</span>`
 const ranks = [
@@ -216,7 +254,7 @@ function badge(n) {
  ${Array.from({ length: 1 + (n % 3) }, (_, i) => `<path transform="translate(0 ${-8 * i})" fill="currentColor" d="M25 46l20 11 20-11v8L45 68 25 54z"/>`).join('')}
  </svg>`
 }
-const coin = '<i class="coin">ϟ</i>'
+const coin = sign('coin',25)
 let page = 'Play',
   mode = 0,
   cat = 'All',
@@ -227,19 +265,71 @@ let page = 'Play',
   round = null,
   modal = '',
   cameraStream = null,
+  gyroAllowed=false,
   requestId = 0
-const modes = ['Drone Rush', 'Online Duel', 'Practice']
+let pilotPreview=false
+const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid']
+const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2V2 • Online','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online']
+const online=()=>[1,3,5,7].includes(mode)
+let stopSpin=null
+function stopPreview(){
+ stopSpin?.()
+ stopSpin=null
+ document.querySelectorAll('.display.webgl').forEach(e=>e.classList.remove('webgl'))
+}
+function preview(g,root=main,pilot=null){
+ stopPreview()
+ const element=root.querySelector('.display')
+ if(!element)return
+ stopSpin=spin(element,g,loadout(g),state.motion,pilot)
+ if(!element.classList.contains('webgl'))element.classList.add('artwork')
+}
+const modelBox=(g,character=false)=>`<div class="display" tabindex="0" aria-label="Rotate ${g.name} model. Drag or use the arrow keys. Double tap to reset."><div class="float">${character?`<img class="fallback-pilot" src="${asset('cat')}" alt="Volt Cat">`:weapon(g,'hero')}</div><div class="turn" >${icon(Rotate3d,18)} Drag to rotate 360°</div></div>`
+const chosen=()=>lookOf(state.operators?.[state.hero]||{hero:state.hero,dye:[0,3,1,2,4][state.hero],suit:state.hero})
+function selectLook(key,value){
+ if(key==='hero')state.hero=value
+ else state.operators[state.hero]=lookOf({...chosen(),[key]:value})
+ save()
+}
+const gauge=(title,value,unit='')=>`<div class="attribute"><strong>${title}</strong><b>${value}${unit}</b><div><i style="width:${value}%"></i></div></div>`
+function dress(){
+ const look=chosen(),hero=pilotStats(look)
+ const select=(label,field,items)=>`<label>${label}<select data-look="${field}" aria-label="${label}">${items.map((n,i)=>`<option value="${i}" ${look[field]===i?'selected':''}>${n}</option>`).join('')}</select></label>`
+ pop('dress',hero.name,`<div class="bench dressing"><div>
+  <div class="meta"><span class="role">${hero.role}</span>${hero.skill}</div>
+  <div class="model-box">${modelBox({name:hero.name},true)}</div>
+  <div class="swatches">${dyes.map((d,i)=>`<button aria-label="${d.name}" title="${d.name}" data-a="dye:${i}" style="background:linear-gradient(135deg,${d.base} 72%,${d.trim} 72%)" aria-pressed="${i===look.dye}">${i===look.dye?icon(Check,17):''}</button>`).join('')}</div>
+ </div><div class="wardrobe">
+  <div class="attributes">${gauge('Agility',hero.agility)+gauge('Strength',hero.strength)+gauge('Focus',hero.focus)+gauge('Drone link',hero.link)}</div>
+  <p><strong>${hero.skill} • ${(hero.cooldown/1000).toFixed(1)}s</strong><br>${hero.effect}</p>
+  <div class="dress-options">${select('Outfit','suit',outfits)}${select('Accessory','extra',extras)}${select('Vehicle','vehicle',motors.map(v=>v.type))}${select('Aircraft','ride',aircraft)}</div>
+  <button class="primary wide" data-a="close">Done</button>
+ </div></div>`)
+ dialog.querySelectorAll('[data-look]').forEach(select=>select.onchange=()=>{selectLook(select.dataset.look,Number(select.value));cue('tap');preview(collection[state.gun],dialog,chosen())})
+ preview(collection[state.gun],dialog,look)
+}
+function selectHero(id){
+ selectLook('hero',id)
+ render()
+}
+function profileBox(){
+ const look=chosen(),hero=pilotStats(look)
+ return `<div class="loadout pilot-card"><div class="meta"><span class="role">${hero.role}</span>${hero.skill}</div><h1>${hero.name}</h1><div class="slots">${cast.map((c,i)=>`<button class="slot hero-slot ${i===look.hero?'selected':''}" aria-label="Select ${c.name}" style="--t:${dyes[[0,3,1,2,4][i]].base}" data-a="pilot:${i}">${icon([Zap,Wind,Shield,Heart,Radio][i],24)}<small>${c.name}</small></button>`).join('')}</div></div>`
+}
+function gunStats(g,spec){
+ const rows=[['Damage',spec.damage],['Ammo',spec.capacity],['Shot interval',spec.interval+' ms'],['Shots / s',(1000/spec.interval).toFixed(1)],['Reload',(spec.recharge*focusOf(chosen())/1000).toFixed(2)+' s'],['Pulse speed',Math.round(1000*speedOf(g.id))+' u/s']]
+ return `<div class="spec weapon-stats">${rows.map(([name,n])=>`<span><b>${n}</b>${name}</span>`).join('')}</div>`
+}
+
 function header() {
-  return `<header><button class="brand" data-a="Play" aria-label="Bratatat home"><i></i>BRATATAT</button>
- <nav>${[Gamepad2, Boxes, Trophy]
-   .map((shape, i) => {
-     let label = ['Play', 'Armory', 'Ranks'][i]
-     return `<button data-a="${label}" class="${page === label ? 'active' : ''}">${icon(shape)}${label}</button>`
+  return `<header><button class="brand" data-a="Play" aria-label="Bratatat home"><img alt="Volt Cat" src="${asset('cat')}">BRATATAT</button>
+ <nav aria-label="Main">${['Play','Armory','Ranks'].map(label=>{
+     return `<button data-a="${label}" aria-current="${page===label?'page':'false'}" class="${page === label ? 'active' : ''}">${sign(label)}${label}</button>`
    })
    .join('')}</nav>
- <div class="tools"><button class="wallet" data-a="wallet">${coin}${state.coins.toLocaleString('en-US')}</button>
+ <div class="tools"><button class="wallet" data-a="wallet" aria-label="${state.coins} coins">${coin}${state.coins.toLocaleString('en-US')}</button>
  <button class="square audio" aria-label="Toggle sound" data-a="sound">${icon(state.sound ? Volume2 : VolumeX)}</button>
- <button class="square" aria-label="Settings" data-a="settings">${icon(Settings)}</button></div></header>`
+ <button class="square" aria-label="Settings" data-a="settings">${sign('gear',24)}</button></div></header>`
 }
 function lobby() {
   const g = collection[state.gun],
@@ -248,22 +338,28 @@ function lobby() {
   if (!quick.includes(g.id)) quick[3] = g.id
   return `<div class="lobby">
  <button class="profile" data-a="Ranks">${badge(rank())}<div><strong>${ranks[rank()]}</strong>${starRow()}<small>${state.rating.toLocaleString('en-US')} MMR</small></div>${icon(ChevronRight, 17)}</button>
- ${mode === 1 ? '' : `<button class="place" data-a="locations" aria-label="Choose arena">${icon(MapPin, 19)}<span><small>ARENA</small><strong>${state.camera ? 'Camera' : locations[state.scene][1]}</strong></span>${icon(ChevronDown, 16)}</button>`}
- <div class="display"><div class="float">${weapon(g, 'hero')}</div></div>
- <button aria-label="Previous weapon" class="arrow prev" data-a="prev">${icon(ChevronLeft, 34)}</button>
- <button aria-label="Next weapon" class="arrow next" data-a="next">${icon(ChevronRight, 34)}</button>
- <div class="loadout"><div class="meta">${tierTag(g)} <span>${g.type}${g.finish ? ' • ' + g.finish : ''}</span></div>
+ <button class="place" data-a="locations" aria-label="Choose arena" aria-haspopup="dialog">${locationSign(field(),[4,5].includes(mode))}<span><small>${[4,5].includes(mode)?'CAMERA':field()?field().label+'  •  3D':'ARENA'}</small><strong>${[4,5].includes(mode)?'Camera':field()?.area||locations[state.scene][1]}</strong></span>${sign('down',18)}</button>
+ ${pilotPreview?modelBox({name:pilotStats(chosen()).name},true):modelBox(g)}
+ <div class="quick-tools">
+ <div class="preview-tabs"><button data-a="gun-view" aria-pressed="${!pilotPreview}">${icon(Crosshair,16)} Gun</button><button data-a="hero-view" aria-pressed="${pilotPreview}">${icon(UserRound,16)} Character</button></div>
+ <button class="utility" data-a="workshop" aria-label="Customize">${sign('adjust',20)}<span>Customize</span></button>
+ <button class="utility" data-a="drones" aria-label="Drones">${sign('wing',21)}<span>Drones</span></button>
+ <button class="utility online" data-a="friends">${sign('party',21)} Online</button>
+ </div>
+ <button aria-label="Previous weapon" class="arrow prev" data-a="prev">${sign('prev',30)}</button>
+ <button aria-label="Next weapon" class="arrow next" data-a="next">${sign('next',30)}</button>
+ ${pilotPreview?profileBox():`<div class="loadout"><div class="meta">${tierTag(g)} <span>${g.type}${g.finish ? ' • ' + g.finish : ''}</span></div>
  <h1>${g.name}</h1>
  <div class="slots">${quick.map((id) => `<button aria-label="Equip ${collection[id].name}" style="--t:${collection[id].color}" class="slot ${id === g.id ? 'selected' : ''}" data-a="equip:${id}">${weapon(collection[id])}</button>`).join('')}
- <button aria-label="View armory" class="all" data-a="Armory">${icon(LayoutGrid, 26)}</button></div></div>
+ <button aria-label="View armory" class="all" data-a="Armory">${icon(LayoutGrid, 26)}</button></div></div>`}
  <div class="launch">
- <button class="selector" data-a="modes"><img src="${asset('drone')}" alt=""><div><small>${mode === 1 ? '1V1 • ONLINE' : mode === 2 ? 'SOLO • UNRANKED' : 'SOLO • SURVIVAL'}</small><strong>${modes[mode]}</strong></div>${icon(ChevronDown)}</button>
- <button class="primary start" data-a="start">${icon(Play, 30)} Play</button></div>
+ <button class="selector" data-a="modes" aria-haspopup="dialog">${modeSign(mode)}<div><small>${modeMeta[mode]}</small><strong>${modes[mode]}</strong></div>${sign('down',24)}</button>
+ <button class="primary start" data-a="start">${sign('play',30)} Play</button></div>
  </div>`
 }
 function armory() {
   return `<section class="panel"><div class="heading"><h2>Armory</h2><span>${state.owned.length} / ${collection.length} owned</span></div>
- <div class="filters"><label>${icon(Search, 18)}<input placeholder="Search 7 models and 42 finishes" maxlength="35"></label>
+ <div class="filters"><label>${icon(Search, 18)}<input placeholder="Search models and finishes" maxlength="35"></label>
  <select aria-label="Category" id="category">${['All', ...new Set(categories)].map((t) => `<option value="${t}" ${t === cat ? 'selected' : ''}>${t === 'All' ? 'All types' : t}</option>`).join('')}</select>
  <select aria-label="Tier" id="quality">${['All', ...tiers].map((t) => `<option value="${t}" ${t === quality ? 'selected' : ''}>${t === 'All' ? 'All tiers' : t}</option>`).join('')}</select>
  <button class="secondary ${onlyOwned ? 'on' : ''}" data-a="owned">Owned</button></div><div class="grid"></div></section>`
@@ -300,6 +396,7 @@ function ladder() {
  <div class="ladder">${ranks.map((name, i) => `<div class="${rank() === i ? 'current' : ''}">${badge(i)}<strong>${name}</strong>${rank() === i ? starRow() : ''}<small>${rank() > i ? 'Achieved' : rank() === i ? (rank() === 7 ? 'Max rank' : 500 - (state.xp % 500) + ' XP to promote') : i * 500 + ' XP'}</small></div>`).join('')}</div></section>`
 }
 function render() {
+  stopPreview()
   document.body.classList.toggle('reduced', !state.motion)
   document.body.classList.toggle('sub', page !== 'Play')
   main.innerHTML =
@@ -321,16 +418,7 @@ function render() {
     }
     fill()
   }
-  if (page === 'Play') {
-    let x
-    $('.display').onpointerdown = (e) => {
-      x = e.clientX
-      e.currentTarget.setPointerCapture(e.pointerId)
-    }
-    $('.display').onpointerup = (e) => {
-      if (Math.abs(e.clientX - x) > 45) act(x > e.clientX ? 'next' : 'prev')
-    }
-  }
+  if(page==='Play')preview(collection[state.gun],main,pilotPreview?chosen():null)
 }
 function pop(kind, title, body, back = true) {
   if (dialog.contains($('output'))) {
@@ -347,10 +435,14 @@ function close() {
     $('output').classList.remove('show')
     document.body.append($('output'))
   }
-  if (modal === 'paused') {
+  if(modal==='workshop'||modal==='inspect'||modal==='dress'){
+    stopPreview()
+    if(page==='Play'&&!round)render()
+  }
+  if (modal === 'paused'||modal==='leave') {
     round?.resume()
   }
-  if (modal === 'queue') disconnect()
+  if (modal === 'queue'||modal==='room') disconnect()
   if (modal === 'camera') requestId++
   modal = ''
   dialog.close()
@@ -362,7 +454,10 @@ function settings() {
     [
       ['sound', 'Sound effects', Volume2],
       ['motion', 'Motion effects', Flame],
-      ['camera', 'Camera background', Camera],
+      ['electric','Neon electricity',Zap],
+      ['edgeFire','Fire at aim stick edge',Joystick],
+      ['vibration','Haptics on supported devices',Vibrate],
+      ['gyro', 'Phone aim in Camera Rush', Camera],
     ]
       .map(
         ([key, title, ico]) =>
@@ -384,6 +479,7 @@ dialog.addEventListener('change', (e) => {
 })
 function equip(id) {
   if (!state.owned.includes(id)) return
+  pilotPreview=false
   state.gun = id
   page = 'Play'
   save()
@@ -391,29 +487,37 @@ function equip(id) {
   render()
   tone(350, 0.15, 800)
 }
-function inspect(id) {
-  const g = collection[id],
-    owned = state.owned.includes(id)
-  pop(
-    'inspect',
-    g.name,
-    `<div class="meta">${tierTag(g)} ${g.type}</div>${weapon(g, 'preview')}<h3>${g.finish || 'Original'} finish</h3>
- <p>${['Balanced pulse stream', 'Rapid bursts', 'Steady pulse stream', 'Precision shots', 'Wide energy spread', 'Quick single shots', 'Heavy energy pulses'][g.base]} • ${[24, 32, 26, 10, 12, 16, 18][g.base]} charges</p>
- <button class="primary wide" data-a="${owned ? 'equip' : 'buy'}:${id}">${owned ? 'Equip' : 'Unlock & equip ' + coin + g.price}</button>`,
-  )
+function inspect(id,custom=false) {
+ const g=collection[id],owned=state.owned.includes(id),mods=loadout(g),spec=stats(id)
+ const opts=[['silencer','Silencer',Volume1,'Softer sound and flash'],['laser','Laser',ScanLine,'Start with beam active'],['scope','Sniper scope',Focus,'Boost scope to 2.5×']]
+ const actions=opts.map(([key,label,shape,note])=>`<button class="component" data-a="mod:${key}" aria-pressed="${mods[key]}">${icon(shape,24)}<span><strong>${label}</strong><small>${note}</small></span><i>${mods[key]?icon(Check,16):'+'}</i></button>`).join('')
+ pop(custom?'workshop':'inspect',g.name,`<div class="bench">
+   <div><div class="meta">${tierTag(g)} ${g.type} • ${g.finish||'Original'}</div>
+   <div class="model-box">${modelBox(g)}</div>
+   ${gunStats(g,spec)}</div>
+   <div class="mods">${actions}
+   <button class="primary wide" data-a="${custom?'close':(owned?'equip':'buy')+':'+id}">${custom?'Done':owned?'Equip':'Unlock & equip '+coin+g.price}</button></div></div>`)
+ dialog.dataset.model=id
+ preview(g,dialog)
+}
+function drones(){
+ pop('drones','Drone bay',`<div class="fleet">${droneBay.map(({name,cost,color},i)=>`<button class="option drone-row ${state.drone===i?'on':''}" data-a="drone:${i}" style="--d:${color}">
+ ${icon(Drone,31)}<div><strong>${name} <em>${tiers[i]}</em></strong><small>${dronePower(i)} damage • ${54+i*5} HP</small></div>
+ ${state.drone===i?icon(Check):state.ownedDrones.includes(i)?'Equip':coin+' '+cost}</button>`).join('')}</div>
+ <p>Deploy for a 5-second team scan. Your drone flies for 9.5 seconds, fires at rivals and can dodge incoming shots. Ready again after 26 seconds.</p>`)
 }
 function disconnect() {
-  if (match) {
-    match.onclose = match.onmessage = match.onerror = null
-    match.close()
-    match = null
-  }
+ const previous=match
+ match=null
+ previous?.close()
 }
 function stopCamera() {
   cameraStream?.getTracks().forEach((t) => t.stop())
   cameraStream = null
 }
 function home() {
+  setPlaying(false)
+  requestId++
   disconnect()
   round?.destroy()
   round = null
@@ -426,20 +530,87 @@ function home() {
 }
 function failed(reason) {
   home()
-  pop(
-    'lost',
-    'Duel ended',
-    `<p>${reason} Your rating is unchanged.</p><button class="primary wide" data-a="start">Find match</button><button class="secondary wide" data-a="home">Lobby</button>`,
-  )
+  pop('lost','Connection ended',`<p>${reason} Your rating is unchanged.</p><button class="primary wide" data-a="friends">Play online</button><button class="secondary wide" data-a="home">Lobby</button>`)
 }
+function onlineAvailable(){
+ if(window.brAssets||location.protocol==='file:'){
+   pop('local','Online play','<p>This copy works offline. Open the hosted game to invite friends or enter matchmaking.</p><a class="play-link" href="https://bratatat-volt-cat.xgk4cqwc72.chatgpt.site/" target="_blank" rel="noopener noreferrer">Open online game</a><button class="secondary wide" data-a="mode:0">Select Drone Rush</button>')
+   return false
+ }
+ if(!navigator.onLine){failed('Reconnect to play online.');return false}
+ return true
+}
+function friends(code=''){
+ if(!onlineAvailable())return
+ pop('online','Play online',`<div class="network-form">
+ <label class="alias">Pilot name <input id="pilot-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+ <button class="option" data-a="quick">${icon(Swords,27)}<div><strong>Online Duel</strong><small>Find a live rival • 60s ranked</small></div></button>
+ <button class="option" data-a="create">${icon(UsersRound,27)}<div><strong>Create squad room</strong><small>Up to four pilots • 90s team match</small></div></button>
+ <div class="join-line"><input aria-label="Room code" id="join-code" maxlength="5" placeholder="ROOM CODE" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${code}"><button class="primary" data-a="join">Join</button></div>
+ </div>`)
+ $('#pilot-name').value=state.name
+ $('#join-code').onkeydown=e=>{if(e.key==='Enter')act('join')}
+ $('#join-code').oninput=e=>e.target.value=e.target.value.replace(/[^A-Za-z2-9]/g,'').toUpperCase()
+}
+let roomCode='',roomDetail=''
+function showRoom(data){
+ const {room,owner,roster,seat}=data
+ const key=JSON.stringify([room,seat,owner,roster])
+ if(modal==='room'&&key===roomDetail)return
+ roomDetail=key;roomCode=room
+ const team=(id,title)=>`<div><h3>${title}</h3>${[id,id+2].map(n=>{
+  const member=roster.find(m=>m.id===n)
+  return `<div class="pilot ${n===seat?'self':''}">${member?member.name+(n===seat?' • You':''):'Open seat'}</div>`
+ }).join('')}</div>`
+ const canSwitch=roster.filter(m=>m.team!==seat%2).length<2
+ pop('room','Squad room',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
+ <div class="teams">${team(0,'Cyan')+team(1,'Coral')}</div>
+ <p>${owner?'Start when ready. CPU pilots take open seats.':'Waiting for the host to start.'}</p>
+ <div class="room-actions">${canSwitch?'<button class="secondary wide" data-a="switch">Switch team</button>':''}${owner?'<button class="primary wide" data-a="begin">Start match</button>':''}</div>`)
+}
+function beginMatch(op,room){
+ if(!onlineAvailable())return
+ const alias=$('#pilot-name')
+ if(alias){
+   state.name=alias.value.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,14)||state.name
+   save()
+ }
+ if(op==='join'&&!/^[A-Z2-9]{5}$/.test(room))return toast('Enter a five-character room code')
+ if(location.hash.startsWith('#join='))history.replaceState(null,'',location.pathname+location.search)
+ mode=op==='quick'?1:3
+ if(match||round)home()
+ else render()
+ pop('queue',op==='quick'?'Finding rival':'Connecting',`<div class="radar">${icon(Radio,45)}</div>
+ <strong>${op==='quick'?'Online Duel • '+state.rating+' MMR':'Squad Battle'}</strong>
+ <p>${op==='quick'?'Waiting for another player. Most eliminations in 60 seconds wins.':'Opening your squad room…'}</p><button class="secondary wide" data-a="close">Cancel</button>`,false)
+ const mods=loadout(collection[state.gun])
+ const payload={op,room,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:+mods.silencer+2*mods.laser+4*mods.scope}
+ match=connect(payload,()=>round?.packet(),data=>{
+  if(data.game){
+    if(round)round.receive(data)
+    else launch(data)
+  }else if(!data.quick)showRoom(data)
+ },failed)
+}
+async function invite(){
+ const url=new URL(publicOrigin)
+ url.hash='join='+roomCode
+ try{await navigator.clipboard.writeText(url.href);toast('Invite link copied')}
+ catch{toast('Share room code '+roomCode)}
+}
+
 async function start() {
-  home()
-  if (state.camera) {
+  if(online())return mode===1?beginMatch('quick'):friends()
+  if(round||cameraStream||match)home()
+  if(modal)close()
+  gyroAllowed=false
+  if (mode===4) {
+    const permission=state.gyro?allowTilt():Promise.resolve(false)
     const id = ++requestId
     pop(
       'camera',
       'Camera mode',
-      '<p>Allow camera access to play over your surroundings.</p><button class="secondary wide" data-a="city">Use selected arena</button>',
+      '<p>Allow the camera to play over your surroundings. Enable motion to aim by turning your phone.</p><button class="secondary wide" data-a="city">Use selected arena</button>',
     )
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -450,79 +621,42 @@ async function start() {
         stream.getTracks().forEach((t) => t.stop())
         return
       }
+      gyroAllowed=await permission
+      if(id!==requestId){stream.getTracks().forEach(t=>t.stop());return}
       cameraStream = stream
     } catch {
       if (id !== requestId) return
     }
     dialog.close()
     modal = ''
-    if (!cameraStream) toast('Camera unavailable • Using selected arena')
+    if(!cameraStream){mode=0;toast('Camera unavailable • Using selected arena')}
+    else if(state.gyro&&!gyroAllowed)toast('Phone aim unavailable • Use the right stick')
   }
-  if (mode !== 1) return launch()
-  if (window.brAssets || location.protocol === 'file:') {
-    home()
-    return pop(
-      'local',
-      'Online duel',
-      '<p>This download supports Drone Rush and Practice. Open the hosted game to play against another person.</p><button class="primary wide" data-a="mode:0">Select Drone Rush</button>',
-    )
-  }
-  if (!navigator.onLine) return failed('Reconnect to play online.')
-  pop(
-    'queue',
-    'Finding rival',
-    `<div class="radar">${icon(Radio, 48)}</div><strong>Online Duel • ${state.rating} MMR</strong><p>Waiting for another player. Destroy the most drones in 45 seconds. Both players get the same targets and pulse speed.</p><button class="secondary wide" data-a="close">Cancel</button>`,
-    false,
-  )
-  match = new WebSocket(
-    (location.protocol === 'https:' ? 'wss://' : 'ws://') +
-      location.host +
-      '/duel',
-  )
-  const socket = match
-  match.onopen = () => {
-    if (socket === match) socket.send(JSON.stringify({ join: state.rating }))
-  }
-  match.onclose = () => failed('Connection lost.')
-  match.onmessage = (e) => {
-    const msg = JSON.parse(e.data)
-    if (msg.left) return failed('Your rival left.')
-    if (msg.seed !== undefined) launch(msg)
-    if (msg.score !== undefined) round?.update(msg.score)
-    if (msg.end) round?.end(msg)
-  }
+  launch()
 }
 function launch(info = {}) {
+  stopPreview()
   dialog.close()
   modal = ''
   main.hidden = true
+  const gun=collection[state.gun]
+  setPlaying(true,state.sound)
   round = arena({
-    mode,
-    info,
-    gun: collection[state.gun],
-    state,
-    stream: cameraStream,
-    location: locations[mode === 1 ? 4 : state.scene],
-    cue,
-    tone,
-    icon,
-    Pause,
-    RotateCw,
-    X,
-    finish,
-    pause,
-    hit: (id) => {
-      if (match?.readyState === 1) match.send(JSON.stringify({ hit: id }))
-    },
+    mode,info,gun,mods:loadout(gun),state,
+    stream: cameraStream,gyroAllowed,
+    district:mode===4||mode===5?'':(field()?.id||(mode===6?'bucana':'')),look:chosen(),getGun:id=>collection[id],
+    location: locations[online()?4:state.scene],
+    cue,tone,finish,pause,
   })
+  if(document.fullscreenElement)screen.orientation?.lock?.('landscape').catch(()=>{})
 }
 function pause() {
   if (!round || modal) return
-  if (mode !== 1) round.pause()
+  round.pause()
   pop(
-    mode === 1 ? 'leave' : 'paused',
-    mode === 1 ? 'Leave duel?' : 'Paused',
-    `<p>${mode === 1 ? 'The timer is still running. Leaving cancels the match.' : 'Tap or hold on a drone to fire. Press R or tap the charge counter to reload.'}</p><button class="primary wide" data-a="close">Resume</button><button class="secondary wide" data-a="home">Leave match</button>`,
+    online() ? 'leave' : 'paused',
+    online() ? 'Leave match?' : 'Paused',
+    `<p>${online() ? mode===1?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : 'Left stick to move. Right stick to look. Tap or hold Fire. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button><button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
   )
 }
 function finish({
@@ -533,13 +667,13 @@ function finish({
   theirs,
   rival,
   peakCombo,
-  cleared,
+  cleared,victory,shots,hits,
 }) {
   const previous = rank(),
     before = state.xp,
     duel = mode === 1,
-    practice = mode === 2
-  const result = duel ? Math.sign(mine - theirs) : 0
+    practice = mode === 2, titan=mode===6||mode===7
+  const result = titan?(victory?1:-1):online() ? Math.sign(mine - theirs) : 0
   const diff = duel
     ? Math.round(
         40 *
@@ -548,12 +682,13 @@ function finish({
     : 0
   const xp = practice
     ? 0
-    : kills * 5 + (duel ? Math.max(result, 0) * 50 : cleared * 10)
-  if (!practice && !duel) state.best = Math.max(state.best, wave)
+    : kills * 5 + (titan?(victory?155:0):online() ? Math.max(result, 0) * 50 : cleared * 10)
+  if(titan&&victory)state.titans=(state.titans||0)+1
+  if (!practice && !online()&&!titan) state.best = Math.max(state.best, wave)
   state.rating = Math.max(1, state.rating + diff)
   state.xp += xp
   state.coins += xp * 2
-  if (result === 1) state.wins++
+  if (duel && result === 1) state.wins++
   const starCount = Math.max(
     0,
     Math.min(35, Math.floor(state.xp / 100)) - Math.floor(before / 100),
@@ -564,9 +699,9 @@ function finish({
   else tone(395, 0.5, 780)
   pop(
     'result',
-    practice
+    titan ? victory?'Colossus down':'Titan standing':practice
       ? 'Practice over'
-      : duel
+      : online()
         ? result === 0
           ? 'Draw'
           : result > 0
@@ -575,8 +710,8 @@ function finish({
         : 'Run complete',
     `
  <div class="summary">${badge(rank())}<div><strong>${rank() > previous ? 'Promoted to ' : ''}${ranks[rank()]}</strong>${starRow()}</div></div>
- <h3>${duel ? mine + ' vs ' + theirs : practice ? 'Practice' : 'Wave ' + wave + ' • ' + score + ' points'}</h3>
- <p>${kills} drone${kills === 1 ? '' : 's'} destroyed${duel ? ' • ' + (diff >= 0 ? '+' : '') + diff + ' MMR' : peakCombo ? ' • Best combo ×' + peakCombo : ''}</p>
+ <h3>${titan?'Titan Protocol • '+(state.titans||0)+' clears':online() ? mine + ' vs ' + theirs : practice ? 'Practice' : 'Wave ' + wave + ' • ' + score + ' points'}</h3>
+ <p>${shots?Math.round(100*hits/shots)+'% accuracy • ':''}${kills} ${online()?'elimination'+(kills===1?'':'s'):'drone'+(kills===1?'':'s')+' destroyed'}${duel ? ' • ' + (diff >= 0 ? '+' : '') + diff + ' MMR' : peakCombo ? ' • Best combo ×' + peakCombo : ''}</p>
  ${practice ? '' : `<div class="rewards">+${xp} XP <span>${coin} +${2 * xp}</span>${starCount ? '★ +' + starCount + ' star' + (starCount === 1 ? '' : 's') : ''}</div>`}
  <button class="primary wide" data-a="start">Play again</button><button class="secondary wide" data-a="home">Lobby</button>`,
   )
@@ -593,6 +728,7 @@ function act(action) {
   switch (a) {
     case 'next':
     case 'prev': {
+      if(pilotPreview){selectHero((state.hero+(a==='next'?1:-1)+cast.length)%cast.length);break}
       const arr = state.owned
       equip(
         arr[
@@ -602,6 +738,43 @@ function act(action) {
       )
       break
     }
+    case 'friends':friends();break
+    case 'quick':
+    case 'create':beginMatch(a);break
+    case 'join':beginMatch('join',$('#join-code').value.trim().toUpperCase());break
+    case 'switch':match?.action('switch');break
+    case 'begin':match?.action('start');break
+    case 'invite':invite();break
+    case 'group':locationPicker(value);break
+    case 'field':state.field=value;if([4,5].includes(mode))mode=0;save();close();render();break
+    case 'pilot':selectHero(id);break
+    case 'dye':selectLook('dye',id);dress();break
+    case 'gun-view':pilotPreview=false;render();break
+    case 'hero-view':pilotPreview=true;render();break
+    case 'workshop':if(pilotPreview)dress();else inspect(state.gun,true);break
+    case 'mod':{
+      const model=Number(dialog.dataset.model),g=collection[model]
+      const mods=state.mods[g.base]||{}
+      mods[value]=!mods[value];state.mods[g.base]=mods;save()
+      const toggle=dialog.querySelector('[data-a="mod:'+value+'"]')
+      toggle.setAttribute('aria-pressed',mods[value])
+      toggle.querySelector('i').innerHTML=mods[value]?icon(Check,16):'+'
+      preview(g,dialog)
+      break
+    }
+    case 'endPractice':round?.complete();break
+    case 'drones':drones();break
+    case 'drone':{
+      const d=droneBay[id]
+      if(!state.ownedDrones.includes(id)){
+        if(d.cost>state.coins)return toast('Earn '+(d.cost-state.coins)+' more coins to unlock '+d.name)
+        state.ownedDrones.push(id);state.coins-=d.cost
+      }
+      state.drone=id
+      save();close();render();cue('scan');toast(d.name+' equipped')
+      break
+    }
+
     case 'owned':
       onlyOwned = !onlyOwned
       render()
@@ -630,7 +803,7 @@ function act(action) {
       pop(
         'wallet',
         'Coins',
-        `<h3>${coin} ${state.coins.toLocaleString('en-US')}</h3><p>Destroy drones for 10 coins each. Clear a Drone Rush wave for 20 extra coins or win a duel for 100 extra. Spend coins on permanent finishes in the armory.</p><button class="primary wide" data-a="shop">Open armory</button>`,
+        `<h3>${coin} ${state.coins.toLocaleString('en-US')}</h3><p>Destroy drones for 10 coins each. Clear a Drone Rush wave for 20 extra coins or win a duel for 100 extra. Spend coins on permanent finishes and companion drones.</p><button class="primary wide" data-a="shop">Open armory</button>`,
       )
       break
     case 'shop':
@@ -645,12 +818,15 @@ function act(action) {
       pop(
         'help',
         'How to play',
-        '<p>Tap or hold on drones to fire. On desktop, move to aim and click or hold Space. Reload with R or the charge counter.</p><p>Destroy drones before their rings fill. Each escape costs a shield in Drone Rush. Chain quick hits for up to 5× points. Green drones restore a heart. Blue shields absorb extra hits. Watch for a boss every fifth wave.</p><p>Earn 5 XP per drone, 10 per cleared wave and 50 per duel win. Practice is unranked.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
+        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Press Fire, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. Survival never uses phone motion.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
       )
       break
     case 'sound':
     case 'motion':
-    case 'camera':
+    case 'vibration':
+    case 'electric':
+    case 'edgeFire':
+    case 'gyro':
       state[a] = !state[a]
       if (a === 'sound') {
         volume()
@@ -676,8 +852,8 @@ function act(action) {
       locationPicker()
       break
     case 'scene':
-      state.camera = id === 5
-      if (!state.camera) state.scene = id
+      if(id===5)mode=4
+      else {if(online()||mode===4||mode===6)mode=0;state.scene=id;state.field=''}
       save()
       close()
       render()
@@ -686,28 +862,26 @@ function act(action) {
       pop(
         'modes',
         'Game mode',
-        modes
-          .map(
-            (name, i) =>
-              `<button class="option mode ${mode === i ? 'on' : ''}" data-a="mode:${i}">${icon([Crosshair, Swords, Shield][i], 27)}<div><strong>${name}</strong><small>${['Solo • Survive endless waves', 'Online • 45-second live duel', 'Solo • Unlimited shields, no rewards'][i]}</small></div>${mode === i ? icon(Check) : ''}</button>`,
-          )
-          .join(''),
+        '<div class="modes-grid">'+modes.map((name,i)=>
+         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 room with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
       )
       break
     case 'mode':
       mode = id
+      if([1,3,6,7].includes(mode)&&!field())state.field='bucana'
       close()
       render()
       break
     case 'city':
       requestId++
-      state.camera = false
+      mode=0
       save()
       start()
       break
     case 'start':
       start()
       break
+    case 'exit':if(native)exitGame();break
     case 'home':
       home()
       break
@@ -748,8 +922,23 @@ window.addEventListener('pagehide', () => {
   if (round || cameraStream || match) home()
   requestId++
 })
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && round && mode !== 1 && !modal) pause()
+platformEvents({
+ background(){
+   if(round&&!modal)pause()
+   cameraStream?.getTracks().forEach(t=>t.enabled=false)
+ },
+ foreground(){
+   cameraStream?.getTracks().forEach(t=>t.enabled=true)
+   match?.recover?.()
+ },
+ network(connected){if(connected)match?.recover?.()},
+ audio:interrupt,
+ back(){
+   if(modal)close()
+   else if(round)pause()
+   else if(page!=='Play')home()
+   else pop('exit','Leave BRATATAT?','<button class="primary wide" data-a="close">Keep playing</button><button class="secondary wide" data-a="exit">Exit game</button>')
+ }
 })
 $('#particles').innerHTML = Array.from(
   { length: 35 },
@@ -757,23 +946,13 @@ $('#particles').innerHTML = Array.from(
     `<i style="left:${Math.random() * 100}%;animation-delay:-${Math.random() * 12}s;animation-duration:${6 + Math.random() * 7}s"></i>`,
 ).join('')
 render()
+const invitation=location.hash.match(/^#join=([A-Z2-9]{5})$/i)
+if(invitation)friends(invitation[1].toUpperCase())
 if (
-  !window.brAssets &&
+  !native && !window.brAssets &&
   location.protocol !== 'file:' &&
   'serviceWorker' in navigator
 )
   navigator.serviceWorker
     .register('/sw.js')
     .catch(() => toast('Offline cache unavailable'))
-
-// Move the specular highlight within the current control without updating the entire page.
-document.addEventListener('pointermove', (event) => {
-  if (round || !state.motion || event.pointerType !== 'mouse') return
-  const control = event.target.closest('button:not(.brand)')
-  if (!control) return
-  const box = control.getBoundingClientRect()
-  control.style.setProperty(
-    '--light',
-    (100 * (event.clientX - box.left)) / box.width + '%',
-  )
-})

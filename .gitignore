@@ -6,3 +6,24 @@ __pycache__/
 .DS_Store
 .env
 .env.*
+# Local data, credentials and build artifacts
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.keystore
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.aab
+*.apk
+*.ipa
+*.xcarchive/
+google-services.json
+GoogleService-Info.plist
+local.properties
+signing.properties
+release-keys/
+
