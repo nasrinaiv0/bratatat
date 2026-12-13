@@ -35,7 +35,7 @@ export function release(root){
   for(const mat of Array.isArray(n.material)?n.material:[n.material]){
    if(gpu.has(mat))continue
    gpu.add(mat)
-   for(const val of Object.values(mat))if(val?.isTexture)gpu.add(val)
+   for(const val of Object.values(mat))if(val?.isTexture&&!val.userData.managedByDistrict)gpu.add(val)
   }
  })
  for(const part of gpu)part.dispose()

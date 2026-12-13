@@ -83,27 +83,30 @@ export function vegetation(urban,root,quality,lighting){
   }
   lighting.dirty()
  }).catch(e=>console.error('Vegetation failed',e))
- let last=-900,cx=-999,cz=-999,oldDetail=-1
+ let last=-900,cx=-999,cz=-999,angle=0,oldDetail=-1
  const lamps=new T.Group()
  root.add(lamps)
  for(let i=0;i<2;i++){
    const bulb=new T.PointLight(0xffecad,0,13,1.6)
    lamps.add(bulb)
  }
- function update(p,t){
+ function update(p,t,onScreen,yaw){
    if(!memory)return
-   if(t>=last&&t-last<270&&Math.abs(cx-p.x)+Math.abs(cz-p.z)<1&&oldDetail===quality.current.detail)return
+   if(t>=last&&t-last<270&&Math.abs(cx-p.x)+Math.abs(cz-p.z)<1&&oldDetail===quality.current.detail&&Math.abs(angle-yaw)<.22)return
+   angle=yaw
    cx=p.x;cz=p.z;oldDetail=quality.current.detail
    last=t
    const night=lighting.u.night.value,range=quality.economical?55:115
    const hot=[]
+   const near=oldDetail===0?8:oldDetail===1?14:oldDetail===2?23:36
    pools.clear()
    for(const {name,sets,mesh,lod} of list){
       let i=0
       for(const [x,z,a,s=1] of sets){
         const dist=Math.hypot(p.x-x,p.z+z)
         const lamp=name==='Lamp'
-        if(dist>range||!lamp&&(dist>(quality.economical?17:37))!==!!lod)continue
+        if(dist>range||!lamp&&(dist>near)!==!!lod)continue
+        if(dist>13&&!onScreen(x,z,8,3.5))continue
         instance(mesh,i++,x,0,z,lamp?a:x*.48,s)
         if(lamp){
           const px=x+1.98*Math.cos(a),pz=z+1.98*Math.sin(a)
@@ -122,6 +125,11 @@ export function vegetation(urban,root,quality,lighting){
      pools.draw(x,.201,z,unit.angle,15,4.8,night>.34?unit.accent:0x342a2a)
      const [tx,tz]=unit.terminal
      hot.push({x:tx,z:tz,y:3.72,dist:Math.hypot(p.x-tx,p.z+tz),indoor:true})
+   }
+   for(const lobby of urban.lobbies||[]){
+     const [x,z]=lobby.at
+     hot.push({x,z,y:5.3,dist:Math.hypot(x-p.x,z+p.z),indoor:true})
+     pools.draw(lobby.entry[0],.192,lobby.entry[1],lobby.angle,12,5,night>.2?0xf8cb99:0x313338)
    }
    if(quality.economical||oldDetail<3)for(const [x,z,w,d,low,h] of urban.walls){
      if(h<1||low>0||w*d<.86||Math.abs(p.x-x)+Math.abs(p.z+z)>49)continue

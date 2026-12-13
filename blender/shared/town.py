@@ -45,10 +45,14 @@ class Town:
         self.data['water'].append([x,y,w,d])
         m.produce()
     def dump(self):
+        from dressing import bake_ao,fixtures,collision
+        bake_ao(self)
         path=ROOT/'src/world'/(self.city+'.json')
         path.write_text(json.dumps(self.data,ensure_ascii=False,separators=(',',':'))+'\n')
         for layer in sorted(self.groups):
             export(PUBLISH/self.city,layer)
+        collision(self)
+        fixtures(self)
         save_master(SOURCE/self.city,self.city+'_master.blend',at=(1,-22,2.12),target=(-2,0,4))
 
 def turn(x,y,a,dx,dy):
@@ -166,6 +170,8 @@ def streets(t):
         across=w if i%2 else h
         x,z=turn(0,0,-a,side+.66-1.76,across+.656)
         t.sign(label,'',x,z,4.96,2.04,.59,-a,'10674f')
+        x,z=turn(0,0,-a,side+.66-1.76,across+.788)
+        t.sign('BGC  •  09' if t.city=='bgc' else 'DAVAO  •  01','',x,z,4.96,2.04,.59,pi-a,'105346')
         x,z=turn(0,0,-a,side+.66,across+.412)
         t.sign('30','',x,z,3.78,.56,.61,-a,'efefde','1c273b')
         # Painted pedestrian and traffic sign mounting box.

@@ -11,7 +11,7 @@ const assets = Object.fromEntries(
     .filter((f) => f.endsWith('.webp'))
     .map((f) => [f.split('.')[0], uri(f, 'image/webp')]),
 )
-const models=Object.fromEntries(ls('dist/world',{recursive:true}).filter(name=>name.endsWith('.glb')).map(name=>[name,read('dist/world/'+name).toString('base64')]))
+const models=Object.fromEntries(ls('dist/world',{recursive:true}).filter(name=>name.endsWith('.glb')||name.endsWith('.webp')).map(name=>[name,read('dist/world/'+name).toString('base64')]))
 const css = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.css')))
   .replaceAll(
     /url\(["']?\/(assets\/[^)"']+)["']?\)/g,

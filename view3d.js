@@ -277,7 +277,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    if(terrain){terrain.dispose?.();scene.remove(terrain.terrain);release(terrain.terrain)}
    level=id
    const city=districts[id]
-   terrain=city.urban?urbanModel(city,scene,gl,quality,prefs,getGun):cityModel(city,scene,quality)
+   terrain=city.urban?urbanModel(city,scene,gl,quality,prefs,getGun):cityModel(city,scene,quality,gl,prefs)
  }
  changeCity(initial)
  function character(p,t,motion){
@@ -364,13 +364,13 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(giant)giant.visible=false
   if(g.trip){
     takeoff(g.trip,t,input)
-    terrain?.animate(cam.position,t,g)
+    terrain?.animate(cam.position,t,g,cam)
     gl.clear();gl.render(scene,cam)
     return {x:W*.5,y:H*.55}
   }
   if(craft)craft.visible=false
   changeCity(g.district)
-  terrain?.animate(cam.position,motion?t:0,g)
+  terrain?.animate(cam.position,motion?t:0,g,cam)
   for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
@@ -424,7 +424,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
    draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
-   streamed:terrain?.stream?.layers||0,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
+   streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
   }):null,destroy(){
   gl.info.autoReset=true

@@ -1,0 +1,47 @@
+{
+  "blender": "4.5.17 LTS",
+  "cycles": true,
+  "backends_in_build": [
+    "CUDA",
+    "OPTIX",
+    "HIP",
+    "ONEAPI"
+  ],
+  "nvidia_smi": [],
+  "cuda": {
+    "available": false,
+    "reason": "The CUDA driver library is unavailable"
+  },
+  "cycles_devices": [
+    {
+      "name": "AMD EPYC 9V74 80-Core Processor",
+      "backend": "CPU"
+    }
+  ],
+  "gpu_node": false,
+  "requested_order": [
+    "RTX PRO 6000 Blackwell",
+    "RTX 5090",
+    "RTX 5080",
+    "RTX 5070 Ti"
+  ],
+  "backend": "CPU",
+  "device": "AMD EPYC 9V74 80-Core Processor",
+  "render_device": "CPU",
+  "seconds": 33.191,
+  "samples": 24,
+  "denoised": true,
+  "size": [
+    1536,
+    768
+  ],
+  "asset": "davao",
+  "angle": "probe",
+  "weather": "night",
+  "output": {
+    "file": "public/world/davao/night.webp",
+    "width": 1024,
+    "height": 512,
+    "bytes": 33586
+  }
+}

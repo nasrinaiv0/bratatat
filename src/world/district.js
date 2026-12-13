@@ -17,24 +17,32 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
  const climate=weather(scene,terrain,renderer,quality,city.urban.weather)
  const damage=incidents(city,origin,quality,climate,prefs.motion)
  const display=displayWall(origin,city.urban,gunById,quality)
- const materials=cityMaterials(climate,quality)
+ const materials=cityMaterials(climate,quality,city)
  const traffic=streetTraffic(city,origin,quality,climate)
  const grove=vegetation(city.urban,origin,quality,climate)
  const stream=zoneStream(city,origin,quality,materials.decorate)
  const flights=airspace({city,light:city.light,simple:quality.economical})
  terrain.add(flights.group)
  origin.add(signs(city.urban))
+ const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),bounds=new T.Sphere()
+ const onScreen=(x,z,r,y=1)=>{
+   bounds.center.set(x,y-1.72,-z)
+   bounds.radius=r
+   return frustum.intersectsSphere(bounds)
+ }
  return {
-   terrain,climate,stream,
+   terrain,climate,stream,lighting:materials.lighting,
    get status(){return stream.status},
-   animate(p,t,g){
+   animate(p,t,g,camera){
+     camera.updateMatrixWorld()
+     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorld))
      climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?city.urban.weather:prefs.weather)
      stream.update(p,g.t)
-     grove.update(p,g.t)
+     grove.update(p,g.t,onScreen,camera.rotation.y)
      damage.update(g)
      display(p)
-     traffic.update(p,g,g.t)
-     materials.update()
+     traffic.update(p,g,g.t,onScreen)
+     materials.update(g.t)
      flights.update(t)
    },
    dispose(){

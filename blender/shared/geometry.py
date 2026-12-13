@@ -15,8 +15,8 @@ def reset():
     scene = bpy.context.scene
     scene.unit_settings.system = 'METRIC'
     scene.unit_settings.scale_length = 1
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
+    from compute import configure
+    configure(scene)
     scene.cycles.samples = 8
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
     scene.render.resolution_percentage = 100
@@ -49,10 +49,10 @@ def pixels(name, rgb, noncolor=False):
     image.pack()
     return image
 
-def surface_maps(mat):
+def surface_maps(mat,stone=False):
     """Bake tileable fine asphalt and aggregate normal, roughness and occlusion."""
     rng = np.random.default_rng(1066)
-    N = 192
+    N = 256
     grit = rng.normal(.5,.12,(N,N))
     def periodic(period):
         n = rng.uniform(-1,1,(period,period))
@@ -69,11 +69,22 @@ def surface_maps(mat):
     norm = np.dstack([np.roll(height,1,1)-height, np.roll(height,1,0)-height, np.full_like(grit,.72)])
     norm = .5+.5*norm/np.linalg.norm(norm,axis=2)[:,:,None]
     orm = np.dstack([.83+grit*.24, .56+.36*grit+pattern, np.full_like(grit,.045)])
+    if stone:
+        # Three scales of non-directional aggregate, soft casting stains,
+        # micro-pits and break-up of the gloss across the concrete surface.
+        micropore=np.minimum(0,(grit-.297)*.89)
+        broad=periodic(6)*.041+periodic(2)*.038
+        grain=periodic(54)*.026+micropore
+        rgb=(.876+broad+grain+(grit-.50)*.177)[:,:,None]*np.array([1.,.995,.986])
+        depth=micropore+grain+grit*.37
+        Nn=np.dstack([np.roll(depth,1,1)-depth,np.roll(depth,1,0)-depth,np.full_like(grit,.53)])
+        norm=.5+.5*Nn/np.linalg.norm(Nn,axis=2)[:,:,None]
+        orm=np.dstack([.949+grain,.77+broad*1.21+grain*2,np.full_like(grit,.008)])
     nodes,links = mat.node_tree.nodes,mat.node_tree.links
     p = nodes.get('Principled BSDF')
     def sample(name, data, linear):
         tex = nodes.new('ShaderNodeTexImage')
-        tex.image = pixels(name,data,linear)
+        tex.image = pixels(name.replace('Pavement','Concrete') if stone else name,data,linear)
         return tex.outputs['Color']
     mul=nodes.new('ShaderNodeMixRGB')
     mul.blend_type='MULTIPLY'
@@ -110,7 +121,7 @@ def material(key):
     if key in ('Light','Window','Neon'):
         mat.node_tree.links.new(color.outputs[0],p.inputs['Emission Color'])
         p.inputs['Emission Strength'].default_value=1.3
-    if key=='Asphalt':surface_maps(mat)
+    if key in ('Asphalt','RoughCast'):surface_maps(mat,key=='RoughCast')
     return mat
 
 @lru_cache(maxsize=4096)

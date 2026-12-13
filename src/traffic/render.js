@@ -25,6 +25,8 @@ function lights(city,root){
     shell(x,1.21,z,.293,2.1,.293,steel)
     shell(x-dz*arm/2,5.44,z+dx*arm/2,arm+.54,.13,.12,steel)
     shell(lampX,5.06,lampZ,.66,1.69,.38,dark)
+    shell(lampX+dx*.218,5.06,lampZ+dz*.218,.52,1.47,.09,'344052')
+    for(let j=0;j<3;j++)shell(lampX+dx*.276,4.57+j*.472,lampZ+dz*.276,.57,.036,.048,steel)
     shell(lampX-dz*.59,5.56,lampZ+dx*.59,.54,.58,.33,dark)
     shell(x,2.74,z,.48,.78,.39,dark)
     // Lens hoods and separate directional and pedestrian signals.
@@ -76,7 +78,7 @@ export function streetTraffic(zone,root,quality,climate){
  const cones=halos(root,78)
  const parked=zone.urban.docks.map(([x,z,yaw,model],i)=>({id:80+i,x,z,yaw,model,parked:true,roll:0}))
  const blended=new Map()
- let wheel,disposed=false,kit,previousTime=0
+ let wheel,simpleWheel,disposed=false,kit,previousTime=0
  prototypes('vehicles').then(library=>{
    if(disposed){for(const g of Object.values(library))g.dispose();return}
    kit=library
@@ -89,11 +91,14 @@ export function streetTraffic(zone,root,quality,climate){
    wheel=new T.InstancedMesh(kit.Wheel,tires,120)
    wheel.frustumCulled=false;wheel.count=0;wheel.castShadow=true
    root.add(wheel)
+   simpleWheel=new T.InstancedMesh(kit.WheelLow,tires,120)
+   simpleWheel.frustumCulled=false;simpleWheel.count=0
+   root.add(simpleWheel)
  }).catch(e=>console.error('Traffic assets failed',e))
- function update(camera,g,t){
+ function update(camera,g,t,onScreen){
    signal(t,g.flow?.stage)
    if(!kit)return
-   const sets=[...cars.values(),wheel,emitters]
+   const sets=[...cars.values(),wheel,simpleWheel,emitters]
    for(const mesh of sets)mesh.count=0
    cones.clear()
    const h=climate.u.night.value
@@ -101,10 +106,12 @@ export function streetTraffic(zone,root,quality,climate){
    previousTime=t
    for(const v of [...(g.flow?.cars||[]),...parked]){
     const dist=Math.hypot(v.x-camera.x,v.z+camera.z)
-    if(dist>(quality.economical?61:107))continue
+    if(dist>(quality.economical?61:107)||(dist>8&&!onScreen(v.x,v.z,5.5)))continue
     const conf=fleet[v.model]
     const [dx,dz,r,dual]=conf.axles
     const p=blended.get(v.id)||{x:v.x,z:v.z,yaw:v.yaw}
+    if((p.last??-999)<t-360||Math.hypot(p.x-v.x,p.z-v.z)>4){p.x=v.x;p.z=v.z;p.yaw=v.yaw}
+    p.last=t
     p.x+=(v.x-p.x)*mix;p.z+=(v.z-p.z)*mix
     const turn=v.yaw-p.yaw
     p.yaw+=Math.atan2(Math.sin(turn),Math.cos(turn))*mix
@@ -116,9 +123,10 @@ export function streetTraffic(zone,root,quality,climate){
     body.setColorAt(body.count++,color.set(v.damaged?0x474340:0xffffff))
     cones.draw(p.x,y+.023,p.z,-p.yaw,conf.width*2,conf.length*1.62)
     const at=(u,w)=>[p.x+u*c+w*s,p.z-u*s+w*c]
+    const hub=dist>(quality.economical?12:25)?simpleWheel:wheel
     for(const a of [-1,1])for(const b of dual?[-1,1]:[0]){
       const [x,z]=at(b*dx,a*dz)
-      instance(wheel,wheel.count++,x,y+r,z,-p.yaw,r,r,r,-v.roll)
+      instance(hub,hub.count++,x,y+r,z,-p.yaw,r,r,r,-v.roll)
     }
     if(v.parked||v.damaged)continue
     const lamp=(side,front,size,width,shade,dy)=>{

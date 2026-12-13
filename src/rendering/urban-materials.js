@@ -1,11 +1,13 @@
 import * as T from 'three'
+import {radiance,environmentGLSL} from './radiance.js'
 
 // Glossy panels use parallax from world position, the same sun direction as
 // the sky and a cheap distant skyline. Rain adds surface ripples and wet sheen.
-function reflections(material,u,glass,water){
+function reflections(material,u,glass,water,lighting,rich){
  const bind=shader=>{
   const sea=water||glass
   Object.assign(shader.uniforms,{
+    ...lighting.uniforms,
     skyTop:u.top,skyLow:u.horizon,skySun:u.sun,skyBeam:u.beam,
     wetAmount:u.wet,cloudMap:u.mist,urbanTime:u.time,nightAmount:u.night
   })
@@ -17,6 +19,8 @@ function reflections(material,u,glass,water){
    varying vec3 zonePosition;
    uniform vec3 skyTop,skyLow,skySun,skyBeam;
    uniform sampler2D cloudMap;
+   ${rich?`uniform sampler2D districtDay,districtNight;
+    uniform float probeMix;`:''}
    uniform float wetAmount,nightAmount,urbanTime;
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 v=normalize(zonePosition-cameraPosition);
@@ -40,20 +44,23 @@ function reflections(material,u,glass,water){
     lights*=smoothstep(.085,.17,fract(a*112.))*smoothstep(.17,.27,fract(r.y*122.));
     vec3 city=skyLow*.16+vec3(1.,.64,.22)*lights*nightAmount*.17;
     world=mix(world,city,low*.9);
-    ${sea?`outgoingLight=mix(outgoingLight,world,${water?'.43+fresnel*.42':'.34+fresnel*.43'});`:`
-      float poolArea=smoothstep(.33,.77,roughPatch+wetAmount*.19);
+    ${rich?environmentGLSL:''}
+    ${sea?`outgoingLight=mix(outgoingLight,world,${water?'.43+fresnel*.42':'.44+fresnel*.42'});`:`
+      float fine=texture2D(cloudMap,zonePosition.xz*.14).r;
+      float poolArea=smoothstep(.39,.79,roughPatch+wetAmount*.22+fine*.086);
       outgoingLight*=1.-wetAmount*.58;
-      outgoingLight+=world*(.016+fresnel*.05+wetAmount*(.054+fresnel*.52)*poolArea);
+      outgoingLight+=world*(.016+fresnel*.05+wetAmount*(.086+fresnel*.79)*poolArea);
       outgoingLight+=vec3(.24,.26,.28)*pow(sunlit,135.)*poolArea*.38;
     `}
     #include <opaque_fragment>
   `)
  }
  material.onBeforeCompile=bind
- material.customProgramCacheKey=()=>water?'br-pool':glass?'br-glass':'br-road'
+ material.customProgramCacheKey=()=>(water?'br-pool':glass?'br-glass':'br-road')+(rich?'ibl':'')
 }
-export function cityMaterials(weather,quality){
- const luminous=new Set(),memo=new Map()
+export function cityMaterials(weather,quality,city){
+ const lighting=radiance(city,quality)
+ const luminous=new Set(),memo=new WeakMap()
  function decorate(obj,layer){
    const original=obj.material
    let mat=memo.get(original)
@@ -65,6 +72,7 @@ export function cityMaterials(weather,quality){
        mat=new T.MeshBasicMaterial({vertexColors:true})
        mat.name=kind
        luminous.add(mat)
+       mat.addEventListener('dispose',()=>luminous.delete(mat))
      }else if(quality.economical&&!water){
        mat=new T.MeshPhongMaterial({vertexColors:true,map:original.map,shininess:glass?63:19,specular:glass?0x7883a9:0x20202a})
        mat.name=kind
@@ -79,7 +87,8 @@ export function cityMaterials(weather,quality){
          mat.aoMapIntensity=.64
        }
      }
-     if(glass||water||road)reflections(mat,weather.u,glass,water)
+     if(glass||water||road)reflections(mat,weather.u,glass,water,lighting,!quality.economical)
+     if(kind==='Stone'&&layer!=='skyline')lighting.plaster(mat)
      mat.side=THREE_SIDE(kind)
      if(mat!==original)original.dispose()
      memo.set(original,mat)
@@ -89,14 +98,15 @@ export function cityMaterials(weather,quality){
    obj.receiveShadow=!luminous.has(mat)
    weather.dirty()
  }
- function update(){
+ function update(t){
+   lighting.update(t)
    for(const mat of luminous){
     const light=weather.u.night.value
     if(mat.name==='Window')mat.color.setScalar(.27+light*.96)
     else mat.color.setScalar(.79+.39*light)
    }
  }
- return {decorate,update,clear(){memo.clear();luminous.clear()}}
+ return {decorate,update,lighting,clear(){lighting.dispose();luminous.clear()}}
 }
 function THREE_SIDE(key){return key==='Asphalt'||key==='Water'?T.DoubleSide:T.FrontSide}
 

@@ -9,15 +9,22 @@
   {
     "path": "plants.glb",
     "meshes": 5,
-    "triangles": 2260,
-    "bytes": 53324,
-    "source": 229572
+    "triangles": 4450,
+    "bytes": 88652,
+    "source": 427556
+  },
+  {
+    "path": "surfaces.glb",
+    "meshes": 1,
+    "triangles": 12,
+    "bytes": 79300,
+    "source": 319236
   },
   {
     "path": "vehicles.glb",
-    "meshes": 9,
-    "triangles": 2588,
-    "bytes": 46972,
-    "source": 244404
+    "meshes": 10,
+    "triangles": 2636,
+    "bytes": 48952,
+    "source": 249260
   }
 ]

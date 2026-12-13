@@ -42,7 +42,7 @@ const locations={
 export const districts={...expanded}
 const fieldKey=(city,n)=>city+(n||'')
 export const districtId=id=>typeof id==='string'&&Object.hasOwn(districts,id)?id:''
-export const destination=id=>{if(id==='palma')return 'bgc';const f=districts[id];return id==='bgc'?'bucana':f?fieldKey(f.city==='bgc'?'davao':'bgc',f.index):''}
+export const destination=id=>{if(id==='palma')return 'prism';if(id==='prism')return 'palma';const f=districts[id];return id==='bgc'?'bucana':f?fieldKey(f.city==='bgc'?'davao':'bgc',f.index):''}
 export const travelTime=7400
 export const mapOf=g=>sessionZone(districts[g.district],g)
 export const inTransit=g=>g.trip&&g.trip.ends>g.t

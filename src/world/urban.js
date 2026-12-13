@@ -1,3 +1,4 @@
+import grove from './bgc.json' with {type:'json'}
 import palma from './davao.json' with {type:'json'}
 import { volumeGrid } from '../physics/urban.js'
 
@@ -12,4 +13,4 @@ function district(id,area,urban,light){
  return {id,city:urban.id,area,light,label:urban.id==='bgc'?'BGC':'Davao City',
     x:0,z:0,yaw:0,limit:span+21,roads,blocks,parks:[],water:[],grid:volumeGrid(urban),urban}
 }
-export const expanded={palma:district('palma','Palma Market',palma,'sunset')}
+export const expanded={palma:district('palma','Palma Market',palma,'sunset'),prism:district('prism','Ninth Grove',grove,'night')}

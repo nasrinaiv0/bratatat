@@ -1,28 +1,35 @@
+import {weather} from './src/rendering/weather.js'
 import {airspace} from './airspace.js'
 import * as T from 'three'
 import {batch,half} from './shapes.js'
 import {randomizer,texture,atmospheres,floor,sky,paintGround,blocks,decor} from './streets.js'
 
-function ocean(city,palette,economy){
+function ocean(city,palette,economy,climate){
  const rand=randomizer(669)
  const world=new T.Group()
  const material=new T.ShaderMaterial({
-   uniforms:{t:{value:0}},
+   uniforms:{t:{value:0},...climate.u},
    vertexShader:`varying vec3 world;
     void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-   fragmentShader:`varying vec3 world;uniform float t;
+   fragmentShader:`varying vec3 world;uniform float t,night,wet;uniform vec3 horizon,sun,top,beam;
    void main(){
      vec2 p=world.xz;
      float ridge=sin(p.x*1.23+p.y*.49+t)*.39+sin(p.y*.61-t*1.11)*.36+cos(p.x*.45+p.y*1.23+t*1.3)*.35;
      vec3 ray=normalize(world-cameraPosition);
-     float shine=pow(max(dot(ray.xz,vec2(.37,-.929)),0.),39.);
+     vec3 n=normalize(vec3(ridge*.061,1.,cos(p.x*.89+p.y*1.5+t)*.041));
+     vec3 reflected=reflect(ray,n);
+     float shine=pow(max(dot(reflected,sun),0.),142.);
+     float fresnel=pow(1.-clamp(dot(-ray,n),0.,1.),4.);
+     vec3 sky=mix(horizon,top,smoothstep(.04,.75,reflected.y));
      vec3 col=mix(vec3(.085,.28,.43),vec3(.24,.57,.66),.56+ridge*.36);
-     col+=vec3(.96,.49,.29)*shine*(.54+ridge*.34);
-     col+=vec3(.5,.55,.6)*smoothstep(.79,1.,ridge)*(.4+shine);
-     gl_FragColor=vec4(mix(col,vec3(.94,.69,.66),smoothstep(110.,400.,distance(world,cameraPosition))),1.);
+     col*=1.-night*.84;
+     col=mix(col,sky,.18+.61*fresnel)+beam*shine*(1.79+ridge*.34);
+     col+=beam*smoothstep(.81,1.,ridge)*(.14+shine);
+     gl_FragColor=vec4(mix(col,horizon,smoothstep(80.,385.,distance(world,cameraPosition))),1.);
+     #include <colorspace_fragment>
    }`
  })
- const water=new T.Mesh(new T.PlaneGeometry(1280,1280),economy?new T.MeshBasicMaterial({color:0x328aa9}):material)
+ const water=new T.Mesh(new T.PlaneGeometry(1280,1280),material)
  water.rotation.x=-half;water.position.y=floor-7.8;world.add(water)
  const bridge=batch(({box,pipe,fin,ball})=>{
    box(0,floor-.39,0,12.86,.76,343,'#726b7c',0)
@@ -122,15 +129,14 @@ function banner(city){
  return post
 }
 
-export function cityModel(city,scene,quality){
+export function cityModel(city,scene,quality,renderer,prefs){
  const palette=atmospheres[city.light],night=city.light==='night'
  const terrain=new T.Group()
- const dome=sky(palette,night)
+ const initial=city.light==='dawn'?'golden':city.light
+ const climate=weather(scene,terrain,renderer,quality,initial)
  const traffic=airspace({city,light:city.light,simple:quality.economical})
  terrain.add(traffic.group)
- scene.fog=new T.FogExp2(palette[2],city.bridge?.0035:.0081)
- const sea=city.bridge?ocean(city,palette,quality.economical):null
- terrain.add(dome)
+ const sea=city.bridge?ocean(city,palette,quality.economical,climate):null
  if(sea)terrain.add(sea.world)
  else{
   terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
@@ -138,9 +144,14 @@ export function cityModel(city,scene,quality){
   terrain.add(decor(city))
  }
  terrain.add(banner(city))
+ terrain.traverse(obj=>{
+   if(obj.isMesh&&obj.material.isMeshPhongMaterial){
+     obj.castShadow=obj.receiveShadow=true
+   }
+ })
  scene.add(terrain)
- return {terrain,animate(p,t){
-  dome.position.copy(p)
+ return {terrain,climate,dispose(){climate.destroy()},animate(p,t,g){
+  climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?initial:prefs.weather)
   traffic.update(t)
   sea?.animate(t)
  }}

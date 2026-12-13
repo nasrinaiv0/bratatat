@@ -1,63 +1,7 @@
 from geometry import *
 import random, json
 
-def palm(simple=False):
-    rng=random.Random(61)
-    m=Mesh('PalmLow' if simple else 'Palm','plants')
-    # Broad arching fronds with a folded midrib. Silhouettes are real triangles.
-    parts=3 if simple else 8
-    def pole(i):
-        t=i/parts
-        return (.65*t*t+.12*t,.11*t,5.45*t)
-    for j in range(parts):
-        m.tube(pole(j),pole(j+1),.189-.068*j/parts,'957052' if j%2 else '806348','Stone',6,.166-.064*j/parts)
-    for j in range(8 if simple else 14):
-        a=2.4*j
-        length=(2.31+rng.random()*.93)
-        width=.28+rng.random()*.24
-        up=(j%5)*.39-1.12
-        c=rng.choice(['36794c','559141','55793e','466f35','87a33e','679442','376332'])
-        def pt(t,d,rise=0):
-            r=t*length
-            return (.77+cos(a)*r+sin(a)*d,.11+sin(a)*r-cos(a)*d,5.45+sin(t*pi)*.71+up*t+rise)
-        N=3 if simple else 7
-        for i in range(N):
-            t=i/N;u=(i+1)/N
-            for s in (-1,1):
-                q=s*width*sin(pi*(i+.43)/N)**.6
-                v=[pt(t,0),pt(min(1,t+.087),q,-.19),pt(min(1,u+.071),q*.73,-.21),pt(u,0)]
-                if s<0:v.reverse()
-                m.face(v,shade(c,.89+.18*rng.random()),'Leaves')
-        if not simple:
-            m.tube(pt(0,0),pt(.32,0),.047,'6b773b','Stone',4,.021)
-    m.produce()
-
-def shade_tree(simple=False):
-    rng=random.Random(4472)
-    m=Mesh('RainTreeLow' if simple else 'RainTree','plants')
-    m.tube((0,0,0),(.05,0,2.5),.246,'644539','Stone',7,.137)
-    for i in range(5 if simple else 9):
-        a=i*2.4
-        r=rng.uniform(.4,1.8)
-        p=Vector((cos(a)*r,sin(a)*r,3.65+rng.uniform(-.23,1.31)))
-        q=tuple(p)
-        m.tube((0,0,1.65),q,.102,'624b40','Stone',5,.047)
-        c=rng.choice(['397a51','5f984e','548550','39683f','7b9e50'])
-        layers=3 if simple else 5
-        def leaf(t,h):
-            radius=1.47*sin(h*pi)
-            k=1+rng.uniform(-.15,.14)
-            return tuple(p+Vector((cos(t)*radius*k,sin(t)*radius*k,(h-.5)*2.17)))
-        n=6 if simple else 11
-        rings=[[leaf(j*pi*2/n,k/layers) for j in range(n)] for k in range(layers+1)]
-        for j in range(n):
-            for k in range(layers):
-                one,two=rings[k:k+2]
-                vertices=[one[j-1],one[j],two[j],two[j-1]]
-                if k==0:vertices.pop(0)
-                if k==layers-1:vertices.pop()
-                m.face(vertices,shade(c,.69+.46*k/layers+rng.random()*.18),'Leaves')
-    m.produce()
+from vegetation import palm,shade_tree
 
 def lamp():
     m=Mesh('Lamp','plants')
@@ -74,6 +18,10 @@ def lamp():
     m.produce()
 
 def wheel():
+    basic=Mesh('WheelLow','vehicles')
+    basic.tube((-.39,0,0),(.39,0,0),1,'1b2227','Stone',8)
+    basic.tube((-.41,0,0),(.41,0,0),.47,'7d8898','Stone',6)
+    basic.produce()
     m=Mesh('Wheel','vehicles')
     for (nn,w,r,c) in [(16,.77,1,'191f28'),(14,.81,.66,'384151'),(12,.84,.5,'999ea7'),(8,.87,.29,'1e2a32')]:
         m.tube((-w*.5,0,0),(w*.5,0,0),r,c,'Stone',nn)
@@ -160,6 +108,9 @@ def vehicle(idx,title,L,W,H,paint):
 def build():
     from incidents import accident_props
     accident_props()
+    m=Mesh('RoughCast','surfaces')
+    m.box(0,0,.021,2.65,2.65,.042,'ffffff','RoughCast')
+    m.produce()
     palm()
     palm(True)
     shade_tree()
@@ -173,7 +124,7 @@ def build():
         name,L,W,H,color=info
         rows.append(dict(name=name,length=L,width=W,height=H,paint=color,axles=vehicle(i,*info)))
     (ROOT/'src/traffic/fleet.json').write_text(json.dumps(rows,separators=(',',':'))+'\n')
-    for group in ('plants','vehicles','incident'):export(PUBLISH/'shared',group)
+    for group in ('plants','vehicles','incident','surfaces'):export(PUBLISH/'shared',group)
     for i,o in enumerate(collection('plants').objects):o.location.x=i*7
     for i,o in enumerate(collection('vehicles').objects):o.location=(i*4,-8,0)
     for i,o in enumerate(collection('incident').objects):o.location=(i*5,-13,0)

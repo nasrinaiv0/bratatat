@@ -106,7 +106,8 @@ export function paintGround(city,palette,centerX,centerZ,span,economy){
      c.fillRect(n*rand(),n*rand(),rand()*6,rand()*2)
    }
  },false)
- const plane=new T.Mesh(new T.PlaneGeometry(span,span),new T.MeshBasicMaterial({map}))
+ const plane=new T.Mesh(new T.PlaneGeometry(span,span),new T.MeshLambertMaterial({map}))
+ plane.receiveShadow=true
  plane.rotation.x=-half;plane.position.set(centerX,floor,-centerZ)
  return plane
 }
@@ -135,8 +136,8 @@ function windows(city,tone){
 export function blocks(city,palette){
  const group=new T.Group(),rand=randomizer(179)
  const tiles=new Map(),night=city.light==='night'
- const facades=new T.MeshBasicMaterial({map:windows(city,palette),side:T.DoubleSide,vertexColors:true})
- const roofs=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})
+ const facades=new T.MeshPhongMaterial({shininess:38,specular:0x43484c,map:windows(city,palette),side:T.DoubleSide,vertexColors:true})
+ const roofs=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
  const colors=['#eee8ff','#d2eeff','#ffc79f','#e9e1ff','#c4e4cf','#a2a8db','#f8c9e1']
  const tint=new T.Color()
  for(const [height,pts] of city.blocks){
@@ -182,7 +183,10 @@ export function blocks(city,palette){
      g.setAttribute('position',new T.Float32BufferAttribute(array,3))
      g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
      if(array===wall)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-     g.computeBoundingSphere();group.add(new T.Mesh(g,skin))
+     g.computeVertexNormals();g.computeBoundingSphere()
+     const volume=new T.Mesh(g,skin)
+     volume.castShadow=volume.receiveShadow=true
+     group.add(volume)
    }
  }
  return group

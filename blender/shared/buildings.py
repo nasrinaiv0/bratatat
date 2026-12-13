@@ -135,13 +135,39 @@ def edge_blocks(t,urban=False):
     data=json.loads((ROOT/'maps'/f'{t.city}.json').read_text())
     m=t.mesh('Distant urban context','skyline')
     for height,p in data['blocks']:
-        x=np.mean(p[::2])*data['scale'];y=np.mean(p[1::2])*data['scale']
+        ox,oy=t.data['reference']['at']
+        x=(np.mean(p[::2])-ox)*data['scale'];y=(np.mean(p[1::2])-oy)*data['scale']
         x,y=turn(0,0,t.data['reference']['angle']-pi/2,x,y)
         if max(abs(x),abs(y))<107 or hypot(x,y)>282:continue
-        width=min(32,max(p[::2])-min(p[::2]))
-        depth=min(32,max(p[1::2])-min(p[1::2]))
+        width=min(43,(max(p[::2])-min(p[::2]))*data['scale'])
+        depth=min(43,(max(p[1::2])-min(p[1::2]))*data['scale'])
         if width<3 or depth<3:continue
         h=height*data['scale']
-        m.box(x,y,h*.5,width,depth,h,t.rng.choice(['657488','697c90','968f93','a3a8b4','b5a6a1']))
+        tint=t.rng.choice(['657488','697c90','968f93','a3a8b4','b5a6a1'])
+        if h<17:
+            m.box(x,y,h*.5,width,depth,h,tint)
+            continue
+        # Surface bands on towers in the distant urban context. Group the
+        # lit floors and weather strips together for an inexpensive silhouette.
+        m.box(x,y,h*.5,width,depth,h,t.rng.choice(['49596d','4d6171','5d7481']),'Glass')
+        m.box(x+width*.087,y,h+1.25,width*.68,depth*.7,2.51,tint)
+        m.box(x,y,h,width+.98,depth+.98,.581,'c9c6bb')
+        for k in range(1,int(h/4.05)):
+            elevation=k*4.05
+            m.box(x,y,elevation,width+.48,depth+.48,.497 if k%3==0 else .271,tint)
+            if k%6==0:
+                m.box(x,y,elevation+.48,width+.37,depth+.37,.19,'93c6ec','Light')
+            for axis in (0,1):
+                if t.rng.random()>.5:continue
+                span=width if not axis else depth
+                q=span*t.rng.uniform(-.29,.29)
+                w=.221*span
+                if not axis:
+                    m.box(x+q,y+(-.5*depth-.07 if y>0 else .5*depth+.07),elevation-1.77,w,.15,1.65,'ffd39e','Window')
+                else:
+                    m.box(x+(-.5*width-.07 if x>0 else .5*width+.07),y+q,elevation-1.77,.15,w,1.65,'a5c7da','Window')
+        for k in range(5):
+            m.box(x+(k/4-.5)*width,y,h*.5,.51,depth+.79,h,tint)
+            m.box(x,y+(k/4-.5)*depth,h*.5,width+.79,.51,h,tint)
     m.produce()
 
