@@ -37,15 +37,15 @@
   {
     "path": "skyline.glb",
     "meshes": 21,
-    "triangles": 6096,
-    "bytes": 107092,
-    "source": 566596
+    "triangles": 6912,
+    "bytes": 118108,
+    "source": 637820
   },
   {
     "path": "streets.glb",
     "meshes": 19,
     "triangles": 9040,
-    "bytes": 235996,
+    "bytes": 236020,
     "source": 1173196
   }
 ]

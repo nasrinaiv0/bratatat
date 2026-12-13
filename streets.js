@@ -1,3 +1,4 @@
+import {clad} from './src/rendering/coast.js'
 import * as T from 'three'
 import {half,batch} from './shapes.js'
 import {blocked} from './districts.js'
@@ -133,10 +134,11 @@ function windows(city,tone){
  })
 }
 // Batch extrusions by spatial cell so the camera can skip unseen neighborhoods.
-export function blocks(city,palette){
+export function blocks(city,palette,climate,quality){
  const group=new T.Group(),rand=randomizer(179)
  const tiles=new Map(),night=city.light==='night'
- const facades=new T.MeshPhongMaterial({shininess:38,specular:0x43484c,map:windows(city,palette),side:T.DoubleSide,vertexColors:true})
+ const facades=new T.MeshPhongMaterial({shininess:38,specular:0x43484c,map:climate?null:windows(city,palette),side:T.DoubleSide,vertexColors:true})
+ if(climate)clad(facades,climate,quality)
  const roofs=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
  const colors=['#eee8ff','#d2eeff','#ffc79f','#e9e1ff','#c4e4cf','#a2a8db','#f8c9e1']
  const tint=new T.Color()

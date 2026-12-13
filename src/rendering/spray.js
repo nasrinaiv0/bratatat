@@ -8,7 +8,8 @@ const response=impact.samples.slice(10,18)
 const peak=Math.max(...response.map(v=>v[3]))
 const rim=Math.max(...response.map(v=>v[4]))
 export function crown(phase){
- const t=Math.min(1,Math.max(0,phase))*(response.length-1)
+ phase=Math.min(1,Math.max(0,phase))
+ const t=phase*(response.length-1)
  const k=Math.floor(t),a=response[k],b=response[Math.min(k+1,response.length-1)]
  const read=j=>a[j]+(b[j]-a[j])*(t-k)
  return [read(3)/peak*(1-phase),read(4)/rim]
@@ -80,7 +81,7 @@ function clouds(root,n){
  return {geo,pos,life,mat}
 }
 
-export function surfaceEvents(city,root,climate,quality,renderer,prefs){
+export function surfaceEvents(city,root,climate,quality,renderer,prefs,shake){
  const max=quality.economical?176:592
  const pool=Array.from({length:max},()=>({alive:false}))
  const wavePool=Array.from({length:36},()=>({alive:false}))
@@ -132,7 +133,10 @@ export function surfaceEvents(city,root,climate,quality,renderer,prefs){
      const depth=damp(e.x,e.z)
      const scale=big?e.type==='quake'?11:4:smash?1.77:.19
      const power=scaleOf(scale,big?12:6,depth)
-     if(big)stats.titan++
+     if(big){
+       stats.titan++
+       shake?.(t,e.x,e.z,e.type==='quake')
+     }
      impulse(t,e.x,e.z,skin(e.x,e.z),power)
      if((big||smash)&&depth<.035)impulse(t,e.x,e.z,skin(e.x,e.z),scale*.153,0,0,true)
    }

@@ -24,9 +24,10 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
  const pond=waterBody(quality,climate,mirror,city)
  terrain.add(pond.mesh)
  const materials=cityMaterials(climate,quality,city,mirror)
- const effects=surfaceEvents(city,origin,climate,quality,renderer,prefs)
+
  const traffic=streetTraffic(city,origin,quality,climate)
- const grove=vegetation(city.urban,origin,quality,climate)
+ const grove=vegetation(city.urban,origin,quality,climate,prefs.motion)
+ const effects=surfaceEvents(city,origin,climate,quality,renderer,prefs,grove.impact)
  const stream=zoneStream(city,origin,quality,materials.decorate)
  const flights=airspace({city,light:city.light,simple:quality.economical})
  terrain.add(flights.group)

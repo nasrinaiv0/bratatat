@@ -87,6 +87,8 @@ for lamp in bpy.data.lights:
     if lamp.type!='SUN' and lamp.get('exterior') and args.weather not in ('night','golden'):
         lamp.energy*=.02
 for mat in bpy.data.materials:
+    if mat.name in ('Curtain','CityWall') and mat.use_nodes:
+        mat.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=1.67 if args.weather=='night' else .035
     if mat.name.split('.')[0] in ('Window','Neon','Light') and mat.use_nodes:
         node=mat.node_tree.nodes.get('Principled BSDF')
         if node:node.inputs['Emission Strength'].default_value=4.5 if args.weather=='night' else 1.02

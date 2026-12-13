@@ -168,8 +168,25 @@ def edge_blocks(t,urban=False):
                     m.box(x+q,y+(-.5*depth-.07 if y>0 else .5*depth+.07),elevation-1.77,w,.15,1.65,'ffd39e','Window')
                 else:
                     m.box(x+(-.5*width-.07 if x>0 else .5*width+.07),y+q,elevation-1.77,.15,w,1.65,'a5c7da','Window')
-        for k in range(5):
-            m.box(x+(k/4-.5)*width,y,h*.5,.51,depth+.79,h,tint)
-            m.box(x,y+(k/4-.5)*depth,h*.5,width+.79,.51,h,tint)
+        # Individual external piers. A continuous cross-wall here would
+        # screen the glazing, particularly on approach from the south.
+        count=4+int(x+y)%4
+        for k in range(count+1):
+            q=k/count-.5
+            breadth=.53 if k in (0,count) else .181
+            # Don't span the footprint. At q=±0.5 that closes an entire
+            # elevation. Each separate pier projects 34 cm off one wall.
+            for side in (-1,1):
+                m.box(x+q*(width-.41),y+side*(depth*.5+.105),h*.5,breadth,.47,h,tint)
+                m.box(x+side*(width*.5+.105),y+q*(depth-.41),h*.5,.47,breadth,h,tint)
+        if h>38:
+            # Offset roof plant and screened cooling decks give the skyline
+            # a reading of scale even with near facade layers culled.
+            for k in range(3):
+                m.box(x+(.24*k-.18)*width,y,h+3.11,width*.158,depth*.43,1.19,'6b7783','Metal')
+            for k in range(5):
+                m.box(x+.037*width,y,h+2.72+k*.383,width*.82,depth*.74,.15,'949ca0','Metal')
+            m.box(x-width*.31,y,h+4,.23,.23,8,'697b8e','Metal')
+            m.box(x-width*.31,y,h+8,.32,.32,.46,'ff6346','Light')
     m.produce()
 

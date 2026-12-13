@@ -3,8 +3,9 @@ import argparse,sys,os
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from lagoon import *
+from avenue import DISTRICTS,street,open_district
 args=argparse.ArgumentParser()
-args.add_argument('shot',choices=['inlet'])
+args.add_argument('shot',choices=['inlet',*DISTRICTS])
 args.add_argument('--quality',default='showcase',choices=SAMPLES)
 args.add_argument('--preview',type=int,default=0,help='Preview sample count only. Saved projects keep full settings.')
 args.add_argument('--width',type=int,default=3840)
@@ -19,6 +20,7 @@ args.add_argument('--resume',action='store_true')
 opt=args.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else None)
 if opt.project:
     bpy.ops.wm.open_mainfile(filepath=str(opt.project.resolve()),load_ui=False,use_scripts=False)
+elif opt.shot in DISTRICTS:open_district(opt.shot)
 else:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
@@ -26,7 +28,9 @@ scene.render.threads_mode='FIXED'
 scene.render.threads=opt.threads
 scene.frame_end=180
 report=setup(scene,opt.quality,max(3840,opt.width))
-if not opt.project:inlet(scene)
+if not opt.project:
+    if opt.shot=='inlet':inlet(scene)
+    else:street(scene,opt.shot)
 opt.out=opt.out.resolve()
 opt.out.mkdir(parents=True,exist_ok=True)
 if opt.save:

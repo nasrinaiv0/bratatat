@@ -1,3 +1,4 @@
+import {clad,headlands} from './src/rendering/coast.js'
 import {planar} from './src/rendering/planar.js'
 import {sampleSwell,waterBody} from './src/rendering/hydro.js'
 import {weather} from './src/rendering/weather.js'
@@ -48,22 +49,40 @@ function ocean(city,palette,quality,climate,mirror){
      box(0,floor+.05,-23-i*.68,10.11,.02,.21,'#fff4cf',0)
      box(0,floor+.05,23+i*.68,10.11,.02,.21,'#fff4cf',0)
    }
-   // Animated transition to the coast uses the full pier spans and shoreline.
-   for(const s of [-1,1]){
-     ball(0,floor-12,s*268,630,19,270,'#467c5c',0,27)
-     for(let j=0;j<(economy?35:77);j++){
-       const x=(rand()-.5)*350,z=s*(192+rand()*80),h=6+rand()*44
-       box(x,floor+h*.5-9,z,6+rand()*11,h,9,rand()>.48?'#425077':'#87799e',0)
-     }
+   // Box girders beneath the deck and algae at the high-water mark.
+   for(const x of [-4.6,-2.13,2.13,4.6]){
+     box(x,floor-.98,0,.48,.79,342,'#737670',0)
+     box(x,floor-1.37,0,.79,.15,342,'#464843',0)
    }
-   for(let j=0;j<38;j++){
-    const angle=j*.42
-    const radius=238+rand()*105
-    pipe(Math.sin(angle)*radius,-7,Math.cos(angle)*radius,rand()*16+2,74,rand()*90+20,j%2?'#635a88':'#876f9b',0,0,11)
+   for(let k=-163;k<=166;k+=24){
+     box(0,-9.36,k,4.19,1.35,2.27,'#34413c',0)
+     box(0,-8.73,k,4.27,.17,2.31,'#62685c',0)
+     box(0,-7.96,k,3.89,1.27,1.928,'#4b514c',0)
+     for(const s of [-1,1]){
+       box(s*1.87,-6.06,k,.23,4.95,1.93,'#888887',0)
+       box(s*5.93,floor-.68,k,.15,.74,.5,'#bcbdaf',0)
+     }
    }
  })
  bridge.rotation.y=-city.yaw
- world.add(bridge)
+ world.add(bridge,headlands(economy))
+ const coast=batch(({box,ball})=>{
+   for(const s of [-1,1]){
+     ball(0,-14.78,s*269,641,21,248,'#44634e',0,38)
+     box(0,-9.3,s*172,360,6.76,12,'#746f61',0)
+     for(let j=0;j<(economy?30:62);j++){
+       const x=(rand()-.5)*348,z=s*(182+rand()*85)
+       const h=7+rand()**2*49,w=7+rand()*11,d=8+rand()*9
+       const color=rand()>.6?'#a4bddd':rand()>.53?'#b2a599':'#c1c2b7'
+       box(x,-6+h*.5,z,w,h,d,color,0)
+       box(x,h-6,z,w+.61,.52,d+.57,'#b9b8a9',0)
+       box(x+w*.12,h-5,z,w*.55,2,d*.59,'#778087',0)
+     }
+   }
+ })
+ coast.rotation.y=bridge.rotation.y
+ coast.traverse(o=>{if(o.isMesh)clad(o.material,climate,quality)})
+ world.add(coast)
  const boats=[]
  for(let i=0;i<(economy?3:8);i++){
    const hull=batch(({box,pipe})=>{
@@ -82,8 +101,10 @@ function ocean(city,palette,quality,climate,mirror){
    boats.forEach((boat,i)=>{
      const base=ease[i],dir=i%2?1:-1
      const spin=sec*.065+1.43*i
-     const x=base.x+dir*8*Math.sin(spin),z=base.z+17*Math.cos(spin)
-     const a=Math.atan2(dir*8*Math.cos(spin),-17*Math.sin(spin))
+     // Keep the vessel circuits parallel to the rotated span.
+     const lx=base.x+dir*8*Math.sin(spin),lz=base.z+17*Math.cos(spin)
+     const x=lx*Math.cos(city.yaw)-lz*Math.sin(city.yaw),z=lx*Math.sin(city.yaw)+lz*Math.cos(city.yaw)
+     const a=Math.atan2(dir*8*Math.cos(spin),-17*Math.sin(spin))-city.yaw
      const surface=(dx,dz)=>sampleSwell(x+dx,z+dz,sec,climate.u.wind.value)
      boat.position.set(x,-9.41+surface(0,0),z)
      const u=Math.sin(a),v=Math.cos(a)
@@ -129,7 +150,7 @@ export function cityModel(city,scene,quality,renderer,prefs){
  if(sea)terrain.add(sea.world)
  else{
   terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
-  terrain.add(blocks(city,palette))
+  terrain.add(blocks(city,palette,climate,quality))
   terrain.add(decor(city))
  }
  terrain.add(banner(city))

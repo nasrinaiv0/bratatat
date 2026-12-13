@@ -119,7 +119,7 @@ def material(key):
     mat=bpy.data.materials.new(key)
     mat.use_nodes=True
     p=mat.node_tree.nodes.get('Principled BSDF')
-    p.inputs['Roughness'].default_value={'Showroom':.067,'Curtain':.124,'Glass':.17,'Metal':.34,'Water':.09,'Enamel':.37}.get(key,.78)
+    p.inputs['Roughness'].default_value={'CityWall':.682,'Showroom':.067,'Curtain':.124,'Glass':.17,'Metal':.34,'Water':.09,'Enamel':.37}.get(key,.78)
     p.inputs['Metallic'].default_value={'Curtain':.61,'Glass':.54,'Metal':.73,'Water':.18,'Enamel':.29}.get(key,.04)
     color=mat.node_tree.nodes.new('ShaderNodeVertexColor')
     color.layer_name='Tint'

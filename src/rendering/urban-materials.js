@@ -90,6 +90,12 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
  material.onBeforeCompile=bind
  material.customProgramCacheKey=()=>'district-'+material.name+(rich?'ibl':'')
 }
+// These surfaces have entirely opaque silhouettes. Avoid binding albedo
+// to the renderer's persistent shadow material and retaining a retired map.
+function opaqueDepth(renderer,object,camera,shadowCamera,geometry,depthMaterial){
+ depthMaterial.map=null
+}
+
 export function cityMaterials(weather,quality,city,mirror){
  const lighting=radiance(city,quality)
  const luminous=new Set(),memo=new WeakMap()
@@ -136,6 +142,7 @@ export function cityMaterials(weather,quality,city,mirror){
    obj.material=mat
    obj.castShadow=layer!=='streets'&&layer!=='skyline'&&!luminous.has(mat)&&mat.name!=='Water'&&mat.name!=='Showroom'
    obj.receiveShadow=!luminous.has(mat)
+   if(obj.castShadow&&!mat.alphaTest)obj.onBeforeShadow=opaqueDepth
    weather.dirty()
  }
  function update(t){

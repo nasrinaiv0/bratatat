@@ -19,7 +19,7 @@ Object.assign(climates,{
   gale:{...climates.day,name:'High wind',wind:1,clouds:.57,light:2.25},
   storm:{...climates.rain,name:'Thunderstorm',rain:1,wind:1,storm:1,night:.65,clouds:.98,density:.018,haze:0x545b7e,light:.83,fill:1.45}
 })
-const hours={day:11.3,partly:10.5,golden:16.68,sunset:17.37,dawn:5.92,blue:18.16,night:21,rain:22,storm:18.52}
+const hours={day:9.28,partly:10.5,golden:16.68,sunset:17.37,dawn:5.92,blue:18.16,night:21,rain:22,storm:18.52}
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function noise(){
  const n=128,data=new Uint8Array(n*n)
@@ -125,8 +125,10 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
  terrain.add(sky,rain)
  const dir=u.sun.value
  const fog=scene.fog=new T.FogExp2(0xabbaed,.006)
- let lastShadow=-1e5,previous='',base=initial,time=-1,lightning=0,level=-1,blend=1,previousStage=initial
- let target=initial
+ let lastShadow=-1e5,previous='',time=-1,lightning=0,level=-1,blend=1
+ let selected=''
+ const state={},start={}
+ const easing=x=>x*x*(3-2*x)
  const solar=new T.Vector3(),previousDirection=new T.Vector3()
  const simDay=80 // March equinox scenario, Philippine Standard Time
  const background=new T.Color(),color=new T.Color()
@@ -154,15 +156,25 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    const cycle=env==='cycle'
    const phase=cycle?phaseAt(city,t,simDay):null
    const desired=phase?.to||choose(env)
-   if(cycle){previousStage=phase.from;target=desired;blend=phase.f}
-   else if(desired!==target){
-     previousStage=target;target=desired
+   // Freeze the actual appearance on input changes, including mid-blend.
+   // The target may continue moving when the day cycle is enabled.
+   if(env!==selected){
+     selected=env
+     Object.assign(start,state)
      previousDirection.copy(dir)
      blend=time<0?1:0
    }else blend=Math.min(1,blend+dt/2300)
-   const a=climates[choose(previousStage)],b=climates[target],f=blend*blend*(3-2*blend)
-   const mix=k=>(a[k]||0)*(1-f)+(b[k]||0)*f
-   const tint=(out,k)=>out.setHex(a[k]).lerp(color.setHex(b[k]),f)
+   const a=climates[phase?.from||desired],b=climates[desired]
+   const dayMix=phase?easing(phase.f):1,f=easing(blend)
+   const mix=k=>{
+     const v=(a[k]||0)*(1-dayMix)+(b[k]||0)*dayMix
+     return state[k]=f===1?v:start[k]*(1-f)+v*f
+   }
+   const tint=(out,k)=>{
+     out.setHex(a[k]).lerp(color.setHex(b[k]),dayMix)
+     if(f<1)out.lerp(color.setHex(start[k]),1-f)
+     state[k]=out.getHex()
+   }
    const night=mix('night')
    const rainfall=mix('rain')
    const storm=t%13220
@@ -174,12 +186,12 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    u.time.value=t*.001
    tint(u.top.value,'sky');tint(u.horizon.value,'haze');tint(key.color,'sun')
    u.beam.value.copy(key.color)
-   const light=phase?.dir||sunAt(city,hours[target]??13.4,simDay)
+   const light=phase?.dir||sunAt(city,hours[desired]??13.4,simDay)
    solar.set(light.x,Math.max(.026,light.y),light.z)
    // At twilight transition to a high, cool night key. No solar lighting from below ground.
    if(light.y<0)solar.y+=Math.min(.85,-light.y*1.4)
    solar.normalize()
-   if(!cycle&&blend<1&&previousDirection.lengthSq()>.5)solar.lerp(previousDirection,1-f).normalize()
+   if(blend<1&&previousDirection.lengthSq()>.5)solar.lerp(previousDirection,1-f).normalize()
    dir.copy(solar)
    key.intensity=mix('light')+lightning*1.9
    hemi.intensity=mix('fill')+lightning

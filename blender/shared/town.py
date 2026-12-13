@@ -53,6 +53,8 @@ class Town:
             export(PUBLISH/self.city,layer)
         collision(self)
         fixtures(self)
+        from glazing import curtain_glass
+        curtain_glass()
         save_master(SOURCE/self.city,self.city+'_master.blend',at=(1,-22,2.12),target=(-2,0,4))
 
 def turn(x,y,a,dx,dy):

@@ -62,18 +62,46 @@ export function halos(root,n){
  }
 }
 
-export function vegetation(urban,root,quality,lighting){
+// Bend the upper canopy only. The shadow pass uses identical displacement.
+function canopyShader(material,lighting,pulse){
+ material.customProgramCacheKey=()=>'wind-and-impact'
+ material.onBeforeCompile=s=>{
+   Object.assign(s.uniforms,{gust:lighting.u.wind,treeTime:lighting.u.time,shock:pulse})
+   s.vertexShader='uniform float treeTime,gust; uniform vec4 shock;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    vec3 transformed=position;
+    vec2 at=instanceMatrix[3].xz;
+    float leaf=smoothstep(1.7,5.8,position.y);
+    float wave=treeTime*2.7+dot(at,vec2(.28,.17));
+    vec2 radial=at-shock.xy;
+    float dist=length(radial);
+    float age=treeTime-shock.z-dist*.043;
+    float shake=step(0.,age)*exp(-max(0.,age)*3.4)*sin(age*13.)*shock.w*(1.-smoothstep(0.,31.,dist));
+    vec2 push=vec2(.54+.23*sin(wave)+.092*sin(wave*2.3+position.x),.23*cos(wave))*.49*gust;
+    push+=shake*radial/max(.25,dist);
+    transformed.xz+=leaf*mat2(instanceMatrix[0].xz,instanceMatrix[2].xz)*vec2(push.x,-push.y)*vec2(1.,-1.);
+    transformed.y+=leaf*gust*.065*sin(wave+position.z);
+    `)
+ }
+ return material
+}
+
+export function vegetation(urban,root,quality,lighting,motion){
  let disposed=false
  const list=[],pools=halos(root,urban.poles.length+urban.trees.length+urban.shops.length*2+90)
  let memory
  const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+ const pulse={value:new T.Vector4(0,0,-30,0)}
+ const sway=motion!==false&&!quality.economical
+ const leaves=sway?canopyShader(material.clone(),lighting,pulse):material
+ const depth=sway?canopyShader(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}),lighting,pulse):null
  prototypes('plants').then(kit=>{
   if(disposed){for(const geo of Object.values(kit))geo.dispose();return}
   memory=kit
   for(const [name,sets] of [['Lamp',urban.poles],['Palm',urban.trees.filter(v=>!v[2])],['RainTree',urban.trees.filter(v=>v[2])]]){
     if(!sets.length)continue
     for(const lod of name==='Lamp'?['']:['','Low']){
-      const mesh=new T.InstancedMesh(kit[name+lod],material,sets.length)
+      const mesh=new T.InstancedMesh(kit[name+lod],name==='Lamp'?material:leaves,sets.length)
+      if(depth&&name!=='Lamp')mesh.customDepthMaterial=depth
       mesh.castShadow=true
       mesh.receiveShadow=true
       mesh.frustumCulled=false
@@ -146,5 +174,7 @@ export function vegetation(urban,root,quality,lighting){
       }
    })
  }
- return {update,dispose(){disposed=true;if(memory)for(const g of Object.values(memory))g.dispose()}}
+ return {update,impact(t,x,z,big){
+   if(sway)pulse.value.set(x,-z,t*.001,big?.91:.43)
+ },dispose(){disposed=true;depth?.dispose();if(memory)for(const g of Object.values(memory))g.dispose()}}
 }
