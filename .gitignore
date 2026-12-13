@@ -1,0 +1,8 @@
+node_modules/
+dist/
+Bratatat.html
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
