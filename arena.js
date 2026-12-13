@@ -1,3 +1,5 @@
+import {initialize,cityTitle} from './src/missions/scenario.js'
+import {nearbyTerminal,checkVisit,supplies,stations,patrolReward} from './src/shops/patrol.js'
 import {graphics} from './graphics.js'
 import {device} from './native.js'
 import {pilotStats,aircraft} from './pilots.js'
@@ -8,31 +10,32 @@ import { controls } from './controls.js'
 import {cameraControls} from './tilt.js'
 import { optics } from './sight.js'
 import { asset } from './assets.js'
-import {clip,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
+import {clip,assignKit,encodeMods,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
-export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,district,look,getGun,cue,tone,finish,pause}){
+export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,district,look,getGun,loadout,cue,tone,finish,pause,openShop,stamp}){
  const root=document.getElementById('game')
  root.hidden=false
  const params=new URLSearchParams(window.location.search)
  const bench=params.has('benchmark')&&params.get('quality')
  const quality=graphics(bench?{...state,graphics:bench,adaptive:false}:state,device,navigator)
  const online=!!info.game,seat=info.seat??0
- let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':'solo',[createPilot(0,0,gun.id,state.drone,state.name,false,look)],district)
+ let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage})
  const mine=()=>g.players[seat]
  let p=online?{...mine()}:mine()
  let W,H,raf,paused=false,leaving=false,stopped=false
  let last=performance.now(),sync=last,reported=g.t,count=info.countdown||0
  let lastShot=-1000,phase=0,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
  const others=new Map()
- const def=stats(gun.id)
+ let def=stats(gun.id)
  const hint=(text,n=1400)=>{message=text;expires=g.t+n}
  let thirdView=state.thirdPerson&&!stream,previousDistrict=g.district
  const canFly=!!g.district&&!g.titan&&(!online||g.type==='squad'&&info.owner)
  const ui=controls({root,online,gun,mods,state,pause,cue,game:g,canFly,live:!!stream,
   doCommand(id){
    if(!p.hp||paused||g.trip)return
+   if(id==='interact')return interact()
    if(id==='view'&&!stream){
     thirdView=!thirdView
     cue('tap');hint(thirdView?'Third person':'First person',730);return
@@ -60,7 +63,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
     if(online)queued.deploy=true
     else deploy(g,p)
   }})
- const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint):null
+ const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint,ui.gyroScale):null
  if(sensor)root.querySelector('#center').onclick=()=>{sensor.center(p);cue('tap')}
  const scene=root.querySelector('.scenery'),video=root.querySelector('video')
  scene.style.backgroundImage='url("'+asset(location[0])+'")'
@@ -74,8 +77,53 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  diagnostics.className='performance'
  if(state.showFps)root.append(diagnostics)
  const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion,quality)
- const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun,quality)
+ const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun,quality,state)
+ const loading=document.createElement('div')
+ loading.className='world-wait';loading.hidden=true
+ root.append(loading)
+ let lastStatus=''
  fallback.style.filter=gun.tier?gun.povFilter:'grayscale(1)'
+ function syncGear(){
+   if(gun.id===p.gun)return
+   gun=getGun(p.gun)
+   mods=loadout(gun)
+   def=stats(gun.id)
+   ui.equip(gun,mods);world?.equip(gun,mods);lens.equip(gun,mods)
+   fallback.style.filter=gun.tier?gun.povFilter:'grayscale(1)'
+   cue('reload');hint(gun.name,770)
+ }
+ function visits(shop){
+   const zone=mapOf(g)
+   const progress=checkVisit(g,zone,p,shop)
+   if(progress?.done&&!progress.visit.settled){
+     progress.visit.settled=true
+     const paid=stamp(zone.id,patrolReward)
+     hint(paid?'District complete  •  +'+patrolReward+' coins':'District complete',3000)
+     cue('win')
+   }
+   return progress
+ }
+ function interact(){
+   if(online||paused||!ready||g.trip||!p.hp||g.titan)return
+   const shop=nearbyTerminal(mapOf(g),p)
+   if(!shop)return hint('Step closer to a shop terminal',1000)
+   const progress=visits(shop)
+   const wait=Math.max(0,(g.used?.[g.district+'-'+shop.id]||0)-g.t)
+   openShop({shop,gun,drone:droneBay[p.drone].name,wait,
+    progress:progress&&(progress.done?'District complete':progress.count+' / '+progress.total+' patrol stops'),
+    service(){
+      if(nearbyTerminal(mapOf(g),p)!==shop)return false
+      if(!supplies(g,p,shop,id=>stats(id).capacity))return false
+      hint(stations[shop.type].reward)
+      return true
+    },
+    apply(next){
+      if(!state.owned.includes(next.id)||next.base!==p.gun%7)return
+      p.gun=next.id;p.mods=encodeMods(loadout(next))
+      syncGear()
+    }
+   })
+ }
  function fit(){
   W=root.clientWidth;H=root.clientHeight
   root.classList.toggle('economy',quality.economical)
@@ -84,7 +132,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  fit()
  const watch=new ResizeObserver(fit)
  watch.observe(root)
- if(!online&&!g.titan)hint(mode===2?'Practice  •  Unlimited shields':mode===4?'Camera Rush  •  Turn to aim':(mapOf(g)?.area||location[1])+'  •  Survive the swarm',2450)
+ if(!online&&!g.titan)hint(mode===8?'Visit four terminals and a rooftop':mode===2?'Practice  •  Unlimited shields':mode===4?'Camera Rush  •  Turn to aim':(mapOf(g)?.area||location[1])+'  •  Survive the swarm',2450)
  if(!world&&g.district)hint('3D graphics unavailable  •  Simplified view',2700)
 
  function receive(msg){
@@ -186,6 +234,15 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   if(stopped)return
   raf=requestAnimationFrame(tick)
   if(paused||document.hidden||!quality.ready(now))return
+  const stage=world?.status||'ready'
+  if(stage!==lastStatus){
+    lastStatus=stage
+    root.dataset.stage=stage
+    loading.hidden=stage==='ready'
+    loading.textContent=stage==='loading'?'Loading '+(mapOf(g)?.area||'district')+'…':'Could not load the district. Pause to exit.'
+    if(stage==='ready')quality.reset()
+  }
+  if(stage!=='ready'&&!online){last=now;return}
   if(quality.observe(now)){
     root.classList.toggle('economy',quality.economical)
     world?.fit(W,H)
@@ -199,16 +256,16 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   if(online)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
   if(!ready&&!countdown){ready=true;if(online)cue('start')}
   const sway=sensor?.step(p,dt)
-  const aim=ui.read(p,leaving||!ready||!p.hp?0:dt)
+  const aim=ui.read(p,leaving||!ready||!p.hp?0:dt,g)
   const input=ready&&p.hp&&!leaving?aim.input:readyInput()
   if(online){
     latest={...input}
-    for(const flag of ['tap','jump','crouch','ride'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
+    for(const flag of ['tap','jump','crouch','ride','swap'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
     if(ready&&p.hp&&p.vehicle<0&&!g.trip){
-     move(p,input,dt,mapOf(g),g.t)
+     move(p,input,dt,mapOf(g),g.t,g)
      const actual=mine()
      const forecast={...actual,yaw:p.yaw}
-     move(forecast,input,clip(now-sync,0,105),mapOf(g),g.t)
+     move(forecast,input,clip(now-sync,0,105),mapOf(g),g.t,g)
      const w=1-Math.exp(-dt/100)
      p.x+=(forecast.x-p.x)*w;p.z+=(forecast.z-p.z)*w
     }
@@ -217,6 +274,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
     step(g,dt)
     if(g.over)return complete()
   }
+  syncGear()
   const all=collect(dt)
   const city=mapOf(g)
   const units=city?all.filter(u=>!hiddenByBlock(city,p,u)):all
@@ -227,7 +285,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   const events=online?pending:g.events
   if(events.some(e=>e.n>cursor&&e.type==='fire'&&e.from===seat))lastShot=g.t
   const recoil=state.motion?Math.max(0,1-(g.t-lastShot)/121)**2:0
-  const dip=p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
+  const dip=p.switchAt>g.t?Math.sin(Math.PI*(p.switchAt-g.t)/380):p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
   if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
   const tip=world?.draw({p,g,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
@@ -242,12 +300,13 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   if(online)pending=[]
   if(!g.trip)lens.paint(g,units,!!world)
   const text=countdown?'Ready  •  '+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
-  ui.update(g,p,all,text)
-  if(world?.metrics)root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp}}))
+  const shop=!online&&!g.titan&&!g.trip&&nearbyTerminal(city,p)
+  ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null)
+  if(world?.metrics)root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
  }
  raf=requestAnimationFrame(tick)
  return {
-  receive,packet,complete,
+  receive,packet,complete,zone:()=>mapOf(g),boss:g.titan,climate(){if(!online)initialize(g,mapOf(g),state)},
   pause(){ui.clear();queued={};leaving=online;paused=!online},
   resume(){quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
   destroy(){

@@ -4,6 +4,7 @@
   "description": "A first-person arcade drone game with offline play and live duels.",
   "scripts": {
     "test": "python tests/play.py",
+    "test:world": "node --test --test-isolation=none tests/world/*.test.js",
     "build": "vite build && node cache.js && node offline.js",
     "start": "node server.js",
     "dev": "npm run build && node server.js"
@@ -34,6 +35,12 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "^9.2.0"
+    "@capacitor/cli": "^9.2.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
   }
 }

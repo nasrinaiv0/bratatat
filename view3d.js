@@ -1,3 +1,5 @@
+import {urbanModel} from './src/world/district.js'
+import {release} from './src/world/stream.js'
 import {rigLeads} from './armory.js'
 import {airspace} from './airspace.js'
 import {titanModel} from './titan-model.js'
@@ -75,8 +77,18 @@ function dispose(scene){
 }
 export const portrait=()=>innerHeight>innerWidth
 export const point=(e,rect)=>portrait()?{x:e.clientY-rect.top,y:rect.right-e.clientX}:{x:e.clientX-rect.left,y:e.clientY-rect.top}
-export function spin(element,gun,mods,motion=true,pilot=null){
- const gl=renderer()
+// A terminal floats above a paused 3D scene. Its preview must never
+// reparent the battlefield canvas or change the battlefield's shadow state.
+export function previewSurface(){
+ try{
+  const gl=new T.WebGLRenderer({antialias:true,alpha:true})
+  gl.autoClear=false;gl.setClearColor(0,0)
+  gl.domElement.className='scene3d'
+  gl.domElement.setAttribute('aria-hidden','true')
+  return gl
+ }catch{return null}
+}
+export function spin(element,gun,mods,motion=true,pilot=null,gl=renderer()){
  if(!gl)return ()=>{}
  const lobby=element.closest('.lobby')
  const air=lobby&&airspace({simple:(navigator.deviceMemory||4)<3})
@@ -216,25 +228,45 @@ export function chasePose(p,city,third){
  return {yaw,pitch:car?-.225:pitch-.066,x,z,y:car?2.22:p.y+.48-back*Math.sin(pitch)}
 }
 
-export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
+export function battlefield(root,gun,mods,online,live,initial,getGun,quality,prefs){
  const gl=renderer(quality.current.aa)
  if(!gl)return null
  gl.shadowMap.enabled=false
- const scene=stage(),hand=stage(!gun.tier),cam=new T.PerspectiveCamera(55,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
- const model=blaster(gun,mods)
- hand.add(model)
- const spark=mods.electric&&chargeBlaster(model,gun)
- const arm=gauntlet(gun,plasma(gun))
- arm.scale.setScalar(.0022)
- hand.add(arm)
- const armPower=mods.electric&&electric(arm,[
-   [[-233,47,22],[-80,41,21],1.18,1.1],
-   [[-247,20,49],[-71,23,46],1.15,1],
-   [[-131,61,1],[-32,35,20],.78,.74],
- ],plasma(gun))
+ const scene=stage(),cam=new T.PerspectiveCamera(55,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
  const palm=new T.Vector3()
- const armLength=model.userData.width,ratio=(gun.base===5?.97:1.46)/armLength
- model.scale.setScalar(ratio)
+ let hand,model,spark,arm,armPower,ratio,flash
+ const kits=new Map()
+ function equip(next,data){
+   gun=next;mods=data
+   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer].join(':')
+   if(kits.has(key)){
+      ;({hand,model,spark,arm,armPower,ratio,flash}=kits.get(key))
+      return
+   }
+   const detail=!quality.economical
+   hand=stage(!gun.tier)
+   model=blaster(gun,mods,detail)
+   hand.add(model)
+   spark=mods.electric&&chargeBlaster(model,gun)
+   arm=gauntlet(gun,plasma(gun))
+   arm.scale.setScalar(.0022)
+   hand.add(arm)
+   armPower=mods.electric&&electric(arm,[
+     [[-233,47,22],[-80,41,21],1.18,1.1],
+     [[-247,20,49],[-71,23,46],1.15,1],
+     [[-131,61,1],[-32,35,20],.78,.74],
+   ],plasma(gun))
+   ratio=(gun.base===5?.97:1.46)/model.userData.width
+   model.scale.setScalar(ratio)
+   flash=new T.PointLight(0xffb567,0,3)
+   hand.add(flash)
+   kits.set(key,{hand,model,spark,arm,armPower,ratio,flash})
+   if(kits.size>2){
+      const first=kits.keys().next().value
+      release(kits.get(first).hand);kits.delete(first)
+   }
+ }
+ equip(gun,mods)
  const start=new T.Vector3(),objects=new Map(),sources=new Map()
  let floor=null
  if(!live&&online&&!initial){floor=deck();scene.add(floor)}
@@ -242,18 +274,23 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
  const humans=new Map(),vehicles=new Map()
  function changeCity(id){
    if(id===level||!id)return
-   if(terrain){scene.remove(terrain.terrain);dispose(terrain.terrain)}
-   level=id;terrain=cityModel(districts[id],scene,quality)
+   if(terrain){terrain.dispose?.();scene.remove(terrain.terrain);release(terrain.terrain)}
+   level=id
+   const city=districts[id]
+   terrain=city.urban?urbanModel(city,scene,gl,quality,prefs,getGun):cityModel(city,scene,quality)
  }
  changeCity(initial)
  function character(p,t,motion){
    let slot=humans.get(p.id)
+   if(slot&&slot.gun!==p.gun){
+     scene.remove(slot.rig);release(slot.rig);humans.delete(p.id);slot=null
+   }
    if(!slot){
     const rig=avatar(p.look)
     const gear=blaster(getGun(p.gun),{silencer:p.mods&1,laser:p.mods&2,scope:p.mods&4},false)
     gear.scale.setScalar(1.39/gear.userData.width)
     rig.add(gear);gear.rotation.y=-1.30;gear.position.set(-.12,.25,.68)
-    scene.add(rig);slot={rig,gear};humans.set(p.id,slot)
+    scene.add(rig);slot={rig,gear,gun:p.gun};humans.set(p.id,slot)
    }
    const {rig,gear}=slot,v=p.vehicle>=0
    rig.visible=true
@@ -298,7 +335,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
   cam.position.set(tx-Math.sin(k)*10.5,high+3.28+curve*2.86,-tz+Math.cos(k)*10.5)
   cam.lookAt(tx+Math.sin(a)*3.8,high-curve*1.8,-tz-Math.cos(a)*3.8)
  }
- const flash=new T.PointLight(0xffb567,0,3);hand.add(flash)
+
  const instrument=new URLSearchParams(location.search).has('benchmark')
  if(instrument)gl.info.autoReset=false
  root.insertBefore(gl.domElement,root.querySelector('.overlay'))
@@ -327,13 +364,13 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
   if(giant)giant.visible=false
   if(g.trip){
     takeoff(g.trip,t,input)
-    terrain?.animate(cam.position,t)
+    terrain?.animate(cam.position,t,g)
     gl.clear();gl.render(scene,cam)
     return {x:W*.5,y:H*.55}
   }
   if(craft)craft.visible=false
   changeCity(g.district)
-  terrain?.animate(cam.position,motion?t:0)
+  terrain?.animate(cam.position,motion?t:0,g)
   for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
@@ -385,13 +422,15 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
   if(!scope){gl.clearDepth();gl.render(hand,fps)}
   return {x:(start.x*.5+.5)*W,y:(-start.y*.5+.5)*H}
  }
- return {fit,draw,metrics:instrument?()=>({
+ return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
    draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   streamed:terrain?.stream?.layers||0,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
   }):null,destroy(){
   gl.info.autoReset=true
   for(const obj of objects.values())scene.remove(obj)
   for(const src of sources.values())dispose(src)
-  dispose(scene);dispose(hand);gl.domElement.remove()
+  terrain?.dispose?.()
+  release(scene);for(const kit of kits.values())release(kit.hand);kits.clear();gl.domElement.remove()
  }}
 }

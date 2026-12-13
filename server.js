@@ -6,7 +6,7 @@ import { gameRequest } from './online-api.js'
 
 const store=memoryStore()
 setInterval(store.purge,15000).unref()
-const types={js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
+const types={glb:'model/gltf-binary',json:'application/json',md:'text/plain',js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
 const server=http.createServer(async (req,res)=>{
  const path=req.url.split('?')[0]
  if(path==='/api/arena'){
@@ -18,7 +18,7 @@ const server=http.createServer(async (req,res)=>{
  }
  if(path==='/api/transport')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end('{"websocket":true}')
  const file='dist'+(path==='/'?'/index.html':path)
- if(!/^dist\/(assets\/)?[\w.-]+$/.test(file)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return res.writeHead(404).end()
+ if(!/^dist\/(?:(?:assets|maps|world\/(?:shared|davao|bgc))\/)?[\w.-]+$/.test(file)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return res.writeHead(404).end()
  res.writeHead(200,{'Content-Type':types[file.split('.').pop()]||'application/octet-stream','Cache-Control':'no-cache'})
  fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 })

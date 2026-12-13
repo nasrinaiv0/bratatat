@@ -12,7 +12,7 @@ drone.src=asset('drone')
 export function optics(canvas,gun,mods,motion,quality){
  const c=canvas.getContext('2d')
  const fx=effects(c,motion,quality),floating=[],sparks=[]
- const energy=gun.tier?plasma(gun):'#ffca7d'
+ let energy=gun.tier?plasma(gun):'#ffca7d'
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
  let focal,cy,sy,cp,sp,view
  function resize(w,h){
@@ -238,6 +238,6 @@ export function optics(canvas,gun,mods,motion,quality){
      c.globalAlpha=.65*(1-(t-damageAt)/415);c.fillStyle=shade;c.fillRect(0,0,W,H);c.globalAlpha=1
    }
  }
- return {resize,setup,event,paint}
+ return {resize,setup,event,paint,equip(next,data){gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
 }
 

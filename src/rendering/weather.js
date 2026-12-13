@@ -1,0 +1,183 @@
+import * as T from 'three'
+
+export const climates={
+ day:{name:'Bright daylight',sky:0x315ca1,haze:0xb6dcf5,sun:0xfff2d3,ground:0xac9980,light:3.24,fill:1.65,density:.0039,az:-.81,height:1.18,clouds:.22},
+ cloudy:{name:'Cloudy daylight',sky:0x607893,haze:0xc9d2dd,sun:0xfff7e2,ground:0x918e85,light:1.37,fill:2.38,density:.0065,az:-.4,height:.81,clouds:.69},
+ golden:{name:'Golden hour',sky:0x3c6ca8,haze:0xffd4ab,sun:0xffce89,ground:0xdaabb1,light:4.72,fill:1.58,density:.0042,az:-.58,height:.45,clouds:.35},
+ sunset:{name:'Sunset',sky:0x433c88,haze:0xffb799,sun:0xff925c,ground:0xb186ab,light:4.1,fill:1.71,density:.0047,az:.21,height:.16,clouds:.47},
+ night:{name:'Night',sky:0x091438,haze:0x5765a3,sun:0xadcffa,ground:0x70557e,light:1.33,fill:1.4,density:.0069,az:-.29,height:.59,clouds:.23,night:1},
+ rain:{name:'Rainy night',sky:0x101b34,haze:0x64718e,sun:0x84b2ec,ground:0x855278,light:1.19,fill:1.55,density:.0102,az:.36,height:.69,clouds:.81,night:1,rain:1}
+}
+const sequence=['day','cloudy','golden','sunset','night','rain','night','golden']
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
+function noise(){
+ const n=128,data=new Uint8Array(n*n)
+ let seed=551
+ for(let i=0;i<data.length;i++){
+   seed=(Math.imul(1664525,seed)+1013904223)>>>0
+   data[i]=seed>>>24
+ }
+ const tex=new T.DataTexture(data,n,n,T.RedFormat)
+ tex.wrapS=tex.wrapT=T.RepeatWrapping
+ tex.magFilter=T.LinearFilter
+ tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true
+ return tex
+}
+function skyDome(u){
+ const surface=new T.ShaderMaterial({
+  uniforms:u,side:T.BackSide,depthWrite:false,fog:false,
+  vertexShader:`varying vec3 ray;
+  void main(){
+    ray=position;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  }`,
+  fragmentShader:`varying vec3 ray;
+   uniform vec3 sun,top,horizon,beam;
+   uniform float time,coverage,night;
+   uniform sampler2D mist;
+   float sampleSky(vec2 p) {return texture2D(mist,p/128.).x;}
+   float layer(vec2 p) {
+    mat2 rot=mat2(1.76,-1.06,1.06,1.76);
+    float n=.51*sampleSky(p);p=rot*p;
+    n+=.26*sampleSky(p);p=rot*p;
+    n+=.13*sampleSky(p);p=rot*p;
+    n+=.067*sampleSky(p);p=rot*p;
+    return n+.033*sampleSky(p);
+   }
+   void main(){
+    vec3 d=normalize(ray);
+    float alt=max(d.y,0.);
+    float alignment=max(0.,dot(d,sun));
+    float f=pow(1.-alt,3.8);
+    vec3 color=mix(top,horizon,f);
+    color+=beam*(.31*pow(alignment,9.)+.62*pow(alignment,86.)+1.43*pow(alignment,590.))*(1.-night*.92);
+    color+=beam*(1.-smoothstep(.016,.019,length(d-sun)))*2.;
+    if(night>.1){
+      float stars=smoothstep(.945,.982,sampleSky(d.xz*680.+d.y*135.));
+      color+=night*stars*min(1.,alt*2.)*vec3(.5,.67,.81);
+    }
+    if(d.y>.009){
+      vec2 p=d.xz/(alt+.084)*3.1+vec2(time*.017,time*.009);
+      float cloud=layer(p);
+      float a=smoothstep(.62-coverage*.57,.85-coverage*.6,cloud)*smoothstep(.008,.14,alt);
+      float shade=clamp(.47+3.*(cloud-layer(p+sun.xz*.28)),.0,1.);
+      vec3 cloudCol=mix(mix(horizon*.52,top*1.2,.4),mix(vec3(.98),beam,.65),shade);
+      color=mix(color,cloudCol*(1.-night*.84)+beam*pow(alignment,11.)*(1.-night)*.46,a);
+    }
+    gl_FragColor=vec4(color,1.);
+    #include <colorspace_fragment>
+   }`
+ })
+ const dome=new T.Mesh(new T.SphereGeometry(620,36,18),surface)
+ dome.frustumCulled=false;dome.renderOrder=-80
+ return dome
+}
+function drops(simple){
+ const lines=simple?105:490
+ const g=new T.BufferGeometry(),a=new Float32Array(lines*6)
+ for(let i=0;i<lines;i++){
+   const x=(Math.random()-.5)*32,y=Math.random()*16,z=(Math.random()-.5)*32
+   a.set([x,y,z,x+.042,y-.42,z+.043],i*6)
+ }
+ g.setAttribute('position',new T.BufferAttribute(a,3))
+ const mat=new T.LineBasicMaterial({color:'#c2e7ff',transparent:true,depthWrite:false})
+ const clock={value:0}
+ mat.onBeforeCompile=s=>{
+    s.uniforms.rainTime=clock
+    s.vertexShader='uniform float rainTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+       vec3 transformed=position;
+       float tip=mod(float(gl_VertexID),2.);
+       transformed.y=mod(position.y+.42*tip-rainTime,16.)-5.-.42*tip;
+       transformed.x+=.5*sin(rainTime*.11);
+    `)
+ }
+ const rain=new T.LineSegments(g,mat)
+ rain.frustumCulled=false
+ return {rain,clock}
+}
+export function weather(scene,terrain,renderer,quality,initial){
+ const existing=scene.children.filter(o=>o.isDirectionalLight)
+ const key=existing[0],hemi=scene.children.find(o=>o.isHemisphereLight)
+ const rim=existing[1]
+ const bounce=existing[2]
+ const shadowOrigin=new T.Object3D()
+ terrain.add(shadowOrigin);key.target=shadowOrigin
+ const u={
+  sun:{value:new T.Vector3()},top:{value:new T.Color()},horizon:{value:new T.Color()},
+  beam:{value:new T.Color()},mist:{value:noise()},night:{value:0},
+  time:{value:0},coverage:{value:0},wet:{value:0},wind:{value:0}
+ }
+ const sky=skyDome(u)
+ const {rain,clock}=drops(quality.economical)
+ terrain.add(sky,rain)
+ const dir=u.sun.value
+ const fog=scene.fog=new T.FogExp2(0xabbaed,.006)
+ let lastShadow=-1e5,previous='',base=initial,time=-1,lightning=0,level=-1,blend=1,previousStage=initial
+ let target=initial
+ const background=new T.Color(),color=new T.Color()
+ const choose=v=>Object.hasOwn(climates,v)?v:initial
+ function cast(tier){
+   if(level===tier)return
+   level=tier
+   const enabled=tier>=1
+   renderer.shadowMap.enabled=enabled
+   renderer.shadowMap.type=T.PCFShadowMap
+   key.castShadow=enabled
+   key.shadow.autoUpdate=false
+   key.shadow.map?.dispose();key.shadow.map=null
+   const size=[0,512,1024,1536,2048,2048][tier],r=[28,25,30,36,40,48][tier]
+   key.shadow.mapSize.set(size,size);key.shadow.bias=-.00047
+   key.shadow.normalBias=tier<3?.052:.029;key.shadow.radius=1.65
+   Object.assign(key.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.12,far:236})
+   key.shadow.camera.updateProjectionMatrix()
+   key.shadow.needsUpdate=true
+   scene.traverse(obj=>{if(obj.material)obj.material.needsUpdate=true})
+ }
+ function update(camera,t,env=initial){
+   cast(quality.current.detail)
+   const dt=time<0?0:Math.max(0,Math.min(t-time,300))
+   const cycle=env==='cycle'
+   const rt=(t/38500)%sequence.length
+   const desired=cycle?sequence[(Math.floor(rt)+1)%sequence.length]:choose(env)
+   if(cycle){previousStage=sequence[Math.floor(rt)];target=desired;blend=rt%1}
+   else if(desired!==target){
+     previousStage=target;target=desired
+     blend=time<0?1:0
+   }else blend=Math.min(1,blend+dt/1800)
+   const a=climates[choose(previousStage)],b=climates[target],f=blend*blend*(3-2*blend)
+   const mix=k=>(a[k]||0)*(1-f)+(b[k]||0)*f
+   const tint=(out,k)=>out.setHex(a[k]).lerp(color.setHex(b[k]),f)
+   const height=mix('height'),az=mix('az'),night=mix('night')
+   const wet=mix('rain')
+   const storm=t%13220
+   lightning=wet*(storm>10000&&storm<10114||storm>10332&&storm<10498?.63:0)
+   u.wet.value=wet;u.night.value=night;u.coverage.value=mix('clouds')
+   u.time.value=t*.001
+   tint(u.top.value,'sky');tint(u.horizon.value,'haze');tint(key.color,'sun')
+   u.beam.value.copy(key.color)
+   dir.set(Math.sin(az)*Math.cos(height),Math.sin(height),-Math.cos(az)*Math.cos(height))
+   key.intensity=mix('light')+lightning*1.9
+   hemi.intensity=mix('fill')+lightning
+   hemi.color.setHex(0xd5e8ff).lerp(background.setHex(0x8daaff),night)
+   tint(hemi.groundColor,'ground')
+   if(rim){rim.color.setHex(0xbfd7ff);rim.intensity=.43+.27*night;rim.position.copy(dir).multiplyScalar(-1);rim.position.y=.31}
+   if(bounce){bounce.color.setHex(0xffd6bd);bounce.intensity=.19;bounce.position.set(.36,.36,.83)}
+   sky.position.copy(camera)
+   fog.density=mix('density');fog.color.copy(u.horizon.value)
+   const interval=[1000,200,110,48,32,14][level]
+   if(t<time||t-lastShadow>=interval||previous!==desired||time===-1){
+     shadowOrigin.position.set(Math.round(camera.x),0,Math.round(camera.z))
+     key.position.copy(dir).multiplyScalar(108).add(shadowOrigin.position)
+     if(level)key.shadow.needsUpdate=true
+     previous=desired;lastShadow=t
+   }
+   rain.visible=wet>.012
+   if(rain.visible){
+     clock.value=t*.023;rain.material.opacity=wet*.39
+     rain.position.copy(camera)
+   }
+   time=t
+ }
+ return {update,u,sky,get level(){return level},dirty(){key.shadow.needsUpdate=true},
+  destroy(){u.mist.value.dispose();key.shadow.map?.dispose();key.shadow.map=null;key.castShadow=false;key.shadow.autoUpdate=true;renderer.shadowMap.enabled=false}}
+}

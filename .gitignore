@@ -27,3 +27,8 @@ local.properties
 signing.properties
 release-keys/
 
+.world-build/
+*.blend1
+*.blend2
+artifacts/
+playwright-report/

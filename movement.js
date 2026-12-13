@@ -1,9 +1,11 @@
+import {hitsVehicle} from './src/traffic/flow.js'
+import {tryWalk} from './src/physics/urban.js'
 import {blocked} from './districts.js'
 import {paceOf} from './pilots.js'
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(n,max))
 export const stride=({side,fwd})=>Math.min(1,Math.hypot(side,fwd))
-export const posture=()=>({grounded:true,lift:0,vy:0,duck:0,stride:0,gait:'idle',slideEnd:0,slideReady:0,crouch:false})
+export const posture=()=>({grounded:true,base:0,lift:0,vy:0,duck:0,stride:0,gait:'idle',slideEnd:0,slideReady:0,crouch:false})
 export const gravity=19.8
 export function jump(p){
  if(!p.grounded||p.hp<=0)return false
@@ -33,7 +35,7 @@ function speed(p,input,time){
  const boost=p.skillUntil>time?[1.4,2,1,1][p.look.hero]:1
  return boost*(input.run&&!input.fire?1.25:1)
 }
-export function move(p,input,dt,city,time){
+export function move(p,input,dt,city,time,game){
  fall(p,dt)
  const slide=p.slideEnd>time
  p.duck+=((p.crouch||slide?1:0)-p.duck)*(1-Math.exp(-dt/56))
@@ -49,8 +51,15 @@ export function move(p,input,dt,city,time){
  const z=clipTo(p.z+(fwd*cos-side*sin)*step,bound,city?.z)
  // Independent axes make diagonal motion slide along building faces.
  const beforeX=p.x,beforeZ=p.z
- if(!blocked(city,x,p.z))p.x=x
- if(!blocked(city,p.x,z))p.z=z
+ if(city?.urban){
+   const cars=p.y<1.6&&game?.flow
+   if((!cars||!hitsVehicle(cars,x,p.z,.42))&&tryWalk(city,p,x,p.z))p.x=x
+   if((!cars||!hitsVehicle(cars,p.x,z,.42))&&tryWalk(city,p,p.x,z))p.z=z
+   p.y=p.base+p.lift-p.duck*.63
+ }else{
+   if(!blocked(city,x,p.z))p.x=x
+   if(!blocked(city,p.x,z))p.z=z
+ }
  p.stride+=Math.hypot(p.x-beforeX,p.z-beforeZ)*1.67
  p.gait=!p.grounded?p.vy>0?'jump':'fall':slide?'slide':p.crouch?'crouch':length<.08?'idle':multiplier>1?'sprint':Math.abs(side)>Math.abs(fwd)?'strafe':fwd<0?'backpedal':'walk'
 }

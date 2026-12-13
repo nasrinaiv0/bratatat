@@ -163,3 +163,37 @@ canvas.overlay{cursor:none;touch-action:none}
  .motion-tools{right:calc(var(--side) + var(--stick) + 25vmin)}
 }
 
+.world-wait{
+ position:absolute;inset:0;z-index:9;display:grid;place-items:center;pointer-events:none;
+ background:rgb(13 12 32 / 94%);color:var(--lime);font-size:clamp(14px,1.57vmax,24px)
+}
+#game[data-stage=error] .world-wait{inset:42% 20%;border-radius:14px;color:white}
+/* Match the live control surfaces to the normalized saved HUD. */
+#game .hud,#game:not(.flying) .travel-tools,#game:not(.flying) .left-actions,
+#game:not(.flying):not(.riding) .motion-tools,#game:not(.flying):not(.riding) .abilities{
+ display:contents;position:static;inset:auto
+}
+#game .layout-unit{position:absolute;right:auto;bottom:auto;min-width:0;margin:0;z-index:2}
+#game .layout-unit svg{pointer-events:none}
+#game .layout-unit:active{transform:scale(.94)}
+#game .layout-unit.stick:active{transform:none}
+#game .layout-unit.status{transform:none;gap:.62em;padding:.3em;justify-content:center;white-space:nowrap;font-size:clamp(10px,calc(.341 * var(--btn-h)),17px)}
+#game .layout-unit.health{gap:.46em;padding:.32em .7em;font-size:clamp(10px,calc(.376 * var(--btn-h)),15px);white-space:nowrap}
+#game .layout-unit.health div{min-width:8px}
+#game .layout-unit.health svg{height:1.13em;width:1.13em}
+#game .layout-unit.ammo{min-width:0;font-size:clamp(11px,calc(.32 * var(--btn-h)),17px);gap:.26em;padding:.47em .83em}
+#game .layout-unit.ammo .charge{height:clamp(3px,calc(.12 * var(--btn-h)),7px)}
+#game .layout-unit.ammo svg{width:1.19em;height:1.19em}
+#game .layout-unit.ammo>div{gap:.15em}
+#game .layout-unit.radar-unit canvas{width:100%;height:100%}
+#game .layout-unit.radar-unit strong{font-size:clamp(9px,calc(.125 * var(--btn-h)),13px)}
+#game .layout-unit.round-btn small{font-size:clamp(9px,calc(.222 * var(--btn-h)),13px)}
+#game .layout-unit.round-btn svg{height:41%;width:41%}
+#game .layout-unit.stick span{font-size:clamp(9px,calc(.107 * var(--btn-h)),14px)}
+#game .layout-unit.square{padding:0;gap:3px}
+#game .layout-unit.square svg{height:46%;width:auto}
+#game .map-name{font-size:clamp(9px,1.57vmin,14px);max-width:24vmax;white-space:normal;text-align:center}
+#game #shoot2{background:#ddff9857;border-radius:50%}
+#game #shoot2 svg{height:54%;width:54%}
+#game.riding :is(#shoot2,#sprint,#skill),#game.flying :is(#shoot2,#sprint){display:none!important}
+#game .tip{font-size:clamp(11px,1.86vmin,16px);max-width:60vmax;text-overflow:ellipsis;overflow:hidden;z-index:1}

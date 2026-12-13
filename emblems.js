@@ -34,5 +34,6 @@ export function modeSign(id){
  const titan=`<g stroke="#221936" stroke-width="2.3"><path d="M18 21 9 18l-6 7v10l9 4 7-4h18l7 4 9-4V25l-6-7-9 3Z" fill="#FE8C37"/><path d="m14 18 6-8h16l6 8-1 16-8 12H23l-8-12Z" fill="#BDD0F6"/><path d="m17 19 11 4 11-4-4 13H21Z" fill="#2A2039"/><path d="m21 24 7 2 7-2M10 24l-2 7m38-7 2 7" stroke="#FFDA69" stroke-width="3"/><path d="M24 36h8l-2 7h-4Z" fill="#FF7025"/></g>`
  const duel=`<g stroke="#FFD789" stroke-width="4"><path d="M12 44 43 13m-8 1 8-1-1 8M10 33l13 13"/><path stroke="#ADEBFF" d="M44 44 13 13m8 1-8-1 1 8m32 12L33 46"/></g>`
  const scan=`<circle cx="28" cy="28" r="18" fill="#121A35" stroke="#BAEDFF" stroke-width="3"/><circle cx="28" cy="28" r="10" stroke="#84ECFF"/><circle cx="28" cy="28" r="4" fill="#E9FF8D" stroke="none"/><path d="M28 6v9m0 26v9M6 28h9m26 0h9" stroke-width="3" stroke="#E5FF8C"/>`
- return frame([drone,duel,scan,duel,scan,scan,titan,titan][id]||scan,52,'mode-sign',56)
+ const city=`<path d="M6 44V19l11-7v32m4 0V6h15v38m4 0V20h10v24" stroke="#193249" fill="#8bb7f7" stroke-width="3"/><path stroke="#313d6a" stroke-width="4" stroke-dasharray="3 4" d="M12 22v19m15-31v31m5-31v31m13-17v17"/><path d="M3 46h50M24 38l20-6-6 20-4-10Z" stroke="#2d3946" stroke-width="2.5" fill="#c2ff41"/>`
+ return frame([drone,duel,scan,duel,scan,scan,titan,titan,city][id]||scan,52,'mode-sign',56)
 }

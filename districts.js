@@ -1,3 +1,6 @@
+import {sessionZone} from './src/missions/scenario.js'
+import {expanded} from './src/world/urban.js'
+import {obstructed,crosses} from './src/physics/urban.js'
 import bucana from './maps/bucana.json' with {type:'json'}
 import bgc from './maps/bgc.json' with {type:'json'}
 import davao from './maps/davao.json' with {type:'json'}
@@ -36,12 +39,12 @@ const locations={
  ['Walk-In Alley',24,148,1.881,'day']
  ]
 }
-export const districts={}
+export const districts={...expanded}
 const fieldKey=(city,n)=>city+(n||'')
 export const districtId=id=>typeof id==='string'&&Object.hasOwn(districts,id)?id:''
-export const destination=id=>{const f=districts[id];return id==='bgc'?'bucana':f?fieldKey(f.city==='bgc'?'davao':'bgc',f.index):''}
+export const destination=id=>{if(id==='palma')return 'bgc';const f=districts[id];return id==='bgc'?'bucana':f?fieldKey(f.city==='bgc'?'davao':'bgc',f.index):''}
 export const travelTime=7400
-export const mapOf=g=>districts[g.district]
+export const mapOf=g=>sessionZone(districts[g.district],g)
 export const inTransit=g=>g.trip&&g.trip.ends>g.t
 const cell=12
 const key=(x,z)=>x*2048+z
@@ -80,8 +83,10 @@ export function inside(x,z,pts,pad=0){
  }
  return hit
 }
-export function blocked(city,x,z,pad=.45,alt=0){
+export function blocked(city,x,z,pad=.45,alt){
  if(!city)return false
+ if(city.urban)return obstructed(city,x,z,pad,alt,alt===undefined?1.59:0)
+ alt??=0
  if(city.bridge){
    const across=x*Math.cos(city.yaw)-z*Math.sin(city.yaw)
    const along=x*Math.sin(city.yaw)+z*Math.cos(city.yaw)
@@ -97,6 +102,7 @@ export function blocked(city,x,z,pad=.45,alt=0){
 }
 export function hiddenByBlock(city,a,b){
  if(!city)return false
+ if(city.urban)return crosses(city,a,b)
  const dx=b.x-a.x,dz=b.z-a.z,len=Math.ceil(Math.hypot(dx,dz)/.97)
  for(let i=1;i<=len;i++){
    const f=i/len
@@ -107,7 +113,7 @@ export function hiddenByBlock(city,a,b){
 export function spawnAt(city,id,team,solo=false){
  if(!city)return
  const sign=team?-1:1
- const yaw=city.yaw+(team?Math.PI:0),d=solo?6:10
+ const yaw=city.yaw+(team?Math.PI:0),d=city.urban?(solo?19:23):solo?6:10
  const side=solo?0:((id<2?-1:1)*1.54)*sign
  let x=-d*Math.sin(yaw)+side*Math.cos(city.yaw)
  let z=-d*Math.cos(yaw)-side*Math.sin(city.yaw)

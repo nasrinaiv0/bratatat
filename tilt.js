@@ -22,7 +22,7 @@ export async function allowTilt(){
   return true
  }catch{return false}
 }
-export function cameraControls(root,enabled,hint){
+export function cameraControls(root,enabled,hint,gain=1){
  if(!enabled)return null
  let sensor=null,previous=null,dx=0,dy=0,bank=0,lift=0
  const button=root.querySelector('#center')
@@ -42,8 +42,8 @@ export function cameraControls(root,enabled,hint){
  }
  function step(p,dt){
   if(!sensor||!previous)return {bank:0,lift:0}
-  dx+=wrap(sensor.yaw-previous.yaw)
-  dy+=sensor.pitch-previous.pitch
+  dx+=wrap(sensor.yaw-previous.yaw)*gain
+  dy+=(sensor.pitch-previous.pitch)*gain
   previous=sensor
   const factor=1-Math.exp(-dt/24)
   const x=dx*factor,y=dy*factor

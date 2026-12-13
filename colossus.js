@@ -1,3 +1,4 @@
+import {fracture} from './src/missions/scenario.js'
 import {mapOf,blocked,spawnAt} from './districts.js'
 const alive=o=>o.hp>0
 export function titanSpawn(g){
@@ -29,6 +30,7 @@ export function stomp(g,boss,event){
    event(g,'wound',{to:p.id,dmg,from:boss.id})
    if(!p.hp){if(!g.length)g.over=true;else p.revive=g.t+4600}
  }
+ fracture(g,mapOf(g),boss,14.7,event)
  event(g,'quake',{x:boss.x,z:boss.z,y:-1.58})
 }
 // Colossus telegraphs each attack, then leaves its core vulnerable. The active

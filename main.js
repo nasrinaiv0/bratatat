@@ -1,3 +1,6 @@
+import {worldOptions} from './src/world/options.js'
+import {shopPanel} from './src/shops/terminal.js'
+import './src/world/urban.css'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
 import './settings.css'
@@ -14,7 +17,7 @@ import './style.css'
 import './combat.css'
 import {
   createElement,
-  Gamepad2,Wind,Heart,UserRound,ScanFace,Bot,
+  Gamepad2,Wind,CloudSun,MapPinned,Heart,UserRound,ScanFace,Bot,
   Boxes,
   Trophy,
   Settings,
@@ -45,7 +48,7 @@ import {
 import { crest, finish as colorFinish } from './finishes.js'
 import {allowTilt} from './tilt.js'
 import { spin } from './view3d.js'
-import {stats,tierOf,speedOf,droneBay,dronePower} from './rules.js'
+import {encodeMods,stats,tierOf,speedOf,droneBay,dronePower} from './rules.js'
 import {connect} from './network.js'
 import { arena } from './arena.js'
 const $ = (s) => document.querySelector(s),
@@ -72,7 +75,8 @@ const state = {
   volume: 72,
   sound: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  gyro:true,field:'bucana',hero:0,operators:{},thirdPerson:false,sensitivity:100,
+  weather:'local',density:2,stage:'auto',
+  gyro:true,field:'palma',hero:0,operators:{},thirdPerson:false,sensitivity:100,
   mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:true,vibration:true,
   name:'Cat '+(1000+Math.floor(Math.random()*9000)),
   ...readSave(),
@@ -128,8 +132,8 @@ function locationPicker(group=chooseGroup()) {
  const city=group!=='solo'
  const tabs=[['davao','Davao City'],['bgc','BGC'],['solo','Landscapes']]
  const top=`<div class="switch-tabs">${tabs.map(([id,title])=>`<button class="${id===group?'selected':''}" data-a="group:${id}">${title}</button>`).join('')}</div>`
- const scenes=city?Object.values(districts).filter(d=>group==='davao'?d.city!=='bgc':d.city==='bgc').map(d=>`<button class="scene" data-a="field:${d.id}" aria-pressed="${mode!==4&&state.field===d.id}">${minimap(d)}<div><strong>${d.area}</strong><small>${d.bridge?'★ Favorite':d.label} • ${d.light}</small></div>${state.field===d.id?icon(Check):''}</button>`).join(''):locations.map(([file,name,region],i)=>`<button class="scene" data-a="scene:${i}" aria-pressed="${mode!==4&&!field()&&state.scene===i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!field()&&state.scene===i?icon(Check):''}</button>`).join('')+`<button class="scene live" data-a="scene:5" aria-pressed="${mode===4}">${icon(Camera,30)}<div><strong>Camera Rush</strong><small>Turn your phone to aim</small></div></button>`
- pop('locations','Battlefields',top+`<div class="scenes">${scenes}</div><p class="credit">${city?'3D districts • © OpenStreetMap contributors • ODbL 1.0':'Drone Rush & Practice • Live camera stays on this device.'}</p>`)
+ const scenes=city?Object.values(districts).filter(d=>group==='davao'?d.city!=='bgc':d.city==='bgc').map(d=>`<button class="scene${d.urban?' expanded':''}" data-a="field:${d.id}" aria-pressed="${mode!==4&&state.field===d.id}">${minimap(d)}<div><strong>${d.area}</strong><small>${d.urban?'District • Stores & traffic':(d.bridge?'★ Favorite':d.label)+' • '+d.light}</small></div>${state.field===d.id?icon(Check):''}</button>`).join(''):locations.map(([file,name,region],i)=>`<button class="scene" data-a="scene:${i}" aria-pressed="${mode!==4&&!field()&&state.scene===i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!field()&&state.scene===i?icon(Check):''}</button>`).join('')+`<button class="scene live" data-a="scene:5" aria-pressed="${mode===4}">${icon(Camera,30)}<div><strong>Camera Rush</strong><small>Turn your phone to aim</small></div></button>`
+ pop('locations','Battlefields',top+`${city?`<button class="world-link wide" data-a="environment">${icon(CloudSun,19)} City & weather<em>${state.weather==='local'?'Map default':state.weather}</em>${icon(ChevronRight,15)}</button>`:''}<div class="scenes">${scenes}</div><p class="credit">${city?'Fictional city arenas and 3D districts • © OpenStreetMap contributors • ODbL 1.0':'Drone Rush & Practice • Live camera stays on this device.'}</p>`)
 }
 
 let toastTimer
@@ -274,10 +278,20 @@ let page = 'Play',
   gyroAllowed=false,
   requestId = 0
 let pilotPreview=false
-const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid']
-const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2V2 • Online','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online']
+const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid','City Patrol']
+const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2V2 • Online','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online','Solo • Explore']
 const online=()=>[1,3,5,7].includes(mode)
-let stopSpin=null
+let stopSpin=null,stopShop=null
+function openShop(visit){
+ if(!round||modal||online())return
+ round.pause()
+ stopShop=shopPanel({dialog,pop,close,state,save,toast,icon,coin,cue,modelBox,tierTag,loadout,collection},visit)
+}
+function stamp(zone,value){
+ state.stamps??={}
+ if(state.stamps[zone])return false
+ state.stamps[zone]=true;state.coins+=value;save();return true
+}
 function stopPreview(){
  stopSpin?.()
  stopSpin=null
@@ -454,7 +468,8 @@ function close() {
     stopPreview()
     if(page==='Play'&&!round)render()
   }
-  if (modal === 'paused'||modal==='leave') {
+  if(modal==='terminal'){stopShop?.();stopShop=null}
+  if (['paused','leave','terminal','environment'].includes(modal)) {
     round?.resume()
   }
   if (modal === 'queue'||modal==='room') disconnect()
@@ -466,7 +481,7 @@ function settings() {
   pop(
     'settings',
     'Settings',
-    `<button class="option" data-a="controls">${icon(Joystick)}<div><strong>Controls & HUD</strong><small>Layout, sensitivity and aim</small></div>${icon(ChevronRight,18)}</button><button class="option" data-a="graphics">${icon(SlidersHorizontal)}<div><strong>Graphics</strong><small>${state.graphics} • ${state.fps} FPS limit</small></div>${icon(ChevronRight,18)}</button>` + [
+    `<button class="option" data-a="controls">${icon(Joystick)}<div><strong>Controls & HUD</strong><small>Layout, sensitivity and aim</small></div>${icon(ChevronRight,18)}</button><button class="option" data-a="graphics">${icon(SlidersHorizontal)}<div><strong>Graphics</strong><small>${state.graphics} • ${state.fps} FPS limit</small></div>${icon(ChevronRight,18)}</button><button class="option" data-a="environment">${icon(CloudSun)}<div><strong>City & weather</strong><small>Lighting, street activity and traffic</small></div>${icon(ChevronRight,18)}</button>` + [
       ['sound', 'Sound effects', Volume2],
       ['motion', 'Motion effects', Flame],
       ['electric','Neon electricity',Zap],
@@ -535,6 +550,7 @@ function home() {
   setPlaying(false)
   requestId++
   disconnect()
+  stopShop?.();stopShop=null
   round?.destroy()
   round = null
   stopCamera()
@@ -600,7 +616,7 @@ function beginMatch(op,room){
  <strong>${op==='quick'?'Online Duel • '+state.rating+' MMR':'Squad Battle'}</strong>
  <p>${op==='quick'?'Waiting for another player. Most eliminations in 60 seconds wins.':'Opening your squad room…'}</p><button class="secondary wide" data-a="close">Cancel</button>`,false)
  const mods=loadout(collection[state.gun])
- const payload={op,room,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:+mods.silencer+2*mods.laser+4*mods.scope}
+ const payload={op,room,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
  match=connect(payload,()=>round?.packet(),data=>{
   if(data.game){
     if(round)round.receive(data)
@@ -660,9 +676,9 @@ function launch(info = {}) {
   round = arena({
     mode,info,gun,mods:loadout(gun),state,
     stream: cameraStream,gyroAllowed,
-    district:mode===4||mode===5?'':(field()?.id||(mode===6?'bucana':'')),look:chosen(),getGun:id=>collection[id],
+    district:mode===4||mode===5?'':(field()?.id||(mode===6?'bucana':'')),look:chosen(),getGun:id=>collection[id],loadout,
     location: locations[online()?4:state.scene],
-    cue,tone,finish,pause,
+    cue,tone,finish,pause,openShop,stamp,
   })
   if(document.fullscreenElement)screen.orientation?.lock?.('landscape').catch(()=>{})
 }
@@ -672,7 +688,7 @@ function pause() {
   pop(
     online() ? 'leave' : 'paused',
     online() ? 'Leave match?' : 'Paused',
-    `<p>${online() ? mode===1?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : 'Left stick to move. Right stick to look. Tap or hold Fire. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button><button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
+    `<p>${online() ? mode===1?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':'Left stick to move. Right stick to look. Tap or hold Fire. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
   )
 }
 function finish({
@@ -763,7 +779,7 @@ function act(action) {
     case 'begin':match?.action('start');break
     case 'invite':invite();break
     case 'group':locationPicker(value);break
-    case 'field':state.field=value;if([4,5].includes(mode))mode=0;save();close();render();break
+    case 'field':state.field=value;if([4,5].includes(mode)||mode===8&&!field()?.urban)mode=0;save();close();render();break
     case 'pilot':selectHero(id);break
     case 'dye':selectLook('dye',id);dress();break
     case 'gun-view':pilotPreview=false;render();break
@@ -848,6 +864,7 @@ function act(action) {
       close()
       studio()
       break
+    case 'environment':worldOptions({pop,state,icon,save,dialog,close,cue,round});break
     case 'controls':controlsPanel(dialog,state,save,pop,guns);break
     case 'graphics':graphicsPanel(dialog,state,save,pop);break
     case 'settings':
@@ -857,7 +874,7 @@ function act(action) {
       pop(
         'help',
         'How to play',
-        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Press Fire, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. Survival never uses phone motion.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
+        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Press Fire, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>In City Patrol, follow the radar to all four terminals and a rooftop. Tap Open or press I by the console inside each store. Press G to ride, T to fly, X to switch weapons, F to jump, B to crouch and Shift to sprint.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. Survival never uses phone motion.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
       )
       break
     case 'sound':
@@ -892,7 +909,7 @@ function act(action) {
       break
     case 'scene':
       if(id===5)mode=4
-      else {if(online()||mode===4||mode===6)mode=0;state.scene=id;state.field=''}
+      else {if(online()||mode===4||mode===6||mode===8)mode=0;state.scene=id;state.field=''}
       save()
       close()
       render()
@@ -902,11 +919,12 @@ function act(action) {
         'modes',
         'Game mode',
         '<div class="modes-grid">'+modes.map((name,i)=>
-         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 room with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
+         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 room with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
       )
       break
     case 'mode':
       mode = id
+      if(mode===8&&!field()?.urban){state.field=field()?.city==='bgc'&&districts.prism?'prism':'palma';save()}
       if([1,3,6,7].includes(mode)&&!field())state.field='bucana'
       close()
       render()

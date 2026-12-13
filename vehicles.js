@@ -1,3 +1,5 @@
+import {hitsVehicle} from './src/traffic/flow.js'
+import {insideShop} from './src/physics/urban.js'
 import {blocked,mapOf,inTransit} from './districts.js'
 import {posture} from './movement.js'
 
@@ -15,9 +17,9 @@ export function park(g){
   if(!city)continue
   const side=p.id<2?-1:1
   const angle=p.yaw
-  const x=p.x+Math.cos(angle)*side*3.56+Math.sin(angle)*1.8
+  const x=p.x+Math.cos(angle)*side*(city.urban?4.48:3.56)+Math.sin(angle)*1.8
   const z=p.z-Math.sin(angle)*side*3.56+Math.cos(angle)*1.8
-  if(!blocked(city,x,z,.95))g.vehicles.push({id:p.id,type:p.look.vehicle,x,z,yaw:angle,driver:-1,speed:0})
+  if(!blocked(city,x,z,.95)&&!hitsVehicle(g.flow,x,z,1.7))g.vehicles.push({id:p.id,type:p.look.vehicle,x,z,yaw:angle,driver:-1,speed:0})
  }
 }
 export function nearest(g,p){
@@ -38,6 +40,7 @@ export function stopDriving(g,p){
 export function ride(g,p){
  if(!g.district||p.hp<=0||inTransit(g)||g.over||!p.grounded)return
  if(p.vehicle>=0){stopDriving(g,p);return}
+ if(p.y>.5||insideShop(mapOf(g),p.x,p.z))return
  let v=nearest(g,p)
  if(!v){
   // Summon the selected vehicle where the pilot is standing. Only an
@@ -50,7 +53,7 @@ export function ride(g,p){
  Object.assign(p,posture(),{x:v.x,z:v.z,y:.65,yaw:v.yaw,pitch:0,vehicle:v.id})
  v.driver=p.id;v.speed=0
 }
-export function drive(p,v,input,city,dt){
+export function drive(p,v,input,city,dt,g){
  if(!v)return
  const m=motors[v.type],seconds=dt/1000
  const desired=input.fwd*m.speed*(input.fwd<0?.53:1)
@@ -63,7 +66,9 @@ export function drive(p,v,input,city,dt){
  p.pitch=0
  const x=v.x+v.speed*seconds*Math.sin(v.yaw)
  const z=v.z+v.speed*seconds*Math.cos(v.yaw)
- if(blocked(city,x,z,m.width)||Math.abs(x-city.x)>city.limit||Math.abs(z-city.z)>city.limit)v.speed*=.08
+ const front=m.width*1.14*Math.sign(v.speed)
+ const nx=x+Math.sin(v.yaw)*front,nz=z+Math.cos(v.yaw)*front
+ if(blocked(city,x,z,m.width)||blocked(city,nx,nz,m.width)||hitsVehicle(g?.flow,nx,nz,m.width)||insideShop(city,nx,nz)||g?.vehicles.some(other=>other!==v&&Math.hypot(other.x-nx,other.z-nz)<1.9)||Math.abs(x-city.x)>city.limit||Math.abs(z-city.z)>city.limit)v.speed*=.08
  else{v.x=p.x=x;v.z=p.z=z}
  p.y=.61;p.gait='ride'
 }

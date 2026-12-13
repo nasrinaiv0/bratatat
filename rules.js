@@ -1,3 +1,5 @@
+import {initialize,stageFor,changeStage} from './src/missions/scenario.js'
+import {stepTraffic} from './src/traffic/flow.js'
 import {titanSpawn,titanStep} from './colossus.js'
 import {park,ride,drive,stopDriving} from './vehicles.js'
 import {posture,move,jump,crouch} from './movement.js'
@@ -22,10 +24,32 @@ export function tierOf(id){
  return finish===42?0:finish?(finish+base*2)%5:[2,4,3,1,4,3,1][base]
 }
 export function stats(id){
- const b=id%7,rank=tierOf(id)
+ const b=id%7
  const damage=[20,15,24,75,49,30,38][b],interval=[134,98,161,505,335,193,255][b]
- return {damage:Math.round(damage*(1+rank*.05)), interval:Math.round(interval*(1+rank*.028)),capacity:[24,32,26,10,12,16,18][b],radius:[.18,.15,.18,.25,.49,.19,.26][b],recharge:[1040,1080,1100,1320,1240,840,1260][b]}
+ return {damage,interval,capacity:[24,32,26,10,12,16,18][b],radius:[.18,.15,.18,.25,.49,.19,.26][b],recharge:[1040,1080,1100,1320,1240,840,1260][b]}
 }
+export function assignKit(p,id,primary=0,spare=0){
+ const id2=asId(id,maxGun)
+ p.mods=asId(primary,7)
+ p.reserve=Number.isInteger(id)&&id===id2&&id2%7!==p.gun%7?id2:p.gun%7===5?0:5
+ p.reserveMods=p.reserve===id?asId(spare,7):0
+ p.stowed=stats(p.reserve).capacity
+ p.switchAt=0
+ return p
+}
+export function swap(g,p){
+ if(!p.hp||g.over||p.vehicle>=0||inTransit(g)||g.t<p.switchAt)return false
+ if(!Number.isInteger(p.reserve))assignKit(p)
+ const {gun,mods,ammo}=p
+ p.gun=p.reserve;p.mods=p.reserveMods;p.ammo=p.stowed
+ p.reserve=gun;p.reserveMods=mods;p.stowed=ammo
+ p.nextShot=Math.max(p.nextShot,g.t+295)
+ p.switchAt=g.t+380;p.charge=0
+ if(!p.ammo)reload(g,p)
+ event(g,'swap',{from:p.id,gun:p.gun})
+ return true
+}
+export const encodeMods=m=>(+!!m.silencer)+2*(+!!m.laser)+4*(+!!m.scope)
 export const rechargeOf=p=>Math.round(stats(p.gun).recharge*focusOf(p.look))
 export const speedOf=id=>id%7===3?.125:.076
 export const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
@@ -39,8 +63,9 @@ export function createPilot(id,team,gun=0,drone=0,name='Player',bot=false,style)
  const x=(id<2?-4:4)*side
  return {...posture(),id,team,look,skillUntil:0,skillReady:0,gun:asId(gun,maxGun),drone:asId(drone,4),name,bot,x,z:-9*side,y:0,yaw:Math.atan2(-x,9*side),pitch:0,hp:healthOf(look),max:healthOf(look),score:0,kills:0,streak:0,best:0,lastHit:-9000,shield:0,revive:0,ammo:stats(asId(gun,maxGun)).capacity,nextShot:0,charge:0,flight:0,ready:0,nextZap:0,input:readyInput(),mods:0}
 }
-export function createGame(type='solo',players=[createPilot(0,0)],district=''){
+export function createGame(type='solo',players=[createPilot(0,0)],district='',options={}){
  const solo=!durations[type]
+ for(const p of players)if(p.reserve===undefined)assignKit(p,undefined,p.mods)
  if(solo)Object.assign(players[0],{x:0,z:-6,yaw:0,hp:5,max:5})
  const game={type,titan:type==='hunt'||type==='raid',district:districtId(district),flightReady:0,t:0,length:durations[type]||0,players,drones:[],bolts:[],serial:0,scan:[0,0],scores:[0,0],seq:0,events:[],wave:1,spawned:0,goal:6,nextSpawn:150,count:0,over:false}
  if(game.district)for(const p of players)Object.assign(p,spawnAt(mapOf(game),p.id,p.team,solo))
@@ -54,6 +79,8 @@ export function createGame(type='solo',players=[createPilot(0,0)],district=''){
     if(type==='free')p.team=i
   })
  }
+ game.density=asId(options.density??2,3)
+ initialize(game,mapOf(game),options)
  park(game)
  return game
 }
@@ -97,6 +124,7 @@ function land(g){
   const spawn=spawnAt(mapOf(g),p.id,p.team,!g.length)
   Object.assign(p,posture(),spawn,{y:0,input:readyInput(),ammo:stats(p.gun).capacity,shield:g.t+1050})
  }
+ g.flow=null;g.vehicles=[];initialize(g,mapOf(g),g)
  park(g)
  g.nextSpawn=g.t+470
  event(g,'land',{})
@@ -104,7 +132,7 @@ function land(g){
 export function deploy(g,p){
  if(!living(p)||p.ready>g.t||g.over||inTransit(g))return false
  p.flight=g.t+flyLength;p.ready=g.t+linkOf(p.look);p.nextZap=g.t+380
- const max=54+p.drone*5
+ const max=g.length&&!g.titan?64:54+p.drone*5
  p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
  g.scan[p.team]=g.t+scanLength;event(g,'deploy',{from:p.id,team:p.team})
  return true
@@ -286,12 +314,14 @@ function updatePilot(g,p,dt){
  if(p.bot)autopilot(g,p)
  const input=p.input
  if(input.ride){ride(g,p);input.ride=false}
- if(p.vehicle>=0)drive(p,g.vehicles.find(v=>v.id===p.vehicle),input,mapOf(g),dt)
+ if(p.vehicle>=0)drive(p,g.vehicles.find(v=>v.id===p.vehicle),input,mapOf(g),dt,g)
  else{
+ if(input.swap)swap(g,p)
+ input.swap=false
  if(input.jump)jump(p)
  if(input.crouch)crouch(p,g.t)
  input.jump=input.crouch=false
- move(p,input,dt,mapOf(g),g.t)
+ move(p,input,dt,mapOf(g),g.t,g)
  }
  if(p.charge&&g.t>=p.charge){
   p.ammo=stats(p.gun).capacity;p.charge=0;event(g,'loaded',{from:p.id})
@@ -302,8 +332,9 @@ function updatePilot(g,p,dt){
   const target=enemies(g,p).filter(o=>!hiddenByBlock(mapOf(g),p.wing,o)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
   if(target&&distance(p,target)<32){
    const w=p.wing,d=distance(w,target)
-   pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(p.drone),.23,'wing',p.team)
-   p.nextZap=g.t+860+p.drone*46
+   const grade=g.length&&!g.titan?2:p.drone
+   pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(grade),.23,'wing',p.team)
+   p.nextZap=g.t+860+grade*46
   }
  }
 }
@@ -313,11 +344,12 @@ function advance(g,dt){
   if(inTransit(g))return
   land(g)
  }
+ if(g.flow){changeStage(g,mapOf(g),stageFor(g));stepTraffic(g,mapOf(g))}
  const pilot=g.players[0]
  if(!g.length||g.titan){
   if(g.titan)titanStep(g,dt,pulse,event)
   const practice=g.type==='practice'
-  if(!g.titan&&g.t>=g.nextSpawn&&(practice||g.spawned<g.goal)){
+  if(!g.titan&&g.type!=='patrol'&&g.t>=g.nextSpawn&&(practice||g.spawned<g.goal)){
    summon(g,pilot);g.nextSpawn=g.t+(practice?1500:Math.max(690,1860-g.wave*120))
   }
   for(const o of g.drones){

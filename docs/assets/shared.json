@@ -1,0 +1,23 @@
+[
+  {
+    "path": "incident.glb",
+    "meshes": 6,
+    "triangles": 3500,
+    "bytes": 58720,
+    "source": 321136
+  },
+  {
+    "path": "plants.glb",
+    "meshes": 5,
+    "triangles": 2260,
+    "bytes": 53324,
+    "source": 229572
+  },
+  {
+    "path": "vehicles.glb",
+    "meshes": 9,
+    "triangles": 2588,
+    "bytes": 46972,
+    "source": 244404
+  }
+]

@@ -1,6 +1,6 @@
 import {lookOf} from './pilots.js'
 import {districtId,inTransit} from './districts.js'
-import {createGame,createPilot,maxGun,ability,board,step,wrap,clip,asId,deploy,reload} from './rules.js'
+import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asId,deploy,reload} from './rules.js'
 
 const KEY=/^[a-zA-Z0-9-]{20,64}$/
 const CODE=/^[A-Z2-9]{5}$/
@@ -12,7 +12,7 @@ const active=(p,now)=>p&&now-p.seen<=12500
 const publicSlot=m=>({id:m.id,name:m.name,gun:m.gun,drone:m.drone,rating:m.rating,team:m.id%2})
 function member(body,now,id){
  const name=String(body.name||'').replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,14)
- return {look:lookOf(body.look),key:body.key,seen:now,id,gun:asId(body.gun,maxGun),drone:asId(body.drone,4),mods:asId(body.mods,7),name:name||tags[id]+' '+(20+Math.floor(Math.random()*80)),rating:Math.round(num(body.rating,1,9999))||1000,seq:0}
+ return {look:lookOf(body.look),key:body.key,seen:now,id,gun:asId(body.gun,maxGun),drone:asId(body.drone,4),mods:asId(body.mods,7),reserve:body.reserve,reserveMods:body.reserveMods,name:name||tags[id]+' '+(20+Math.floor(Math.random()*80)),rating:Math.round(num(body.rating,1,9999))||1000,seq:0}
 }
 function begin(r,now){
  const players=[]
@@ -20,7 +20,7 @@ function begin(r,now){
  for(let id=0;id<n;id++){
   const m=r.members.find(m=>m.id===id)
   const p=createPilot(id,id%2,m?.gun??id,m?.drone??0,m?.name??tags[id]+' CPU',!m,m?.look??{hero:id,dye:id+1,suit:id})
-  p.mods=m?.mods??0
+  assignKit(p,m?.reserve,m?.mods,m?.reserveMods)
   players.push(p)
  }
  r.game=createGame(r.quick?'duel':'squad',players,r.district)
@@ -87,7 +87,7 @@ function operate(r,body,now){
   p.name=me.name;p.bot=false
   if(p.hp>0&&now>=r.start&&!inTransit(game)){
    p.yaw=wrap(num(body.yaw,-200,200));p.pitch=num(body.pitch,-.97,.97)
-   p.input={ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-1.25,1.25),up:num(body.up,-1,1),fire:!!body.fire,tap:!!body.tap}
+   p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-1.25,1.25),up:num(body.up,-1,1),fire:!!body.fire,tap:!!body.tap}
    if(body.reload)reload(game,p)
    if(body.deploy)deploy(game,p)
    if(body.skill)ability(game,p)
