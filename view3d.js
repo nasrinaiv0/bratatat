@@ -1,3 +1,5 @@
+import {rigLeads} from './armory.js'
+import {airspace} from './airspace.js'
 import {titanModel} from './titan-model.js'
 import {avatar} from './avatar.js'
 import {aircraftModel,motorModel} from './rides.js'
@@ -7,11 +9,16 @@ import * as T from 'three'
 import {blaster,droneModel,gauntlet} from './models.js'
 import {electric,chargeBlaster,plasma} from './electric.js'
 import {clip} from './rules.js'
-let device
-function renderer(){
- if(device!==undefined)return device
+let device,antialias
+function renderer(aa){
+ if(device===null)return null
+ if(device&&(aa==null||antialias===aa))return device
+ if(device){
+   device.dispose();device.forceContextLoss()
+ }
+ antialias=aa??false
  try{
-  device=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'})
+  device=new T.WebGLRenderer({antialias,alpha:true,powerPreference:antialias?'high-performance':'default'})
   device.autoClear=false
   device.setClearColor(0,0)
   device.domElement.className='scene3d'
@@ -36,43 +43,83 @@ function stage(mono=false){
  }
  return scene
 }
+function configureLighting(scene,gl,mono,span,studio){
+ const key=scene.children.find(obj=>obj.isDirectionalLight)
+ key.position.set(.44*span,.84*span,.62*span)
+ key.intensity=3.62
+ const fill=scene.children.find(obj=>obj.isHemisphereLight)
+ fill.intensity=mono?1.28:1.12
+ const rim=new T.DirectionalLight(mono?0xffffff:0xffcf9f,2.4)
+ rim.position.set(-.73,.33,-.78)
+ scene.add(rim)
+ const cast=studio&&(navigator.deviceMemory||4)>2
+ gl.shadowMap.enabled=cast
+ if(cast){
+   gl.shadowMap.type=T.PCFShadowMap
+   key.castShadow=true
+   key.shadow.mapSize.set(1024,1024)
+   key.shadow.radius=2.4
+   key.shadow.bias=-.00054
+   key.shadow.normalBias=span*.0009
+   const r=span*.56
+   Object.assign(key.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:span*.1,far:span*2})
+   key.shadow.camera.updateProjectionMatrix()
+ }
+}
 function dispose(scene){
  const mats=new Set(),geos=new Set()
- scene.traverse(m=>{if(m.material)mats.add(m.material);if(m.geometry)geos.add(m.geometry)})
+ scene.traverse(m=>{if(m.isInstancedMesh)m.dispose();if(m.material)mats.add(m.material);if(m.geometry)geos.add(m.geometry)})
  for(const geo of geos)geo.dispose()
  for(const mat of mats){mat.map?.dispose();mat.dispose()}
+ scene.traverse(obj=>{if(obj.isLight&&obj.shadow)obj.shadow.dispose()})
 }
 export const portrait=()=>innerHeight>innerWidth
 export const point=(e,rect)=>portrait()?{x:e.clientY-rect.top,y:rect.right-e.clientX}:{x:e.clientX-rect.left,y:e.clientY-rect.top}
 export function spin(element,gun,mods,motion=true,pilot=null){
  const gl=renderer()
  if(!gl)return ()=>{}
- const scene=stage(!gun.tier&&!pilot),cam=new T.PerspectiveCamera(29,1,.05,5000)
+ const lobby=element.closest('.lobby')
+ const air=lobby&&airspace({simple:(navigator.deviceMemory||4)<3})
+ const sky=lobby&&new T.Scene()
+ if(sky)sky.add(air.group)
+ const scene=stage(!gun.tier&&!pilot),cam=new T.PerspectiveCamera(29,1,pilot?.05:64,pilot?45:6000)
  const body=pilot?new T.Group():blaster(gun,mods)
  const character=pilot&&avatar(pilot)
  if(character){
    body.add(character);character.position.y=-.46
    body.userData={width:1.65,height:2.18}
  }
+ const studio=!!element.closest('.turntable')
  const spark=!pilot&&mods.electric&&chargeBlaster(body,gun)
  const pivot=new T.Group()
  scene.add(pivot);pivot.add(body)
  const light=new T.PointLight(gun.tier?0x72ffdb:0xffffff,36000,400)
- light.position.set(30,70,130);if(!pilot)scene.add(light)
+ light.position.set(30,86,181);if(!pilot){
+    scene.add(light)
+    configureLighting(scene,gl,gun.tier===0,body.userData.width,studio)
+ }else gl.shadowMap.enabled=false
  element.append(gl.domElement)
  element.classList.add('webgl')
- let w=0,h=0,down=null,angle=-.16,dip=.12,velocity=0,raf,dirty=true,last=0,zoom=1
+ const leads=rigLeads(element,body,cam)
+ let w=0,h=0,fullW,fullH,bottom,left,down=null,angle=-.16,dip=.12,velocity=0,raf,dirty=true,last=0,zoom=1
  const watch=new ResizeObserver(()=>{dirty=true})
  watch.observe(element)
  function paint(t){
   raf=requestAnimationFrame(paint)
   if(!dirty&&!motion&&!down&&Math.abs(velocity)<.001)return
   if(!dirty&&!down&&t-last<(Math.abs(velocity)>.002?14:33))return
+  const resized=dirty
   if(dirty){
     w=element.clientWidth;h=element.clientHeight
     if(!w||!h)return
-    gl.setPixelRatio(Math.min(devicePixelRatio,1.75))
-    gl.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
+    fullW=lobby?document.body.clientWidth:w
+    fullH=lobby?document.body.clientHeight:h
+    bottom=lobby?fullH-element.offsetTop-h:0
+    left=lobby?element.offsetLeft:0
+    gl.setPixelRatio(Math.min(Math.max(devicePixelRatio,pilot?1:1.78),2.2,Math.sqrt((studio?3500000:2600000)/(fullW*fullH))))
+    gl.setSize(fullW,fullH,false)
+    gl.domElement.style.cssText=lobby?'left:-'+left+'px;top:-'+element.offsetTop+'px;width:'+fullW+'px;height:'+fullH+'px':''
+    cam.aspect=w/h;cam.updateProjectionMatrix()
     dirty=false
   }
   const elapsed=Math.min(60,t-last)/16.7
@@ -80,14 +127,22 @@ export function spin(element,gun,mods,motion=true,pilot=null){
   if(!down){angle+=velocity*elapsed;velocity*=.91**elapsed}
   const idle=motion&&!down&&Math.abs(velocity)<.001
   const {width,height}=body.userData
-  cam.position.set(0,0,Math.max(width/(cam.aspect*.924),height/.77)/(2*Math.tan(29*Math.PI/360))/zoom)
-  pivot.rotation.z=pilot?0:.158+(idle?Math.sin(t/2700)*.011:0)
+  cam.position.set(0,0,Math.max(width/(cam.aspect*.924),height/(studio?.68:.77))/(2*Math.tan(29*Math.PI/360))/zoom)
+  pivot.rotation.z=pilot?0:(studio?.045:.158)+(idle?Math.sin(t/2700)*.011:0)
   body.rotation.set(dip,angle+(idle?Math.sin(t/2100)*.074:0),0,'YXZ')
   pivot.position.y=pilot?.01:idle?Math.sin(t/1350)*5:0
   gl.clear()
+  if(air){
+    air.update(motion?t:0,fullW/fullH,gl.getPixelRatio())
+    gl.setViewport(0,0,fullW,fullH)
+    gl.render(sky,air.camera)
+    gl.clearDepth()
+    gl.setViewport(left,bottom,w,h)
+  }
   if(character)character.userData.animate({},t,motion,'preview')
   if(spark)spark(t,0,motion)
   gl.render(scene,cam)
+  leads?.(resized)
  }
  const controller=new AbortController(),opts={signal:controller.signal}
  element.addEventListener('pointerdown',e=>{
@@ -118,7 +173,7 @@ export function spin(element,gun,mods,motion=true,pilot=null){
   dirty=true
  },opts)
  paint(performance.now())
- return ()=>{cancelAnimationFrame(raf);watch.disconnect();controller.abort();dispose(scene);gl.domElement.remove()}
+ return ()=>{cancelAnimationFrame(raf);watch.disconnect();controller.abort();if(sky)dispose(sky);dispose(scene);gl.domElement.style.cssText='';gl.domElement.remove()}
 }
 
 function deck(){
@@ -161,9 +216,10 @@ export function chasePose(p,city,third){
  return {yaw,pitch:car?-.225:pitch-.066,x,z,y:car?2.22:p.y+.48-back*Math.sin(pitch)}
 }
 
-export function battlefield(root,gun,mods,online,live,initial,getGun){
- const gl=renderer()
+export function battlefield(root,gun,mods,online,live,initial,getGun,quality){
+ const gl=renderer(quality.current.aa)
  if(!gl)return null
+ gl.shadowMap.enabled=false
  const scene=stage(),hand=stage(!gun.tier),cam=new T.PerspectiveCamera(55,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
  const model=blaster(gun,mods)
  hand.add(model)
@@ -187,14 +243,14 @@ export function battlefield(root,gun,mods,online,live,initial,getGun){
  function changeCity(id){
    if(id===level||!id)return
    if(terrain){scene.remove(terrain.terrain);dispose(terrain.terrain)}
-   level=id;terrain=cityModel(districts[id],scene)
+   level=id;terrain=cityModel(districts[id],scene,quality)
  }
  changeCity(initial)
  function character(p,t,motion){
    let slot=humans.get(p.id)
    if(!slot){
     const rig=avatar(p.look)
-    const gear=blaster(getGun(p.gun),{silencer:p.mods&1,laser:p.mods&2,scope:p.mods&4})
+    const gear=blaster(getGun(p.gun),{silencer:p.mods&1,laser:p.mods&2,scope:p.mods&4},false)
     gear.scale.setScalar(1.39/gear.userData.width)
     rig.add(gear);gear.rotation.y=-1.30;gear.position.set(-.12,.25,.68)
     scene.add(rig);slot={rig,gear};humans.set(p.id,slot)
@@ -249,7 +305,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun){
  let W,H
  const fit=(w,h)=>{
   W=w;H=h
-  gl.setPixelRatio(Math.min(1.65,devicePixelRatio,Math.sqrt(2120000/(W*H))))
+  gl.setPixelRatio(quality.ratio(W,H,devicePixelRatio))
   gl.setSize(w,h,false)
   cam.aspect=fps.aspect=w/h;fps.updateProjectionMatrix();cam.updateProjectionMatrix()
  }
@@ -282,7 +338,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun){
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
     if(u.kind==='titan'){
-      const distant=Math.hypot(u.x-p.x,u.z-p.z)>41
+      const distant=quality.economical||Math.hypot(u.x-p.x,u.z-p.z)>(far?36:43)
       if(!giant||far!==distant){
         if(giant){scene.remove(giant);dispose(giant)}
         giant=titanModel(distant);scene.add(giant);far=distant
@@ -322,7 +378,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun){
   palm.sub(model.userData.center)
   arm.position.copy(model.localToWorld(palm))
   arm.rotation.set(.05,1.05,.28+dip*.44,'YXZ')
-  if(spark){spark(t,recoil,motion);armPower(t,recoil,motion)}
+  if(spark){spark(t,recoil,motion&&!quality.economical);armPower(t,recoil,motion&&!quality.economical)}
   start.copy(model.userData.tip);model.localToWorld(start)
   flash.position.copy(start);flash.intensity=recoil*recoil*.9
   start.project(fps)

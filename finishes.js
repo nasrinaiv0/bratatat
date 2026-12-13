@@ -18,8 +18,8 @@ const motifs = [
   'repeating-linear-gradient(30deg, #fff4, transparent 4%, #0004 5%,transparent 12%)',
 ]
 export function finish(base, skin) {
-  const h = skin ? hues[skin] : originals[base]
-  const accent = accents[skin]
+  const h = skin ? hues[skin] ?? 0 : originals[base]
+  const accent = skin ? accents[skin] ?? 0 : [166,316,51,183,21,55,73][base]
   const filter = skin
     ? 'hue-rotate(' + (h - originals[base]) + 'deg) saturate(1.36)'
     : 'none'

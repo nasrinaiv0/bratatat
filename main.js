@@ -1,3 +1,6 @@
+import {workbench} from './armory.js'
+import {graphicsPanel,controlsPanel} from './preferences.js'
+import './settings.css'
 import {native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
 import {sign,modeSign,locationSign} from './emblems.js'
 import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
@@ -24,7 +27,7 @@ import {
   Star,
   LayoutGrid,
   X,
-  Check,
+  Check, CirclePlus,
   Swords,
   Camera,
   Drone, Vibrate, Joystick, SlidersHorizontal, UsersRound, Copy, ScanLine, Focus, Volume1, Rotate3d, Zap,
@@ -56,6 +59,7 @@ const icon = (shape, size = 22) => {
   return svg.outerHTML
 }
 const state = {
+  graphics:'Auto',fps:60,adaptive:true,showFps:false,
   coins: 1250,
   rating: 1000,
   xp: 0,
@@ -63,6 +67,7 @@ const state = {
   wins: 0,
   owned: [0, 1, 2, 3, 4, 5, 6],
   gun: 0,
+  reserve: 5,
   scene: 0,
   volume: 72,
   sound: true,
@@ -74,6 +79,7 @@ const state = {
 }
 // New players and previous saves both receive all seven unpainted models.
 for(let id=294;id<=300;id++)if(!state.owned.includes(id))state.owned.push(id)
+if(!state.owned.includes(state.reserve)||state.gun%7===state.reserve%7)state.reserve=state.gun%7===5?0:5
 function loadout(g){
  const mods=state.mods[g.base]||{}
  return {silencer:!!mods.silencer,laser:!!mods.laser,scope:!!mods.scope,electric:state.electric&&g.tier>0}
@@ -357,8 +363,14 @@ function lobby() {
  <button class="primary start" data-a="start">${sign('play',30)} Play</button></div>
  </div>`
 }
-function armory() {
-  return `<section class="panel"><div class="heading"><h2>Armory</h2><span>${state.owned.length} / ${collection.length} owned</span></div>
+const bench=workbench({state,collection,modelBox,weapon,tierTag,loadout,icon,chosen,coin})
+function studio(n=state.gun,skins=false){
+  page='Armory'
+  bench.open(n,skins)
+  render()
+}
+function catalog() {
+  return `<section class="panel panel-collection"><div class="heading"><button data-a="return-studio">${icon(ChevronLeft,19)} Armory</button><h2>Collection</h2><span>${state.owned.length} / ${collection.length} owned</span></div>
  <div class="filters"><label>${icon(Search, 18)}<input placeholder="Search models and finishes" maxlength="35"></label>
  <select aria-label="Category" id="category">${['All', ...new Set(categories)].map((t) => `<option value="${t}" ${t === cat ? 'selected' : ''}>${t === 'All' ? 'All types' : t}</option>`).join('')}</select>
  <select aria-label="Tier" id="quality">${['All', ...tiers].map((t) => `<option value="${t}" ${t === quality ? 'selected' : ''}>${t === 'All' ? 'All tiers' : t}</option>`).join('')}</select>
@@ -400,9 +412,12 @@ function render() {
   document.body.classList.toggle('reduced', !state.motion)
   document.body.classList.toggle('sub', page !== 'Play')
   main.innerHTML =
-    header() +
-    (page === 'Play' ? lobby() : page === 'Armory' ? armory() : ladder())
-  if (page === 'Armory') {
+    page==='Armory'?bench.html():header() + (page === 'Play' ? lobby() : page === 'Collection' ? catalog() : ladder())
+  if(page==='Armory'){
+    preview(bench.g())
+    bench.mount(main)
+  }
+  if (page === 'Collection') {
     $('input').value = query
     $('input').oninput = (e) => {
       query = e.target.value
@@ -451,11 +466,11 @@ function settings() {
   pop(
     'settings',
     'Settings',
-    [
+    `<button class="option" data-a="controls">${icon(Joystick)}<div><strong>Controls & HUD</strong><small>Layout, sensitivity and aim</small></div>${icon(ChevronRight,18)}</button><button class="option" data-a="graphics">${icon(SlidersHorizontal)}<div><strong>Graphics</strong><small>${state.graphics} • ${state.fps} FPS limit</small></div>${icon(ChevronRight,18)}</button>` + [
       ['sound', 'Sound effects', Volume2],
       ['motion', 'Motion effects', Flame],
       ['electric','Neon electricity',Zap],
-      ['edgeFire','Fire at aim stick edge',Joystick],
+
       ['vibration','Haptics on supported devices',Vibrate],
       ['gyro', 'Phone aim in Camera Rush', Camera],
     ]
@@ -468,7 +483,7 @@ function settings() {
   )
 }
 dialog.addEventListener('input', (e) => {
-  if (e.target.type !== 'range') return
+  if (e.target.type !== 'range'||!e.target.closest('.volume')) return
   state.volume = Number(e.target.value)
   e.target.nextElementSibling.textContent = state.volume + '%'
   volume()
@@ -480,6 +495,7 @@ dialog.addEventListener('change', (e) => {
 function equip(id) {
   if (!state.owned.includes(id)) return
   pilotPreview=false
+  if(state.reserve%7===id%7)state.reserve=state.gun
   state.gun = id
   page = 'Play'
   save()
@@ -720,7 +736,8 @@ function act(action) {
   const [a, value] = action.split(':'),
     id = Number(value)
   if (a !== 'sound') cue(a === 'start' ? 'start' : 'tap')
-  if (['Play', 'Armory', 'Ranks'].includes(a)) {
+  if(a==='Armory')return studio()
+  if (['Play', 'Ranks'].includes(a)) {
     page = a
     render()
     return
@@ -751,7 +768,28 @@ function act(action) {
     case 'dye':selectLook('dye',id);dress();break
     case 'gun-view':pilotPreview=false;render();break
     case 'hero-view':pilotPreview=true;render();break
-    case 'workshop':if(pilotPreview)dress();else inspect(state.gun,true);break
+    case 'workshop':if(pilotPreview)dress();else studio();break
+    case 'sample':bench.pick(id);render();break
+    case 'shelf':bench.show(id);render();break
+    case 'cycle':bench.shift(id);render();break
+    case 'browse':page='Collection';render();break
+    case 'return-studio':page='Armory';render();break
+    case 'reserve':{
+       if(!state.owned.includes(id)||id===state.gun)break
+       if(state.gun%7===id%7)return toast('Choose a different model for your backup')
+       state.reserve=id;render();toast(collection[id].name+' set as backup');break
+    }
+    case 'fit':{
+       const g=bench.g(),mods=state.mods[g.base]||{}
+       mods[value]=!mods[value];state.mods[g.base]=mods;save()
+       const button=main.querySelector('[data-a="fit:'+value+'"]')
+       button.setAttribute('aria-pressed',mods[value])
+       button.querySelector('small').textContent=mods[value]?'Active':'Off'
+       button.lastElementChild.outerHTML=icon(mods[value]?Check:CirclePlus,16)
+       main.querySelector('[data-lead="'+value+'"]').classList.toggle('fitted',mods[value])
+       preview(g)
+       break
+    }
     case 'mod':{
       const model=Number(dialog.dataset.model),g=collection[model]
       const mods=state.mods[g.base]||{}
@@ -780,7 +818,7 @@ function act(action) {
       render()
       break
     case 'inspect':
-      inspect(id)
+      studio(id,true)
       break
     case 'buy': {
       const g = collection[id]
@@ -808,9 +846,10 @@ function act(action) {
       break
     case 'shop':
       close()
-      page = 'Armory'
-      render()
+      studio()
       break
+    case 'controls':controlsPanel(dialog,state,save,pop,guns);break
+    case 'graphics':graphicsPanel(dialog,state,save,pop);break
     case 'settings':
       settings()
       break
@@ -915,6 +954,11 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
+  if(page==='Armory'&&['ArrowLeft','ArrowRight'].includes(e.key)){
+    e.preventDefault()
+    act('cycle:'+(e.key==='ArrowLeft'?-1:1))
+  }
+  if(e.key==='Escape'&&page!=='Play')act(page==='Collection'?'return-studio':'Play')
   if (page === 'Play' && ['ArrowLeft', 'ArrowRight'].includes(e.key))
     act(e.key === 'ArrowLeft' ? 'prev' : 'next')
 })
@@ -941,7 +985,7 @@ platformEvents({
  }
 })
 $('#particles').innerHTML = Array.from(
-  { length: 35 },
+  { length: 14 },
   () =>
     `<i style="left:${Math.random() * 100}%;animation-delay:-${Math.random() * 12}s;animation-duration:${6 + Math.random() * 7}s"></i>`,
 ).join('')

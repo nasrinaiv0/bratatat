@@ -53,9 +53,9 @@ function path(ctx,pts){
  ctx.beginPath();ctx.moveTo(pts[0],-pts[1])
  for(let j=2;j<pts.length;j+=2)ctx.lineTo(pts[j],-pts[j+1])
 }
-export function paintGround(city,palette,centerX,centerZ,span){
+export function paintGround(city,palette,centerX,centerZ,span,economy){
  const rand=randomizer(800)
- const map=texture(2048,(c,n)=>{
+ const map=texture(economy?1024:2048,(c,n)=>{
    const scale=n/span
    c.scale(scale,scale);c.translate(span/2-centerX,span/2+centerZ)
    c.fillStyle=palette[4];c.fillRect(-555,-555,1110,1110)

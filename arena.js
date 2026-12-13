@@ -1,3 +1,5 @@
+import {graphics} from './graphics.js'
+import {device} from './native.js'
 import {pilotStats,aircraft} from './pilots.js'
 import {mapOf,destination,districts,hiddenByBlock} from './districts.js'
 import {move} from './movement.js'
@@ -13,6 +15,9 @@ import {clip,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf
 export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,district,look,getGun,cue,tone,finish,pause}){
  const root=document.getElementById('game')
  root.hidden=false
+ const params=new URLSearchParams(window.location.search)
+ const bench=params.has('benchmark')&&params.get('quality')
+ const quality=graphics(bench?{...state,graphics:bench,adaptive:false}:state,device,navigator)
  const online=!!info.game,seat=info.seat??0
  let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':'solo',[createPilot(0,0,gun.id,state.drone,state.name,false,look)],district)
  const mine=()=>g.players[seat]
@@ -65,11 +70,15 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  }else video.hidden=true
  const surface=stream?video:scene
  const fallback=root.querySelector('.no-gl')
- const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion)
- const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun)
+ const diagnostics=document.createElement('span')
+ diagnostics.className='performance'
+ if(state.showFps)root.append(diagnostics)
+ const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion,quality)
+ const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun,quality)
  fallback.style.filter=gun.tier?gun.povFilter:'grayscale(1)'
  function fit(){
   W=root.clientWidth;H=root.clientHeight
+  root.classList.toggle('economy',quality.economical)
   ui.resize(W,H);world?.fit(W,H);lens.resize(W,H)
  }
  fit()
@@ -176,7 +185,15 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  function tick(now){
   if(stopped)return
   raf=requestAnimationFrame(tick)
-  if(paused)return
+  if(paused||document.hidden||!quality.ready(now))return
+  if(quality.observe(now)){
+    root.classList.toggle('economy',quality.economical)
+    world?.fit(W,H)
+  }
+  if(state.showFps&&quality.observed&&diagnostics.dataset.rate!==String(quality.observed)){
+    diagnostics.dataset.rate=quality.observed
+    diagnostics.textContent=quality.observed+' FPS'
+  }
   const dt=clip(now-last,0,110);last=now
   const countdown=online?Math.max(0,count-(now-sync)):0
   if(online)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
@@ -232,9 +249,9 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  return {
   receive,packet,complete,
   pause(){ui.clear();queued={};leaving=online;paused=!online},
-  resume(){sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
+  resume(){quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
   destroy(){
-   stopped=true;cancelAnimationFrame(raf);watch.disconnect();world?.destroy()
+   stopped=true;cancelAnimationFrame(raf);root.className='';watch.disconnect();world?.destroy()
    sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
   },
  }

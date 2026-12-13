@@ -1,6 +1,6 @@
 // Each impact gets a persistent set of plumes and fragments. Positions are
 // evaluated from game time so pausing freezes the whole blast.
-export function effects(c, motion) {
+export function effects(c, motion, quality) {
   const bursts = []
   const tau = Math.PI * 2
   function glow(x, y, r, stops) {
@@ -13,7 +13,8 @@ export function effects(c, motion) {
   }
   function explode(x, y, r, time) {
     if (!motion) return
-    const cloud = Array.from({ length: 14 }, (_, i) => {
+    const particles=quality?.current.particles??1
+    const cloud = Array.from({ length: Math.ceil(14*particles) }, (_, i) => {
       const a = i * 2.4,
         dist = Math.random() * 0.85
       return {
@@ -23,7 +24,7 @@ export function effects(c, motion) {
         wait: Math.random() * 0.09,
       }
     })
-    const debris = Array.from({ length: 38 }, (_, i) => {
+    const debris = Array.from({ length: Math.ceil(38*particles) }, (_, i) => {
       const a = tau * Math.random(),
         speed = (2.5 + Math.random() * 6) * r
       return {
@@ -35,7 +36,7 @@ export function effects(c, motion) {
       }
     })
     bursts.push({ x, y, r, time, cloud, debris })
-    if (bursts.length > 6) bursts.shift()
+    while (bursts.length > Math.ceil(6*particles)) bursts.shift()
   }
   function render(now) {
     while (bursts.length && now - bursts[0].time > 1350) bursts.shift()

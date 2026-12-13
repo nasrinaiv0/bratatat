@@ -44,24 +44,8 @@ body {
   touch-action: manipulation;
 }
 #sky {
-  background:
-    linear-gradient(
-      180deg,
-      #090825b3,
-      transparent 28%,
-      transparent 57%,
-      #0b08265c 72%,
-      #090920f7
-    ),
-    linear-gradient(
-      90deg,
-      #08082155,
-      transparent 28%,
-      transparent 76%,
-      #09061c26
-    ),
-    url('/sky.webp') center center/cover;
-  transition: 0.4s;
+  background: url('/sky.webp') center center/cover;
+  transition: filter .4s,transform .4s;
 }
 .sub #sky {
   filter: blur(10px) brightness(0.4);
@@ -89,7 +73,7 @@ body {
     opacity: 0;
   }
   40% {
-    opacity: 0.85;
+    opacity: 0.39;
   }
   100% {
     transform: translate(7vmax, -90vmin);
@@ -1353,7 +1337,7 @@ dialog::backdrop{background:#07062085}
 .display.webgl .float,.display.artwork .turn{display:none}
 .display:active{cursor:grabbing}
 .scene3d{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.display .scene3d{filter:drop-shadow(0 16px 14px #11022c8a)}
+.model-box .display .scene3d{filter:drop-shadow(0 12px 12px #11022c70)}
 .turn{
  position:absolute;bottom:-1%;left:50%;transform:translateX(-50%);
  display:flex;align-items:center;gap:7px;white-space:nowrap;
@@ -1662,3 +1646,16 @@ nav,.quick-tools .preview-tabs,.quick-tools .utility,.tools .wallet,.tools .squa
   .quick-tools .utility{min-width:31px}
 }
 
+/* Keep control targets comfortably sized while reducing label density. */
+.lobby .loadout h1{font-size:clamp(24px,min(4.5vmax,6.5vmin),78px)}
+.lobby .meta{font-size:clamp(11px,1.05vmax,17px)}
+.lobby .tier{font-size:clamp(10px,.81vmax,14px)}
+.lobby .profile strong,.lobby .selector strong{font-size:clamp(13px,1.36vmax,24px)}
+.lobby .place strong,.tools .wallet,.quick-tools .utility,.quick-tools .preview-tabs button,header nav button{font-size:clamp(12px,1.12vmax,18px)}
+.lobby .start{font-size:clamp(19px,2.12vmax,42px)}
+.quick-tools button,.tools .wallet,.place,.selector,header nav button{font-weight:850}
+@media (max-height:370px),(max-width:370px){
+ .lobby .loadout h1{font-size:21px}
+ .lobby .meta,.lobby .place strong,.tools .wallet,.quick-tools .utility,.quick-tools .preview-tabs button,header nav button{font-size:11px}
+ .lobby .profile strong{font-size:12px}
+}

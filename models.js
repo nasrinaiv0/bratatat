@@ -1,3 +1,4 @@
+import {finishRig} from './alloy.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {droneBay} from './rules.js'
@@ -47,21 +48,21 @@ function kit(){
  }
  return {plate,rect,tube,mirror,done}
 }
-export function blaster(gun,mods){
+export function blaster(gun,mods={},detailed=true){
  const {plate:p,rect:r,tube:t,mirror:both,done}=kit()
  const b=gun.base, variant=gun.skin, classic=b===0
- const h=gun.h
+ const h=gun.h??0,accentHue=gun.accent??0
  const color=variant?'hsl('+h+',95%,56%)':['#8e30ff','#ff298f','#ff8322','#2acffa','#fe304f','#ffbc21','#9acb14'][b]
  const edge='hsl('+h+',82%,32%)'
- const glow='!'+(variant?'hsl('+gun.accent+',100%,70%)':['#2dffc4','#ff99ef','#fff59a','#85fbff','#ffb363','#fff47a','#c4ff2c'][b])
+ const glow='!'+(variant?'hsl('+accentHue+',100%,70%)':['#2dffc4','#ff99ef','#fff59a','#85fbff','#ffb363','#fff47a','#c4ff2c'][b])
  const shell=classic?white:color
- const accent=classic?color:variant?'hsl('+gun.accent+',85%,66%)':white
+ const accent=classic?color:variant?'hsl('+accentHue+',85%,66%)':white
  const mini=b===5,compact=b===1,large=b===6,ice=b===3,red=b===4
  const tip=[672,570,670,741,675,486,680][b]
  const body=ice?552:tip-34
  // Rear fin and stepped plates.
  if(!mini){
-  const x=compact?116:red?73:large?42:0
+  const x=compact?79:red?54:large?32:0
   const down=compact?170:large?184:red?174:218
   p([x,90,x+28,67,173,68,225,91,213,139,148,143,x+50,down,x+17,down],0,41,dark,5)
   p([x+26,77,128,62,197,78,148,123,x+71,123,x+42,down-26,x+21,down-25],0,47,alloy,3)
@@ -197,10 +198,111 @@ export function blaster(gun,mods){
    p([302,25,320,25,311,34],s*34,2,accent,.1)
   })
  }
+ if(detailed){
+ // Surface relief is modeled on both faces. The ceramic shell sits above
+ // the vents, graphite seams and luminous serial stripe.
+ const trim='#6f7389',metal='#bdc1ca',black='#080c16',rubber='#282835'
+ const serial=[0x7b6f,0x2c97,0x739f,0x73cf,0x5bc9,0x79cf,0x79ef,0x7249]
+ const mark=(n,x,y,z,s,c)=>{
+   for(let j=0;j<15;j++){
+     if(serial[n]&(1<<(14-j)))r(x+(j%3)*2,y+Math.floor(j/3)*2,z,1.83,1.84,1,c,0)
+   }
+ }
+ both(s=>{
+   // Etched identification on a flush inset. Keep the accent contrast
+   // without relying on a separate image or a transparent decal pass.
+   r(388,63,s*39,48,14,2,ink,.45)
+   for(let i=0;i<5;i++)r(391+3*i,66,s*40.5,i%2?.85:1.74,7,1,i===0?glow:metal,0)
+   mark(0,418,65,s*40.5,s,metal);mark(b+1,426,65,s*40.5,s,white)
+   for(let i=0;i<6;i++){
+     const q=x1+31+i*8
+     p([q,65,q+4,65,q+8,58,q+4,58],s*27,3,i%3?black:metal,.3)
+   }
+   // Molded rubber panels, corner bevels and segmented ceramic grip.
+   for(let i=0;i<6;i++){
+     const x=191-i*3.2,y=174+i*7.2
+     p([x,y,x+17,y+6,x+16,y+9,x-1,y+3],s*28,2,black,.32)
+   }
+   if(!mini){
+     const rear=compact?137:large?70:red?96:33
+     for(let i=0;i<4;i++)r(rear+2*i,83+i*5,s*34,16,2,1.5,i===0?metal:rubber,.23)
+     for(const x of [rear+8,Math.max(rear+20,117)]) {
+       t(x,79,s*34,2,3.6,black,'z',3.6,8)
+       t(x,79,s*35.5,1.4,2.4,trim,'z',2.4,6)
+     }
+   }
+   if(body>485){
+     const length=body-503
+     // Air channels and suspended charge lattice. The color changes with
+     // the finish while the internal cavity remains neutral.
+     r(456,87,s*43,length+20,18,4,black,1)
+     for(let i=0;i<Math.max(2,Math.floor((length+12)/13));i++){
+       const x=463+13*i
+       p([x,102,x+5,89,x+11,89,x+6,102],s*46,2.3,i%3===1?trim:rubber,.37)
+       r(x-.5,91,s*46,1.5,7,.9,i%2?glow:alloy,0)
+     }
+     p([463,112,body-12,107,body-24,115,471,124],s*42,3,alloy,.89)
+     for(let i=0;i<4;i++)r(body-57+7*i,112,s*45,3,4,1.6,i===3?accent:metal,0)
+     for(const [x,y] of [[459,115],[body-23,78],[361,123],[281,125],[400,73]]) {
+       t(x,y,s*42,3,4.15,ink,'z',4.15,10)
+       t(x,y,s*44,1.5,2.9,metal,'z',2.9,8)
+       t(x,y,s*45,1.5,1.68,rubber,'z',1.68,6)
+     }
+   }
+   if(large){
+     for(let j=0;j<14;j++){
+       const x=345+54*Math.cos(j*Math.PI/7),y=179+54*Math.sin(j*Math.PI/7)
+       t(x,y,s*62,3.5,3,j%3===1?glow:ink,'z',2,6)
+     }
+     t(345,179,s*67,6,26,ink,'z',23)
+     t(345,179,s*71,3,21,trim,'z',18,8)
+     t(345,179,s*74,3,10,glow,'z',10,8)
+   }
+   if(red){
+     p([413,126,593,126,615,148,591,179,410,174,393,157],s*36,8,color,2)
+     for(let j=0;j<8;j++){
+      const x=423+j*21
+      p([x,134,x+9,134,x+1,165,x-8,165],s*41,3,ink,1)
+      r(x,139,s*44,1.75,6,1.5,steel,0)
+     }
+   }
+   if(b===2){
+     p([429,62,462,29,548,29,597,61,569,67,537,45,465,45,450,62],s*17,15,ink,2)
+     p([458,35,536,34,550,42,451,42],s*27,3,accent,1.4)
+     p([523,131,561,129,556,189,537,201,510,165],s*27,11,color,3)
+     for(let i=0;i<3;i++)r(529,143+i*9,s*35,22,5,3,black,.6)
+   }
+   if(compact){
+     p([213,55,245,36,260,38,261,55],s*17,14,edge,2)
+     r(142,94,s*38,31,12,3,ink,.6)
+     r(146,97,s*41,22,5,1.1,glow,.2)
+   }
+ })
+ for(let j=0;j<3;j++)t(tip+22+j*5,96,0,2.4,size+4,j===0?trim:ink)
+ for(let i=0;i<5;i++)t(tip+58+i*4,96,0,2,size+1,i===3?trim:ink)
+ if(mods.scope||ice){
+   t(176,1,0,6,30,ink)
+   t(172,1,0,5,26,'#155248')
+   t(171,1,0,6,19,'#08222f')
+   t(167,5,8,1.5,7,'!#75ffff')
+   t(424,1,0,6,33,black)
+   t(427,1,0,4,30,'#066d78')
+   for(let i=0;i<6;i++)t(219+5*i,1,0,2.7,44.5,i%4?ink:trim)
+   for(let j=0;j<4;j++)t(363+j*7,1,0,3.7,37,ink)
+   for(let i=0;i<3;i++)t(312,-53+i*4,0,2.4,18.8,i===2?metal:rubber,'y')
+   both(s=>{
+     t(316,0,s*47,5,16,black,'z')
+     t(316,0,s*50,4,13,trim,'z')
+     t(316,0,s*53,2,8,ink,'z',8,6)
+     r(291,35,s*27,36,11,8,black)
+     r(295,38,s*32,27,3,3,trim,.2)
+   })
+ }
+}
  const model=done()
  if(gun.tier===0){
    // Every Common is unpainted. Preserve the contrast of the trim using neutral alloy shades.
-   const metals=[.32,.63,.48,.26,.7,.42,.55]
+   const metals=[.23,.52,.39,.22,.64,.34,.48]
    let phase=0
    for(const part of model.children){
      const mat=part.material,c=mat.color
@@ -209,9 +311,15 @@ export function blaster(gun,mods){
      if(mat.specular)mat.specular.setRGB(.22,.22,.22)
    }
  }
+ finishRig(model,variant,!gun.tier,detailed)
  const bounds=new T.Box3().setFromObject(model),center=bounds.getCenter(new T.Vector3())
  for(const m of model.children)m.position.sub(center)
  model.userData={width:bounds.max.x-bounds.min.x,height:bounds.max.y-bounds.min.y,center,tip:new T.Vector3(tip+(mods.silencer?202:84),-96,0).sub(center)}
+ model.userData.anchors={
+   scope:new T.Vector3(312,mods.scope||ice?-12:-25,29).sub(center),
+   silencer:new T.Vector3(tip+(mods.silencer?166:55),-96,size).sub(center),
+   laser:new T.Vector3(body-80,-110,mods.laser?67:45).sub(center)
+ }
  return model
 }
 
@@ -245,7 +353,7 @@ export function droneModel(tier=0,kind='scout',ally=false){
   r(-22,56,0,44,10,40,main)
   t(0,65,0,10,15,light,'y')
  }
- return done()
+ return finishRig(done(),0,false,false)
 }
 
 // Volt Cat's articulated support gauntlet in first-person view.
@@ -270,6 +378,6 @@ export function gauntlet(gun,plasma){
  p([-231,-39,-213,-55,-150,-54,-100,-38,-123,-20,-198,-19],0,59,white)
  r(-203,-57,0,78,5,28,dark,1)
  r(-198,-58,0,65,4,17,neon,.5)
- return done()
+ return finishRig(done(),0,false,true)
 }
 

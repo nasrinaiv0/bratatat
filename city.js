@@ -1,8 +1,9 @@
+import {airspace} from './airspace.js'
 import * as T from 'three'
 import {batch,half} from './shapes.js'
 import {randomizer,texture,atmospheres,floor,sky,paintGround,blocks,decor} from './streets.js'
 
-function ocean(city,palette){
+function ocean(city,palette,economy){
  const rand=randomizer(669)
  const world=new T.Group()
  const material=new T.ShaderMaterial({
@@ -21,7 +22,7 @@ function ocean(city,palette){
      gl_FragColor=vec4(mix(col,vec3(.94,.69,.66),smoothstep(110.,400.,distance(world,cameraPosition))),1.);
    }`
  })
- const water=new T.Mesh(new T.PlaneGeometry(1280,1280),material)
+ const water=new T.Mesh(new T.PlaneGeometry(1280,1280),economy?new T.MeshBasicMaterial({color:0x328aa9}):material)
  water.rotation.x=-half;water.position.y=floor-7.8;world.add(water)
  const bridge=batch(({box,pipe,fin,ball})=>{
    box(0,floor-.39,0,12.86,.76,343,'#726b7c',0)
@@ -35,7 +36,7 @@ function ocean(city,palette){
      box(5.57*s,floor+.084,0,1.01,.17,342,'#a59aa6',0)
      box(s*6.12,floor+.38,0,.29,.76,342,'#e9d9d5',0)
      for(let h=0;h<2;h++)box(s*6.12,floor+.83+h*.28,0,.09,.078,342,h?'!#ffc586':'#615683',0)
-     for(let i=-170;i<171;i+=3.4){
+     for(let i=-170;i<171;i+=economy?6.8:3.4){
       box(6.12*s,floor+.9,i,.105,.41,.118,'#897f8a',0)
       box(5.96*s,floor+.57,i,.03,.13,1.63,i%2?'#444961':'#edc14c',0)
      }
@@ -62,7 +63,7 @@ function ocean(city,palette){
    // Animated transition to the coast uses the full pier spans and shoreline.
    for(const s of [-1,1]){
      ball(0,floor-12,s*268,630,19,270,'#467c5c',0,27)
-     for(let j=0;j<77;j++){
+     for(let j=0;j<(economy?35:77);j++){
        const x=(rand()-.5)*350,z=s*(192+rand()*80),h=6+rand()*44
        box(x,floor+h*.5-9,z,6+rand()*11,h,9,rand()>.48?'#425077':'#87799e',0)
      }
@@ -76,7 +77,7 @@ function ocean(city,palette){
  bridge.rotation.y=-city.yaw
  world.add(bridge)
  const boats=[]
- for(let i=0;i<8;i++){
+ for(let i=0;i<(economy?3:8);i++){
    const hull=batch(({box,pipe})=>{
     box(0,0,0,1.8,.48,5.86,'#f1e9e5',.2)
     box(0,.46,.24,1.6,.73,2.09,i%2?'#327da4':'#ef6744',.15)
@@ -121,16 +122,18 @@ function banner(city){
  return post
 }
 
-export function cityModel(city,scene){
+export function cityModel(city,scene,quality){
  const palette=atmospheres[city.light],night=city.light==='night'
  const terrain=new T.Group()
  const dome=sky(palette,night)
+ const traffic=airspace({city,light:city.light,simple:quality.economical})
+ terrain.add(traffic.group)
  scene.fog=new T.FogExp2(palette[2],city.bridge?.0035:.0081)
- const sea=city.bridge?ocean(city,palette):null
+ const sea=city.bridge?ocean(city,palette,quality.economical):null
  terrain.add(dome)
  if(sea)terrain.add(sea.world)
  else{
-  terrain.add(paintGround(city,palette,city.x,city.z,311))
+  terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
   terrain.add(blocks(city,palette))
   terrain.add(decor(city))
  }
@@ -138,6 +141,7 @@ export function cityModel(city,scene){
  scene.add(terrain)
  return {terrain,animate(p,t){
   dome.position.copy(p)
+  traffic.update(t)
   sea?.animate(t)
  }}
 }

@@ -9,15 +9,15 @@ const drone=new Image()
 drone.src=asset('drone')
 
 // The HUD and pulse effects share the perspective camera's 55° field of view.
-export function optics(canvas,gun,mods,motion){
+export function optics(canvas,gun,mods,motion,quality){
  const c=canvas.getContext('2d')
- const fx=effects(c,motion),floating=[],sparks=[]
+ const fx=effects(c,motion,quality),floating=[],sparks=[]
  const energy=gun.tier?plasma(gun):'#ffca7d'
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
  let focal,cy,sy,cp,sp,view
  function resize(w,h){
    W=w;H=h
-   const dpr=Math.min(devicePixelRatio,1.65,Math.sqrt(2097152/(w*h)))
+   const dpr=Math.min(devicePixelRatio,quality?.economical?1:1.65,Math.sqrt(2097152/(w*h)))
    canvas.width=w*dpr;canvas.height=h*dpr
    c.setTransform(dpr,0,0,dpr,0,0)
    scale=clip(h/670,.67,1.45)
@@ -63,7 +63,7 @@ export function optics(canvas,gun,mods,motion){
    const {x,y,r}=point
    if(e.type==='burst')fx.explode(x,y,clip(r*(e.kind==='boss'?1.67:.85),17*scale,H*.16),t)
    if(motion&&e.type!=='dodge'){
-    for(let i=0;i<(e.type==='miss'?4:10);i++){
+    for(let i=0;i<(e.type==='miss'?4:10)*(quality?.current.particles??1);i++){
      const a=i*2.4,speed=(.09+Math.random()*.31)*scale
      sparks.push({x,y,t,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-.1,life:170+Math.random()*180})
     }
