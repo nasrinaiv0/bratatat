@@ -25,8 +25,14 @@ def reset():
     scene.world = bpy.data.worlds.new('Humid tropical sky')
     scene.world.use_nodes = True
     sky = scene.world.node_tree.nodes.new('ShaderNodeTexSky')
-    sky.sky_type = 'NISHITA'
-    sky.sun_elevation, sky.sun_rotation, sky.air_density, sky.dust_density = .55, -.72, 1.31, 2.6
+    if bpy.app.version>=(5,0,0):
+        sky.sky_type='MULTIPLE_SCATTERING'
+        sky.aerosol_density=1.81
+    else:
+        sky.sky_type='NISHITA'
+        sky.dust_density=2.6
+    sky.sun_disc=False
+    sky.sun_elevation,sky.sun_rotation,sky.air_density=.55,-.72,1.15
     bg = scene.world.node_tree.nodes['Background']
     bg.inputs['Strength'].default_value = .08
     scene.world.node_tree.links.new(sky.outputs[0], bg.inputs[0])
@@ -113,11 +119,14 @@ def material(key):
     mat=bpy.data.materials.new(key)
     mat.use_nodes=True
     p=mat.node_tree.nodes.get('Principled BSDF')
-    p.inputs['Roughness'].default_value={'Glass':.17,'Metal':.34,'Water':.09,'Enamel':.37}.get(key,.78)
-    p.inputs['Metallic'].default_value={'Glass':.54,'Metal':.73,'Water':.18,'Enamel':.29}.get(key,.04)
+    p.inputs['Roughness'].default_value={'Showroom':.067,'Curtain':.124,'Glass':.17,'Metal':.34,'Water':.09,'Enamel':.37}.get(key,.78)
+    p.inputs['Metallic'].default_value={'Curtain':.61,'Glass':.54,'Metal':.73,'Water':.18,'Enamel':.29}.get(key,.04)
     color=mat.node_tree.nodes.new('ShaderNodeVertexColor')
     color.layer_name='Tint'
     mat.node_tree.links.new(color.outputs[0],p.inputs['Base Color'])
+    if key=='Showroom':
+        p.inputs['IOR'].default_value=1.49
+        p.inputs['Transmission Weight'].default_value=.88
     if key in ('Light','Window','Neon'):
         mat.node_tree.links.new(color.outputs[0],p.inputs['Emission Color'])
         p.inputs['Emission Strength'].default_value=1.3
@@ -215,10 +224,10 @@ def save_master(directory,name,at=(0,-32,3.1),target=(0,0,3.8)):
     scene=bpy.context.scene
     sun=bpy.data.lights.new('Sun',type='SUN')
     sun.energy=2.55
-    sun.angle=.07
+    sun.angle=.00925
     key=bpy.data.objects.new('Sun',sun)
     collection('Lighting').objects.link(key)
-    key.rotation_euler=(.46,-.7,.48)
+    key.rotation_euler=(-Vector((sin(.72)*cos(.55),cos(.72)*cos(.55),sin(.55)))).to_track_quat('-Z','Y').to_euler()
     camera=bpy.data.objects.new('Street view',bpy.data.cameras.new('Street lens'))
     collection('Lighting').objects.link(camera)
     camera.location=at

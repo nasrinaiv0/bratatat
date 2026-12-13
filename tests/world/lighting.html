@@ -1,0 +1,69 @@
+<!doctype html><link rel="icon" href="data:,"><meta charset="utf-8"><title>BRATATAT • offscreen environment regression</title>
+<style>*{margin:0}canvas{display:block}</style><script type="module">
+import * as T from 'three'
+import {districts} from '../../districts.js'
+import {createGame,step} from '../../rules.js'
+import {graphics} from '../../graphics.js'
+import {cityModel} from '../../city.js'
+import {urbanModel} from '../../src/world/district.js'
+import {release} from '../../src/world/stream.js'
+import {titanModel} from '../../titan-model.js'
+const params=new URLSearchParams(location.search)
+const id=params.get('city')||'palma'
+const q=params.get('quality')||'High'
+const quality=graphics({graphics:q,adaptive:false},{},{})
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.041,870)
+const gl=new T.WebGLRenderer({antialias:quality.current.aa,preserveDrawingBuffer:true})
+gl.autoClear=false
+gl.setSize(innerWidth,innerHeight)
+document.body.append(gl.domElement)
+scene.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight(),new T.DirectionalLight())
+const city=districts[id],prefs={motion:true,weather:params.get('weather')||'local'}
+const boss=params.has('titan')
+const g=createGame(boss?'hunt':'patrol',undefined,id)
+const render=city.urban?urbanModel(city,scene,gl,quality,prefs):cityModel(city,scene,quality,gl,prefs)
+const robot=boss?titanModel(false):null
+if(boss)scene.add(robot)
+const [x,z]=city.urban?.water[0]||[0,0]
+const views={
+ corner:[[-3.27,-.04,6.01],[21,4.24,-13.2]],
+ frontage:[[17.8,.13,5.89],[31,4.87,-12]],
+ arcade:[[-12.2,-.08,1.75],[-22.71,.69,-11.6]],
+ skyline:[[3.67,.05,22],[-17.72,10.84,-22.16]],
+ basin:[[x+.23,-.32,-z+5.26],[x,-1.06,-z]],
+ roof:[[15,5.37,17],[-4,.46,-14]],
+ street:[[-3.7,-.12,18],[2.2,.52,0]],
+ street2:[[.4,-1.29,14],[-.55,.01,-3.4]],
+ loch:[[0,1.6,0],[.48,-8.62,-30]],
+ surf:[[14,-8.32,1],[21,-8.4,-20]],
+ spans:[[26,-5.41,28],[0,-6.6,-5]],
+ boss:[[1.47,-.64,10.6],[0,1.33,-7.6]]
+}
+const view=params.get('view')||'basin'
+const [a,b]=views[view]
+function draw(t,weather=prefs.weather){
+ prefs.weather=weather
+ while(g.t<t&&!g.over)step(g,Math.min(16,t-g.t))
+ if(robot){
+   const titan=g.drones[0]
+   robot.position.set(titan.x,1.54,-titan.z)
+   robot.rotation.y=Math.PI-titan.yaw
+   robot.userData.animate(titan,g.t,true)
+ }
+ cam.position.set(...a)
+ cam.lookAt(...b)
+ render.animate(cam.position,g.t,g,cam)
+ render.reflect?.(cam,g.t)
+ gl.clear()
+ gl.render(scene,cam)
+ const u=render.climate.u
+ return {t:g.t,reflectionFrames:render.mirror?.frames,wet:u.wet.value,rain:u.rainfall.value,
+    shaders:gl.info.programs.length,geo:gl.info.memory.geometries,textures:gl.info.memory.textures,
+    layers:render.stream?.layers,stats:render.effects?.stats,triangles:gl.info.render.triangles}
+}
+window.shot=draw
+window.end=()=>{render.dispose();release(scene);gl.renderLists.dispose();return gl.info.memory}
+draw(1)
+await new Promise(r=>setTimeout(r,900))
+window.loaded=true
+</script>

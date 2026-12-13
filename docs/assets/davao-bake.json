@@ -1,9 +1,11 @@
 {
-  "blender": "4.3.2",
+  "blender": "5.3.1",
   "cycles": true,
   "backends_in_build": [
     "CUDA",
-    "HIP"
+    "OPTIX",
+    "HIP",
+    "ONEAPI"
   ],
   "nvidia_smi": [],
   "cuda": {
@@ -26,9 +28,9 @@
   "backend": "CPU",
   "device": "AMD EPYC 9V74 80-Core Processor",
   "bake_device": "CPU",
-  "bake_seconds": 6.723,
+  "bake_seconds": 106.835,
   "samples": 8,
-  "vertices": 85920,
+  "vertices": 153936,
   "meshes": 52,
-  "mean_ao": 0.2661
+  "mean_ao": 0.242
 }

@@ -287,7 +287,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   const recoil=state.motion?Math.max(0,1-(g.t-lastShot)/121)**2:0
   const dip=p.switchAt>g.t?Math.sin(Math.PI*(p.switchAt-g.t)/380):p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
   if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
-  const tip=world?.draw({p,g,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'

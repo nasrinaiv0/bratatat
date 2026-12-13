@@ -1,4 +1,5 @@
 from town import *
+from architecture import corner_unit
 
 # Original brand names and accent colors are part of the fictional arenas.
 brands={
@@ -33,10 +34,10 @@ def shop(t,kind,x,y,angle=0,roof=False):
         t.wall(*local(dx,dy),w,d,high,low)
     def placard(label,detail,dx,dy,h,w,l,color=bg,letter=fg):
         t.sign(label,detail,*local(dx,dy),h+.144,w,l,angle,color,letter)
+    corner_unit(t,entry,inside,kind,bg,fg,num)
     for s in (-1,1):
-        B(s*8.87,0,2.15,.26,D,4.3,wall)
         collider(s*8.87,0,.26,D)
-        B(s*5.21,-5.94,1.6,7.54,.13,3.2,'456e7f','Glass')
+        B(s*5.21,-5.94,1.6,7.54,.13,3.2,'456e7f','Showroom')
         B(s*5.21,-5.94,.29,7.6,.31,.58,trim)
         collider(s*5.21,-5.94,7.54,.235)
         for j in range(5):
@@ -45,7 +46,7 @@ def shop(t,kind,x,y,angle=0,roof=False):
         B(s*8.52,-6.02,2.02,.47,.46,4.04,wall)
         for i in (.46,2.03):B(s*5.2,-6.075,i,7.54,.017,.048,fg,'Light')
         # Recessed glass tracks with a clear entrance.
-        B(s*1.92,-5.74,1.44,.84,.072,2.8,'5d8193','Glass')
+        B(s*1.92,-5.74,1.44,.84,.072,2.8,'5d8193','Showroom')
         B(s*1.63,-5.84,1.21,.061,.108,.6,'bcb7a3','Metal')
     B(0,-6,3,18,.45,.23,trim)
     B(0,5.89,2.15,18,.22,4.3,wall)

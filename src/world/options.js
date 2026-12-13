@@ -1,10 +1,10 @@
-import {Sun,Cloud,Sunset,Sunrise,MoonStar,CloudRain,Clock3,MapPinned} from 'lucide'
+import {CloudFog,Wind,CloudDrizzle,CloudLightning,CloudSun,Sun,Cloud,Sunset,Sunrise,MoonStar,CloudRain,Clock3,MapPinned} from 'lucide'
 import {climates} from '../rendering/weather.js'
 import {stages} from '../missions/scenario.js'
 
 const defaults={weather:'local',density:2,stage:'auto'}
 const types=['Off','Light','Normal','Busy']
-const lightIcons={local:MapPinned,day:Sun,cloudy:Cloud,golden:Sunrise,sunset:Sunset,night:MoonStar,rain:CloudRain,cycle:Clock3}
+const lightIcons={local:MapPinned,dawn:Sunrise,day:Sun,partly:CloudSun,cloudy:Cloud,golden:Sunrise,sunset:Sunset,blue:MoonStar,night:MoonStar,mist:CloudFog,gale:Wind,drizzle:CloudDrizzle,downpour:CloudRain,rain:CloudRain,storm:CloudLightning,cycle:Clock3}
 export function worldOptions({pop,state,icon,save,dialog,close,cue,round}){
  const selected={...defaults,...state}
  const active=round?.zone()

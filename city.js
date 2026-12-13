@@ -1,36 +1,17 @@
+import {planar} from './src/rendering/planar.js'
+import {sampleSwell,waterBody} from './src/rendering/hydro.js'
 import {weather} from './src/rendering/weather.js'
 import {airspace} from './airspace.js'
 import * as T from 'three'
 import {batch,half} from './shapes.js'
 import {randomizer,texture,atmospheres,floor,sky,paintGround,blocks,decor} from './streets.js'
 
-function ocean(city,palette,economy,climate){
+function ocean(city,palette,quality,climate,mirror){
+ const economy=quality.economical
  const rand=randomizer(669)
  const world=new T.Group()
- const material=new T.ShaderMaterial({
-   uniforms:{t:{value:0},...climate.u},
-   vertexShader:`varying vec3 world;
-    void main(){world=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);}`,
-   fragmentShader:`varying vec3 world;uniform float t,night,wet;uniform vec3 horizon,sun,top,beam;
-   void main(){
-     vec2 p=world.xz;
-     float ridge=sin(p.x*1.23+p.y*.49+t)*.39+sin(p.y*.61-t*1.11)*.36+cos(p.x*.45+p.y*1.23+t*1.3)*.35;
-     vec3 ray=normalize(world-cameraPosition);
-     vec3 n=normalize(vec3(ridge*.061,1.,cos(p.x*.89+p.y*1.5+t)*.041));
-     vec3 reflected=reflect(ray,n);
-     float shine=pow(max(dot(reflected,sun),0.),142.);
-     float fresnel=pow(1.-clamp(dot(-ray,n),0.,1.),4.);
-     vec3 sky=mix(horizon,top,smoothstep(.04,.75,reflected.y));
-     vec3 col=mix(vec3(.085,.28,.43),vec3(.24,.57,.66),.56+ridge*.36);
-     col*=1.-night*.84;
-     col=mix(col,sky,.18+.61*fresnel)+beam*shine*(1.79+ridge*.34);
-     col+=beam*smoothstep(.81,1.,ridge)*(.14+shine);
-     gl_FragColor=vec4(mix(col,horizon,smoothstep(80.,385.,distance(world,cameraPosition))),1.);
-     #include <colorspace_fragment>
-   }`
- })
- const water=new T.Mesh(new T.PlaneGeometry(1280,1280),material)
- water.rotation.x=-half;water.position.y=floor-7.8;world.add(water)
+ const water=waterBody(quality,climate,mirror,city)
+ world.add(water.mesh)
  const bridge=batch(({box,pipe,fin,ball})=>{
    box(0,floor-.39,0,12.86,.76,343,'#726b7c',0)
    box(0,floor+.009,0,12.7,.025,343,'#4b4d67',0)
@@ -95,13 +76,20 @@ function ocean(city,palette,economy,climate){
    hull.position.set((i%2?1:-1)*(21+rand()*71),floor-7.65,(rand()-.5)*98)
    world.add(hull);boats.push(hull)
  }
- return {world,animate(t){
-   material.uniforms.t.value=t*.00061
+ const ease=boats.map(b=>b.position.clone())
+ return {world,water,animate(t){
+   const sec=t*.001
    boats.forEach((boat,i)=>{
-    boat.rotation.z=.051*Math.sin(t/1350+i)
-    boat.rotation.y=city.yaw+Math.sin(i)*.54
-    boat.position.y=floor-7.68+.1*Math.sin(t/480+i)
+     const base=ease[i],dir=i%2?1:-1
+     const spin=sec*.065+1.43*i
+     const x=base.x+dir*8*Math.sin(spin),z=base.z+17*Math.cos(spin)
+     const a=Math.atan2(dir*8*Math.cos(spin),-17*Math.sin(spin))
+     const surface=(dx,dz)=>sampleSwell(x+dx,z+dz,sec,climate.u.wind.value)
+     boat.position.set(x,-9.41+surface(0,0),z)
+     const u=Math.sin(a),v=Math.cos(a)
+     boat.rotation.set((surface(-u,-v)-surface(u,v))*.38,a,(surface(v,-u)-surface(-v,u))*.29,'YXZ')
    })
+   water.update(boats)
  }}
 }
 
@@ -133,10 +121,11 @@ export function cityModel(city,scene,quality,renderer,prefs){
  const palette=atmospheres[city.light],night=city.light==='night'
  const terrain=new T.Group()
  const initial=city.light==='dawn'?'golden':city.light
- const climate=weather(scene,terrain,renderer,quality,initial)
+ const climate=weather(scene,terrain,renderer,quality,initial,city)
  const traffic=airspace({city,light:city.light,simple:quality.economical})
  terrain.add(traffic.group)
- const sea=city.bridge?ocean(city,palette,quality.economical,climate):null
+ const mirror=city.bridge?planar(scene,renderer,quality,climate):null
+ const sea=city.bridge?ocean(city,palette,quality,climate,mirror):null
  if(sea)terrain.add(sea.world)
  else{
   terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
@@ -150,7 +139,7 @@ export function cityModel(city,scene,quality,renderer,prefs){
    }
  })
  scene.add(terrain)
- return {terrain,climate,dispose(){climate.destroy()},animate(p,t,g){
+ return {terrain,climate,mirror,reflect(cam,t){if(sea)mirror.capture(cam,t,sea.water.mesh.position.y,[sea.water.mesh])},dispose(){mirror?.dispose();climate.destroy()},animate(p,t,g){
   climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?initial:prefs.weather)
   traffic.update(t)
   sea?.animate(t)

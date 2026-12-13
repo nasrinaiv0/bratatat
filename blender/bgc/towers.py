@@ -1,5 +1,6 @@
 """Ninth Grove. Chamfered office towers with accessible double-height lobbies."""
 from town import *
+from architecture import setback
 
 def ring(m,xy,w,d,z,b,h,tint,material='Glass',cap=False):
     x,y=xy
@@ -41,7 +42,7 @@ def tower(t,name,x,y,w,d,n,rot,style=0,lobby=False):
         for k in (-1,1):
             B(k*(a-.17),0,podium/2,.34,d,podium,fin)
             wall(k*(a-.17),0,.34,d,podium)
-            B(k*(a*.5+.86),-b+.13,2.47,a-1.64,.2,4.88,glass,'Glass')
+            B(k*(a*.5+.86),-b+.13,2.47,a-1.64,.2,4.88,glass,'Showroom')
             wall(k*(a*.5+.86),-b+.13,a-1.64,.2,5.8)
             for q in range(4):
                 B(k*(1.68+q*(a-1.7)/3),-b+.04,2.52,.103,.15,5.04,trim,'Metal')
@@ -95,7 +96,8 @@ def tower(t,name,x,y,w,d,n,rot,style=0,lobby=False):
         rz=podium+start*level
         thickness=(stop-start)*level
         ox,oy=section*.68,section*.41
-        ring(m,(ox,oy),width,depth,rz,1.24,thickness,glass,cap=True)
+        ring(m,(ox,oy),width,depth,rz,1.24,thickness,glass,material='Curtain',cap=True)
+        setback(detail,width,depth,level,start,stop,ox,oy,style)
         for i in range(start,stop):
             z=podium+i*level
             accent=i in (start,stop-1) or (i+style)%6==0
@@ -123,7 +125,7 @@ def tower(t,name,x,y,w,d,n,rot,style=0,lobby=False):
                         if t.rng.random()>.154:continue
                         q=(j+.5-bays*.5)*sep
                         tone=t.rng.choice(['ffdda4','d1dfee','fdb88a','92c6db'])
-                        panel(q,podium+(k+.53)*level,sep-.24,.033,1.49,tone,'Window',.031)
+                        panel(q,podium+(k+.79)*level,sep-.42,.033,.077,tone,'Window',.031)
     B(.6,.53,H+.86,w*.647,d*.54,2.04,fin)
     B(.6,.53,H+1.95,w*.66,d*.55,.18,neon,'Neon')
     for u in (-1,0,1):N(u*w*.206,-d*.071,H+2.32,1.71,1.39,.72,trim)

@@ -3,49 +3,49 @@
     "path": "blocks.glb",
     "meshes": 11,
     "triangles": 8252,
-    "bytes": 171936,
-    "source": 798356
+    "bytes": 180376,
+    "source": 741376
   },
   {
     "path": "facade.glb",
     "meshes": 12,
-    "triangles": 15744,
-    "bytes": 257228,
-    "source": 1491448
+    "triangles": 30384,
+    "bytes": 451592,
+    "source": 2584544
   },
   {
     "path": "interiors.glb",
     "meshes": 6,
-    "triangles": 6984,
-    "bytes": 111780,
-    "source": 668584
+    "triangles": 9624,
+    "bytes": 140096,
+    "source": 838424
   },
   {
     "path": "plaza.glb",
     "meshes": 7,
     "triangles": 3440,
-    "bytes": 65172,
-    "source": 307368
+    "bytes": 65180,
+    "source": 282520
   },
   {
     "path": "shops.glb",
     "meshes": 4,
-    "triangles": 6208,
-    "bytes": 66376,
-    "source": 571272
+    "triangles": 14448,
+    "bytes": 108824,
+    "source": 1191512
   },
   {
     "path": "skyline.glb",
     "meshes": 21,
     "triangles": 14688,
-    "bytes": 204448,
-    "source": 1406304
+    "bytes": 212540,
+    "source": 1304044
   },
   {
     "path": "streets.glb",
     "meshes": 23,
     "triangles": 9298,
-    "bytes": 243220,
-    "source": 1221576
+    "bytes": 243248,
+    "source": 1189324
   }
 ]

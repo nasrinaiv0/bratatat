@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sunAt,phaseAt,saturation} from './solar.js'
 
 export const climates={
  day:{name:'Bright daylight',sky:0x315ca1,haze:0xb6dcf5,sun:0xfff2d3,ground:0xac9980,light:3.24,fill:1.65,density:.0039,az:-.81,height:1.18,clouds:.22},
@@ -8,7 +9,17 @@ export const climates={
  night:{name:'Night',sky:0x091438,haze:0x5765a3,sun:0xadcffa,ground:0x70557e,light:1.33,fill:1.4,density:.0069,az:-.29,height:.59,clouds:.23,night:1},
  rain:{name:'Rainy night',sky:0x101b34,haze:0x64718e,sun:0x84b2ec,ground:0x855278,light:1.19,fill:1.55,density:.0102,az:.36,height:.69,clouds:.81,night:1,rain:1}
 }
-const sequence=['day','cloudy','golden','sunset','night','rain','night','golden']
+Object.assign(climates,{
+  dawn:{...climates.sunset,name:'Dawn',sky:0x425c8c,haze:0xffac90,sun:0xff995a,light:.82,fill:1.31,night:.17,clouds:.42},
+  blue:{...climates.night,name:'Blue hour',sky:0x172257,haze:0xa384aa,light:.59,fill:1.35,night:.71},
+  partly:{...climates.day,name:'Partly cloudy',clouds:.48,light:2.68,fill:1.83},
+  mist:{...climates.cloudy,name:'Coastal fog',clouds:.63,haze:0xc4d6d8,density:.028,light:.67,fill:2.18},
+  drizzle:{...climates.cloudy,name:'Light rain',rain:.36,wind:.36,clouds:.75,density:.0093},
+  downpour:{...climates.cloudy,name:'Tropical rain',rain:1,wind:.73,clouds:.92,light:.74,density:.016,haze:0x9bb2be},
+  gale:{...climates.day,name:'High wind',wind:1,clouds:.57,light:2.25},
+  storm:{...climates.rain,name:'Thunderstorm',rain:1,wind:1,storm:1,night:.65,clouds:.98,density:.018,haze:0x545b7e,light:.83,fill:1.45}
+})
+const hours={day:11.3,partly:10.5,golden:16.68,sunset:17.37,dawn:5.92,blue:18.16,night:21,rain:22,storm:18.52}
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v))
 function noise(){
  const n=128,data=new Uint8Array(n*n)
@@ -33,7 +44,7 @@ function skyDome(u){
   }`,
   fragmentShader:`varying vec3 ray;
    uniform vec3 sun,top,horizon,beam;
-   uniform float time,coverage,night;
+   uniform float time,coverage,night,wind;
    uniform sampler2D mist;
    float sampleSky(vec2 p) {return texture2D(mist,p/128.).x;}
    float layer(vec2 p) {
@@ -51,13 +62,15 @@ function skyDome(u){
     float f=pow(1.-alt,3.8);
     vec3 color=mix(top,horizon,f);
     color+=beam*(.31*pow(alignment,9.)+.62*pow(alignment,86.)+1.43*pow(alignment,590.))*(1.-night*.92);
-    color+=beam*(1.-smoothstep(.016,.019,length(d-sun)))*2.;
+    float px=max(.0004,fwidth(length(d-sun)));
+    float disc=1.-smoothstep(.004625-px*.65,.004625+px*.65,length(d-sun));
+    color+=beam*(disc*(3.-night*1.87)+.16*pow(alignment,3200.));
     if(night>.1){
       float stars=smoothstep(.945,.982,sampleSky(d.xz*680.+d.y*135.));
       color+=night*stars*min(1.,alt*2.)*vec3(.5,.67,.81);
     }
     if(d.y>.009){
-      vec2 p=d.xz/(alt+.084)*3.1+vec2(time*.017,time*.009);
+      vec2 p=d.xz/(alt+.084)*3.1+vec2(.017,.009)*time*(1.+wind*4.);
       float cloud=layer(p);
       float a=smoothstep(.62-coverage*.57,.85-coverage*.6,cloud)*smoothstep(.008,.14,alt);
       float shade=clamp(.47+3.*(cloud-layer(p+sun.xz*.28)),.0,1.);
@@ -81,21 +94,21 @@ function drops(simple){
  }
  g.setAttribute('position',new T.BufferAttribute(a,3))
  const mat=new T.LineBasicMaterial({color:'#c2e7ff',transparent:true,depthWrite:false})
- const clock={value:0}
+ const clock={value:0},wind={value:0}
  mat.onBeforeCompile=s=>{
-    s.uniforms.rainTime=clock
-    s.vertexShader='uniform float rainTime;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.uniforms.rainTime=clock;s.uniforms.gust=wind
+    s.vertexShader='uniform float rainTime,gust;\n'+s.vertexShader.replace('#include <begin_vertex>',`
        vec3 transformed=position;
        float tip=mod(float(gl_VertexID),2.);
        transformed.y=mod(position.y+.42*tip-rainTime,16.)-5.-.42*tip;
-       transformed.x+=.5*sin(rainTime*.11);
+       transformed.x+=.5*sin(rainTime*.11)-gust*transformed.y*.44;
     `)
  }
  const rain=new T.LineSegments(g,mat)
  rain.frustumCulled=false
- return {rain,clock}
+ return {rain,clock,wind}
 }
-export function weather(scene,terrain,renderer,quality,initial){
+export function weather(scene,terrain,renderer,quality,initial,city={}){
  const existing=scene.children.filter(o=>o.isDirectionalLight)
  const key=existing[0],hemi=scene.children.find(o=>o.isHemisphereLight)
  const rim=existing[1]
@@ -105,15 +118,17 @@ export function weather(scene,terrain,renderer,quality,initial){
  const u={
   sun:{value:new T.Vector3()},top:{value:new T.Color()},horizon:{value:new T.Color()},
   beam:{value:new T.Color()},mist:{value:noise()},night:{value:0},
-  time:{value:0},coverage:{value:0},wet:{value:0},wind:{value:0}
+  time:{value:0},coverage:{value:0},rainfall:{value:0},wet:{value:0},wind:{value:0}
  }
  const sky=skyDome(u)
- const {rain,clock}=drops(quality.economical)
+ const {rain,clock,wind}=drops(quality.economical)
  terrain.add(sky,rain)
  const dir=u.sun.value
  const fog=scene.fog=new T.FogExp2(0xabbaed,.006)
  let lastShadow=-1e5,previous='',base=initial,time=-1,lightning=0,level=-1,blend=1,previousStage=initial
  let target=initial
+ const solar=new T.Vector3(),previousDirection=new T.Vector3()
+ const simDay=80 // March equinox scenario, Philippine Standard Time
  const background=new T.Color(),color=new T.Color()
  const choose=v=>Object.hasOwn(climates,v)?v:initial
  function cast(tier){
@@ -125,7 +140,7 @@ export function weather(scene,terrain,renderer,quality,initial){
    key.castShadow=enabled
    key.shadow.autoUpdate=false
    key.shadow.map?.dispose();key.shadow.map=null
-   const size=[0,512,1024,1536,2048,2048][tier],r=[28,25,30,36,40,48][tier]
+   const size=[0,512,1024,1536,2048,2048][tier],r=[28,23,28,34,40,46][tier]
    key.shadow.mapSize.set(size,size);key.shadow.bias=-.00047
    key.shadow.normalBias=tier<3?.052:.029;key.shadow.radius=1.65
    Object.assign(key.shadow.camera,{left:-r,right:r,top:r,bottom:-r,near:.12,far:236})
@@ -137,25 +152,35 @@ export function weather(scene,terrain,renderer,quality,initial){
    cast(quality.current.detail)
    const dt=time<0?0:Math.max(0,Math.min(t-time,300))
    const cycle=env==='cycle'
-   const rt=(t/38500)%sequence.length
-   const desired=cycle?sequence[(Math.floor(rt)+1)%sequence.length]:choose(env)
-   if(cycle){previousStage=sequence[Math.floor(rt)];target=desired;blend=rt%1}
+   const phase=cycle?phaseAt(city,t,simDay):null
+   const desired=phase?.to||choose(env)
+   if(cycle){previousStage=phase.from;target=desired;blend=phase.f}
    else if(desired!==target){
      previousStage=target;target=desired
+     previousDirection.copy(dir)
      blend=time<0?1:0
-   }else blend=Math.min(1,blend+dt/1800)
+   }else blend=Math.min(1,blend+dt/2300)
    const a=climates[choose(previousStage)],b=climates[target],f=blend*blend*(3-2*blend)
    const mix=k=>(a[k]||0)*(1-f)+(b[k]||0)*f
    const tint=(out,k)=>out.setHex(a[k]).lerp(color.setHex(b[k]),f)
-   const height=mix('height'),az=mix('az'),night=mix('night')
-   const wet=mix('rain')
+   const night=mix('night')
+   const rainfall=mix('rain')
    const storm=t%13220
-   lightning=wet*(storm>10000&&storm<10114||storm>10332&&storm<10498?.63:0)
-   u.wet.value=wet;u.night.value=night;u.coverage.value=mix('clouds')
+   lightning=mix('storm')*(storm>10000&&storm<10114||storm>10332&&storm<10498?.63:0)
+   u.wet.value=time<0?rainfall:saturation(u.wet.value,rainfall,dt*.001)
+   u.rainfall.value=rainfall
+   u.wind.value=wind.value=.088+mix('wind')*.912+rainfall*.14
+   u.night.value=night;u.coverage.value=mix('clouds')
    u.time.value=t*.001
    tint(u.top.value,'sky');tint(u.horizon.value,'haze');tint(key.color,'sun')
    u.beam.value.copy(key.color)
-   dir.set(Math.sin(az)*Math.cos(height),Math.sin(height),-Math.cos(az)*Math.cos(height))
+   const light=phase?.dir||sunAt(city,hours[target]??13.4,simDay)
+   solar.set(light.x,Math.max(.026,light.y),light.z)
+   // At twilight transition to a high, cool night key. No solar lighting from below ground.
+   if(light.y<0)solar.y+=Math.min(.85,-light.y*1.4)
+   solar.normalize()
+   if(!cycle&&blend<1&&previousDirection.lengthSq()>.5)solar.lerp(previousDirection,1-f).normalize()
+   dir.copy(solar)
    key.intensity=mix('light')+lightning*1.9
    hemi.intensity=mix('fill')+lightning
    hemi.color.setHex(0xd5e8ff).lerp(background.setHex(0x8daaff),night)
@@ -166,14 +191,23 @@ export function weather(scene,terrain,renderer,quality,initial){
    fog.density=mix('density');fog.color.copy(u.horizon.value)
    const interval=[1000,200,110,48,32,14][level]
    if(t<time||t-lastShadow>=interval||previous!==desired||time===-1){
-     shadowOrigin.position.set(Math.round(camera.x),0,Math.round(camera.z))
+     // Snap the shadow camera in light space, keeping the texel grid on the street.
+     const pitch=2*key.shadow.camera.right/Math.max(1,key.shadow.mapSize.x)
+     const right=new T.Vector3(dir.z,0,-dir.x).normalize(),up=new T.Vector3().crossVectors(dir,right)
+     shadowOrigin.position.set(camera.x,0,camera.z)
+     for(const axis of [right,up]){
+       const d=shadowOrigin.position.dot(axis)
+       shadowOrigin.position.addScaledVector(axis,Math.round(d/pitch)*pitch-d)
+     }
      key.position.copy(dir).multiplyScalar(108).add(shadowOrigin.position)
      if(level)key.shadow.needsUpdate=true
      previous=desired;lastShadow=t
    }
-   rain.visible=wet>.012
+   const sheltered=camera.y<2.31&&city.urban?.shops.some(o=>
+     Math.abs(o.at[0]-camera.x)<6.22&&Math.abs(o.at[1]+camera.z)<5.1)
+   rain.visible=rainfall>.012&&!sheltered
    if(rain.visible){
-     clock.value=t*.023;rain.material.opacity=wet*.39
+     clock.value=t*.023;rain.material.opacity=rainfall*.34
      rain.position.copy(camera)
    }
    time=t

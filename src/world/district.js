@@ -1,3 +1,6 @@
+import {surfaceEvents} from '../rendering/spray.js'
+import {planar} from '../rendering/planar.js'
+import {waterBody} from '../rendering/hydro.js'
 import {incidents} from '../rendering/incident.js'
 import {displayWall} from '../shops/displays.js'
 import * as T from 'three'
@@ -14,10 +17,14 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
  origin.position.y=-1.72
  terrain.add(origin)
  scene.add(terrain)
- const climate=weather(scene,terrain,renderer,quality,city.urban.weather)
+ const climate=weather(scene,terrain,renderer,quality,city.urban.weather,city)
  const damage=incidents(city,origin,quality,climate,prefs.motion)
  const display=displayWall(origin,city.urban,gunById,quality)
- const materials=cityMaterials(climate,quality,city)
+ const mirror=planar(scene,renderer,quality,climate)
+ const pond=waterBody(quality,climate,mirror,city)
+ terrain.add(pond.mesh)
+ const materials=cityMaterials(climate,quality,city,mirror)
+ const effects=surfaceEvents(city,origin,climate,quality,renderer,prefs)
  const traffic=streetTraffic(city,origin,quality,climate)
  const grove=vegetation(city.urban,origin,quality,climate)
  const stream=zoneStream(city,origin,quality,materials.decorate)
@@ -31,12 +38,21 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
    return frustum.intersectsSphere(bounds)
  }
  return {
-   terrain,climate,stream,lighting:materials.lighting,
+   terrain,climate,stream,mirror,effects,
+   reflect(cam,t){
+     const pt=pond.mesh.position
+     const nearby=cam.position.distanceTo(pt)<24&&onScreen(pt.x,-pt.z,5.6)
+     const y=nearby?pt.y:climate.u.wet.value>.1?-1.705:NaN
+     mirror.capture(cam,t,y,[pond.mesh])
+   },
+   lighting:materials.lighting,
    get status(){return stream.status},
-   animate(p,t,g,camera){
+   animate(p,t,g,camera,events){
      camera.updateMatrixWorld()
-     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorld))
+     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
      climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?city.urban.weather:prefs.weather)
+     pond.update()
+     effects.update(p,g,events)
      stream.update(p,g.t)
      grove.update(p,g.t,onScreen,camera.rotation.y)
      damage.update(g)
@@ -50,6 +66,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
      stream.dispose()
      grove.dispose()
      traffic.dispose()
+     mirror.dispose()
      climate.destroy()
      materials.clear()
    }

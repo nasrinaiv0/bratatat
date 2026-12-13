@@ -1,13 +1,17 @@
+import {facadeGLSL,plasterFinish} from './facades.js'
+import {projectWater} from './planar.js'
+import {rainGLSL} from './hydro.js'
 import * as T from 'three'
 import {radiance,environmentGLSL} from './radiance.js'
 
 // Glossy panels use parallax from world position, the same sun direction as
 // the sky and a cheap distant skyline. Rain adds surface ripples and wet sheen.
-function reflections(material,u,glass,water,lighting,rich){
+function reflections(material,u,glass,water,lighting,rich,mirror){
+ const shop=material.name==='Showroom',slab=material.name==='CityWall',tower=material.name==='Curtain'
  const bind=shader=>{
   const sea=water||glass
   Object.assign(shader.uniforms,{
-    ...lighting.uniforms,
+    ...lighting.uniforms,...mirror.uniforms,rainfall:u.rainfall,
     skyTop:u.top,skyLow:u.horizon,skySun:u.sun,skyBeam:u.beam,
     wetAmount:u.wet,cloudMap:u.mist,urbanTime:u.time,nightAmount:u.night
   })
@@ -21,14 +25,29 @@ function reflections(material,u,glass,water,lighting,rich){
    uniform sampler2D cloudMap;
    ${rich?`uniform sampler2D districtDay,districtNight;
     uniform float probeMix;`:''}
-   uniform float wetAmount,nightAmount,urbanTime;
+   uniform float wetAmount,nightAmount,urbanTime,rainfall;
+   ${rich?rainGLSL+projectWater:''}
+   ${glass?facadeGLSL:''}
   `+shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 v=normalize(zonePosition-cameraPosition);
     vec3 n=normalize(inverseTransformDirection(normal,viewMatrix));
     vec2 p=zonePosition.xz;
     float roughPatch=texture2D(cloudMap,p*.032).r;
-    ${water?`float wave=sin(p.x*6.1+urbanTime*1.16)*.038+cos(p.y*1.79+urbanTime*1.6)*.022;
-       n=normalize(n+vec3(wave,.0,roughPatch*.057));`:''}
+    ${rich&&!glass?`
+      if(rainfall>.01&&distance(cameraPosition,zonePosition)<28.){
+         vec2 flow=impacts(p*2.79,urbanTime,rainfall);
+         n=normalize(n+vec3(flow.x,.0,flow.y)*.137);
+      }
+      `:glass?`
+      vec2 uvPane=vec2(dot(zonePosition.xz,vec2(.15)),zonePosition.y);
+      float streak=texture2D(cloudMap,uvPane*vec2(1.17,.024)+vec2(0.,urbanTime*.023)).r;
+      n=normalize(n+rainfall*vec3(.027,.043,.028)*smoothstep(.58,.93,streak));
+      `:''}
+    ${glass?`
+       vec2 bay=floor(elevation(zonePosition,n)/vec2(1.82,3.54));
+       float flaw=seedRoom(bay)*.018-.009;
+       n=normalize(n+vec3(flaw,.002+flaw*.42,flaw));
+    `:''}
     vec3 r=reflect(v,n);
     float sunlit=max(0.,dot(r,skySun));
     vec3 world=mix(skyLow,skyTop,smoothstep(.02,.65,r.y));
@@ -45,20 +64,33 @@ function reflections(material,u,glass,water,lighting,rich){
     vec3 city=skyLow*.16+vec3(1.,.64,.22)*lights*nightAmount*.17;
     world=mix(world,city,low*.9);
     ${rich?environmentGLSL:''}
-    ${sea?`outgoingLight=mix(outgoingLight,world,${water?'.43+fresnel*.42':'.44+fresnel*.42'});`:`
+    ${shop?`
+      outgoingLight=mix(outgoingLight*.66,world,.49+fresnel*.47);
+      diffuseColor.a=clamp(.22+fresnel*.51+smoothstep(22.,46.,distance(zonePosition,cameraPosition))*.67,.31,1.);
+    `:glass?`
+      float vertical=1.-smoothstep(.15,.44,abs(n.y));
+      vec3 occupied=room(zonePosition,n,v,world,outgoingLight,fresnel,nightAmount,${slab?'0.':'1.'});
+      outgoingLight=mix(outgoingLight,occupied,vertical);
+    `:sea?`outgoingLight=mix(outgoingLight,world,.43+fresnel*.42);`:`
       float fine=texture2D(cloudMap,zonePosition.xz*.14).r;
-      float poolArea=smoothstep(.39,.79,roughPatch+wetAmount*.22+fine*.086);
-      outgoingLight*=1.-wetAmount*.58;
-      outgoingLight+=world*(.016+fresnel*.05+wetAmount*(.086+fresnel*.79)*poolArea);
+      float poolArea=smoothstep(.62,.86,roughPatch+wetAmount*.29+fine*.16);
+      ${rich?`
+        if(wetAmount>.08){
+          vec2 smear=n.xz*.084+vec2(.007,.014)*(fine-.5);
+          world=planarColor(world,zonePosition,smear);
+        }
+      `:''}
+      outgoingLight*=1.-wetAmount*(.39+.26*poolArea);
+      outgoingLight+=world*(.011+fresnel*.019+wetAmount*(.056+fresnel*.78)*poolArea);
       outgoingLight+=vec3(.24,.26,.28)*pow(sunlit,135.)*poolArea*.38;
     `}
     #include <opaque_fragment>
   `)
  }
  material.onBeforeCompile=bind
- material.customProgramCacheKey=()=>(water?'br-pool':glass?'br-glass':'br-road')+(rich?'ibl':'')
+ material.customProgramCacheKey=()=>'district-'+material.name+(rich?'ibl':'')
 }
-export function cityMaterials(weather,quality,city){
+export function cityMaterials(weather,quality,city,mirror){
  const lighting=radiance(city,quality)
  const luminous=new Set(),memo=new WeakMap()
  function decorate(obj,layer){
@@ -66,7 +98,7 @@ export function cityMaterials(weather,quality,city){
    let mat=memo.get(original)
    if(!mat){
      const kind=original.name
-     const glass=kind==='Glass',water=kind==='Water',road=kind==='Asphalt'
+     const glass=['Glass','Showroom','Curtain','CityWall'].includes(kind),water=kind==='Water',road=kind==='Asphalt'
      const glow=['Neon','Window','Light'].includes(kind)
      if(glow){
        mat=new T.MeshBasicMaterial({vertexColors:true})
@@ -87,14 +119,22 @@ export function cityMaterials(weather,quality,city){
          mat.aoMapIntensity=.64
        }
      }
-     if(glass||water||road)reflections(mat,weather.u,glass,water,lighting,!quality.economical)
-     if(kind==='Stone'&&layer!=='skyline')lighting.plaster(mat)
+     if(kind==='Showroom'){
+       mat=new T.MeshPhongMaterial({name:kind,transparent:true,opacity:.43,depthWrite:false,vertexColors:true,side:T.FrontSide,shininess:97})
+       original.dispose()
+     }
+     if(glass||water||road)reflections(mat,weather.u,glass,water,lighting,!quality.economical,mirror)
+     if(kind==='Stone'&&layer!=='skyline'){
+       lighting.plaster(mat)
+       plasterFinish(mat,weather,!quality.economical)
+     }
      mat.side=THREE_SIDE(kind)
      if(mat!==original)original.dispose()
      memo.set(original,mat)
    }
+   if(layer==='plaza'&&mat.name==='Water')obj.visible=false
    obj.material=mat
-   obj.castShadow=layer!=='streets'&&layer!=='skyline'&&!luminous.has(mat)&&mat.name!=='Water'
+   obj.castShadow=layer!=='streets'&&layer!=='skyline'&&!luminous.has(mat)&&mat.name!=='Water'&&mat.name!=='Showroom'
    obj.receiveShadow=!luminous.has(mat)
    weather.dirty()
  }

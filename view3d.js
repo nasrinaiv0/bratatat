@@ -353,7 +353,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   const mob=sources.get(idx).clone()
   objects.set(key,mob);scene.add(mob);return mob
  }
- function draw({p,g,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,t,motion}){
+ function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,t,motion}){
   if(instrument)gl.info.reset()
   cam.fov=2*Math.atan(Math.tan(55*Math.PI/360)/zoom)*180/Math.PI
   cam.updateProjectionMatrix()
@@ -365,12 +365,13 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(g.trip){
     takeoff(g.trip,t,input)
     terrain?.animate(cam.position,t,g,cam)
+    terrain?.reflect?.(cam,g.t)
     gl.clear();gl.render(scene,cam)
     return {x:W*.5,y:H*.55}
   }
   if(craft)craft.visible=false
   changeCity(g.district)
-  terrain?.animate(cam.position,motion?t:0,g,cam)
+  terrain?.animate(cam.position,motion?t:0,g,cam,events)
   for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
@@ -394,6 +395,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
     mob.lookAt(cam.position)
     if(motion)mob.rotateZ(.12*Math.sin(t/580+u.id*12)+(u.evade?.55*Math.sin(clip((t-u.evade)/770,0,1)*Math.PI*2):0))
   }
+  terrain?.reflect?.(cam,g.t)
   gl.clear()
   gl.render(scene,cam)
   if(third)return {x:W*.5-H*.154,y:H*.604}
@@ -424,6 +426,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
    draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   wet:terrain?.climate?.u.wet.value,rain:terrain?.climate?.u.rainfall.value,reflections:terrain?.mirror?.frames,water:terrain?.effects?.stats,
    streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
   }):null,destroy(){

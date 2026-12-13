@@ -1,4 +1,5 @@
 from town import *
+from architecture import ribbon
 from retail import brands
 
 def shade_fins(t,x,y,h,yaw,count=11):
@@ -40,16 +41,17 @@ def block(t,x,y,w,d,stories,rot=0,kind=None,urban=False,near=True):
     B=m.box;N=n.box
     if abs(sin(rot))>.5:t.wall(x,y,d,w,h+.2)
     else:t.wall(x,y,w,d,h+.2)
-    B(0,0,h/2,w,d,h,body)
+    B(0,0,h/2,w,d,h,body,'Stone' if near else 'CityWall')
     B(0,0,h+.16,w+.26,d+.25,.31,roof)
     B(w*.14,d*.06,h+.75,w*.37,d*.33,1.33,shade(roof,.85))
     if not near:
         for s in (-1,1):
-            B(0,s*(d/2+.03),h*.52,w*.88,.09,h*.82,glass,'Glass')
-            B(s*(w/2+.03),0,h*.52,.09,d*.91,h*.87,glass,'Glass')
+            B(0,s*(d/2+.03),h*.52,w*.88,.09,h*.82,glass,'Curtain')
+            B(s*(w/2+.03),0,h*.52,.09,d*.91,h*.87,glass,'Curtain')
         for j in range(1,stories,2):
             B(0,0,j*level,w+.27,d+.27,.23,body)
         return m.produce()
+    ribbon(t,n,w,d,h,level,stories,body,edge,urban)
     # Parapets, service core, rainwater pipes and condensers.
     for i in range(3):
         N(-w*.34,-d*.24+1.2*i,h+.61,1.19,.99,.84,shade(roof,1.28))
@@ -145,11 +147,11 @@ def edge_blocks(t,urban=False):
         h=height*data['scale']
         tint=t.rng.choice(['657488','697c90','968f93','a3a8b4','b5a6a1'])
         if h<17:
-            m.box(x,y,h*.5,width,depth,h,tint)
+            m.box(x,y,h*.5,width,depth,h,tint,'CityWall')
             continue
         # Surface bands on towers in the distant urban context. Group the
         # lit floors and weather strips together for an inexpensive silhouette.
-        m.box(x,y,h*.5,width,depth,h,t.rng.choice(['49596d','4d6171','5d7481']),'Glass')
+        m.box(x,y,h*.5,width,depth,h,t.rng.choice(['49596d','4d6171','5d7481']),'Curtain')
         m.box(x+width*.087,y,h+1.25,width*.68,depth*.7,2.51,tint)
         m.box(x,y,h,width+.98,depth+.98,.581,'c9c6bb')
         for k in range(1,int(h/4.05)):
