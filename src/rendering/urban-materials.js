@@ -73,6 +73,23 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
       outgoingLight=mix(outgoingLight,occupied,vertical);
     `:sea?`outgoingLight=mix(outgoingLight,world,.43+fresnel*.42);`:`
       float fine=texture2D(cloudMap,zonePosition.xz*.14).r;
+      ${rich?`
+        // Two tyre paths in each near lane. Break continuity with wear,
+        // aggregate and the occasional oxidised seam rather than a decal.
+        vec2 across=abs(p);
+        vec2 lane=abs(mod(across+1.71,3.42)-1.71);
+        vec2 marks=1.-smoothstep(vec2(.077),vec2(.29),abs(lane-.912));
+        float grooves=max(marks.x*(1.-smoothstep(5.9,7.0,across.x)),
+                          marks.y*(1.-smoothstep(5.9,7.0,across.y)));
+        float speckle=texture2D(cloudMap,p*1.18).r;
+        float tar=texture2D(cloudMap,p*.023+vec2(.4,.1)).r;
+        float patched=smoothstep(.32,.79,tar);
+        float aggregate=texture2D(map,vMapUv*2.93).r;
+        float close=1.-smoothstep(12.,38.,distance(zonePosition,cameraPosition));
+        outgoingLight*=.997+.22*(speckle-.5)+.51*(aggregate-.52)*close;
+        outgoingLight*=1.-grooves*(.052+fine*.142)*(.62+patched*.59)-patched*.094;
+        outgoingLight=mix(outgoingLight,outgoingLight*vec3(.72,.64,.58),smoothstep(.62,.892,fine)*.47);
+      `:''}
       float poolArea=smoothstep(.62,.86,roughPatch+wetAmount*.29+fine*.16);
       ${rich?`
         if(wetAmount>.08){
@@ -94,6 +111,21 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
 // to the renderer's persistent shadow material and retaining a retired map.
 function opaqueDepth(renderer,object,camera,shadowCamera,geometry,depthMaterial){
  depthMaterial.map=null
+}
+
+// Restrict sag to the span below the porcelain insulators. Every end is
+// stationary at z=7.91 m in the Blender master, including in a gust.
+function cableWind(mat,u){
+ mat.customProgramCacheKey=()=>'line-'+mat.type
+ mat.onBeforeCompile=s=>{
+   Object.assign(s.uniforms,{gust:u.wind,seconds:u.time})
+   s.vertexShader='uniform float gust,seconds;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     float freeSpan=clamp(7.892-position.y,0.,.57);
+     transformed.x+=freeSpan*gust*(.133*sin(seconds*1.71+position.z*.102)+.038*cos(seconds*3.56));
+   `)
+ }
+ return mat
 }
 
 export function cityMaterials(weather,quality,city,mirror){
@@ -125,6 +157,7 @@ export function cityMaterials(weather,quality,city,mirror){
          mat.aoMapIntensity=.64
        }
      }
+     if(kind==='Cable'&&!quality.economical)cableWind(mat,weather.u)
      if(kind==='Showroom'){
        mat=new T.MeshPhongMaterial({name:kind,transparent:true,opacity:.43,depthWrite:false,vertexColors:true,side:T.FrontSide,shininess:97})
        original.dispose()
@@ -142,6 +175,11 @@ export function cityMaterials(weather,quality,city,mirror){
    obj.material=mat
    obj.castShadow=layer!=='streets'&&layer!=='skyline'&&!luminous.has(mat)&&mat.name!=='Water'&&mat.name!=='Showroom'
    obj.receiveShadow=!luminous.has(mat)
+   if(mat.name==='Cable'&&!quality.economical){
+     const depth=cableWind(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),weather.u)
+     obj.customDepthMaterial=depth
+     mat.addEventListener('dispose',()=>depth.dispose())
+   }
    if(obj.castShadow&&!mat.alphaTest)obj.onBeforeShadow=opaqueDepth
    weather.dirty()
  }

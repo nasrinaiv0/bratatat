@@ -2,6 +2,8 @@ from geometry import *
 import random, json
 
 from vegetation import palm,shade_tree
+from botany import plant_kit
+from automotive import body,wheel_kit
 
 def lamp():
     m=Mesh('Lamp','plants')
@@ -15,6 +17,14 @@ def lamp():
     m.box(.45,0,4.88,.849,.067,2.23,'1a655e','Stone')
     m.box(.45,-.054,5.08,.48,.087,.48,'f8f3cc','Stone',roll=.785)
     for k in range(3):m.box(.45,-.05,4.5-k*.135,.48-k*.08,.092,.051,'feca42')
+    # Access door, retaining collar, concrete footing and a recessed LED bank.
+    m.tube((0,0,.12),(0,0,.26),.246,'94948d','Stone',12,.217)
+    m.tube((0,0,.24),(0,0,.278),.213,'515b61','Metal',12)
+    m.box(.163,0,.688,.025,.147,.434,'4b5559','Metal')
+    for s in (-1,1):
+        m.tube((.181,0,.683+s*.156),(.195,0,.683+s*.156),.013,'999ca7','Metal',6)
+        m.tube((0,0,5.92+s*1.11),(0,0,6+s*1.11),.109,'869094','Metal',10)
+    for i in range(6):m.box(1.544+i*.136,0,7.228,.019,.297,.047,'474e57','Metal')
     m.produce()
 
 def wheel():
@@ -22,7 +32,8 @@ def wheel():
     basic.tube((-.39,0,0),(.39,0,0),1,'1b2227','Stone',8)
     basic.tube((-.41,0,0),(.41,0,0),.47,'7d8898','Stone',6)
     basic.produce()
-    m=Mesh('Wheel','vehicles')
+    wheel_kit()
+    m=Mesh('WheelMid','vehicles')
     for (nn,w,r,c) in [(16,.77,1,'191f28'),(14,.81,.66,'384151'),(12,.84,.5,'999ea7'),(8,.87,.29,'1e2a32')]:
         m.tube((-w*.5,0,0),(w*.5,0,0),r,c,'Stone',nn)
     for s in (-1,1):
@@ -32,7 +43,7 @@ def wheel():
     m.produce()
 
 def vehicle(idx,title,L,W,H,paint):
-    m=Mesh(title,'vehicles')
+    m=Mesh(title+'Low','vehicles')
     tire='1a232d'
     edge='293343'
     trim='c4c6c9'
@@ -111,22 +122,30 @@ def build():
     m=Mesh('RoughCast','surfaces')
     m.box(0,0,.021,2.65,2.65,.042,'ffffff','RoughCast')
     m.produce()
+    from signals import signals
+    signals()
+    plant_kit()
     palm()
     palm(True)
-    shade_tree()
     shade_tree(True)
     lamp()
     wheel()
+    from transport import rides
+    rides()
     rows=[]
     for i,info in enumerate([('Sedan',4.28,1.81,1.51,'cfd2dc'),('Crossover',4.53,1.89,1.78,'357699'),
          ('Parcel',5.25,2.04,2.45,'eead40'),('Transit',8.21,2.39,3.13,'248488'),('Scooter',2.26,.72,1.25,'d74839'),
-         ('Utility',4.92,1.92,1.76,'bfc1b2'),('Response',5.44,1.98,2.56,'f5eee5'),('Shield',5.06,2.24,2.39,'4b585e')]):
+         ('Utility',4.92,1.92,1.76,'bfc1b2'),('Response',5.44,1.98,2.56,'f5eee5'),('Shield',5.06,2.24,2.39,'4b585e'),('Taxi',4.28,1.81,1.51,'e6a136')]):
         name,L,W,H,color=info
-        rows.append(dict(name=name,length=L,width=W,height=H,paint=color,axles=vehicle(i,*info)))
+        axles=vehicle(0 if i==8 else i,*info)
+        body(0 if i==8 else i,*info,axles)
+        rows.append(dict(name=name,length=L,width=W,height=H,paint=color,axles=axles))
     (ROOT/'src/traffic/fleet.json').write_text(json.dumps(rows,separators=(',',':'))+'\n')
     for group in ('plants','vehicles','incident','surfaces'):export(PUBLISH/'shared',group)
     for i,o in enumerate(collection('plants').objects):o.location.x=i*7
     for i,o in enumerate(collection('vehicles').objects):o.location=(i*4,-8,0)
     for i,o in enumerate(collection('incident').objects):o.location=(i*5,-13,0)
+    from surface_detail import surface_detail
+    surface_detail()
     save_master(SOURCE/'shared','city_kit.blend',at=(18,-28,11),target=(14,0,1.8))
 

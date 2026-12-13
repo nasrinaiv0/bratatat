@@ -372,7 +372,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(craft)craft.visible=false
   changeCity(g.district)
   terrain?.animate(cam.position,motion?t:0,g,cam,events)
-  for(const v of g.vehicles)car(v,t)
+  if(!terrain?.hasRides)for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
     if(u.kind==='titan'){

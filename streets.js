@@ -193,34 +193,28 @@ export function blocks(city,palette,climate,quality){
  }
  return group
 }
+// Keep the original map data and seed, with a minimum spacing for crowns.
 export function decor(city){
  const rand=randomizer(15190)
- return batch(({box,pipe,ball,fin})=>{
-   const tree=(x,z,palm=false)=>{
-    const height=2+rand()*1.8
-    pipe(x,floor+height/2,-z,.093,.16,height,'#58474a',0,0,6)
-    if(palm){
-     for(let i=0;i<7;i++){
-      const a=i*Math.PI*2/7
-      fin(x,floor+height,-z,[[0,.08],[.58,.5],[1.45,.46],[2.13,-.26],[1.48,.1],[.27,.07]],.41,i%2?'#347454':'#51a56a',0,0,a,0)
-     }
-    }else{
-     ball(x,floor+height,-z,2.5,2.6,2.3,'#42855b',0,6)
-     ball(x-.46,floor+height+.61,-z,1.99,1.9,2.1,'#6aab68',0,6)
-    }
-    box(x,floor+.132,-z,.86,.28,.83,'#85899d',0)
+ const data={poles:[],trees:[],planting:{Grass:[],Shrub:[]},shops:[],walls:[]}
+ const placed=[]
+ const clear=(x,z)=>!blocked(city,x,z)&&!placed.some(p=>Math.hypot(x-p.x,z-p.z)<5.5)
+ function tree(x,z,palm,park=false){
+   placed.push({x,z})
+   data.trees.push([x,z,palm?0:1,.736+rand()*.344])
+   data.planting.Grass.push([x,z,x,.91,.022])
+   if(park)data.planting.Shrub.push([x+.47,z-.31,z,.93,.014])
+ }
+ for(const park of city.parks){
+   for(let i=0;i<park.length;i+=6){
+      const x=park[i],z=park[i+1]
+      if(Math.hypot(x-city.x,z-city.z)>82||rand()<.2||!clear(x,z))continue
+      tree(x,z,rand()>.41,true)
    }
-   for(const park of city.parks){
-     for(let i=0;i<park.length;i+=6){
-       const x=park[i],z=park[i+1]
-       if(Math.hypot(x-city.x,z-city.z)>82||rand()<.2)continue
-       tree(x,z,rand()>.41)
-     }
-   }
-   const placed=[]
-   for(const [w,pts] of city.roads){
-    if(w<3)continue
-    for(let j=2;j<pts.length;j+=2){
+ }
+ for(const [w,pts] of city.roads){
+   if(w<3)continue
+   for(let j=2;j<pts.length;j+=2){
      const x=pts[j-2],z=pts[j-1]
      const dx=pts[j]-x,dz=pts[j+1]-z,len=Math.hypot(dx,dz)
      if(!len)continue
@@ -229,18 +223,14 @@ export function decor(city){
        const px=x+dx*d/len+dz/len*(w*.5+1.02)*dir
        const pz=z+dz*d/len-dx/len*(w*.5+1.02)*dir
        const dist=Math.hypot(px-city.x,pz-city.z)
-       if(dist>91||dist<7.5||blocked(city,px,pz)||placed.some(p=>Math.hypot(px-p.x,pz-p.z)<5.5))continue
-       placed.push({x:px,z:pz})
+       if(dist>91||dist<7.5||!clear(px,pz))continue
        if(rand()>.37)tree(px,pz,city.city==='davao'||rand()>.73)
        else{
-         pipe(px,floor+2.04,-pz,.045,.084,4.1,'#393857',0,0,7)
-         box(px,floor+4.13,-pz,.71,.12,.16,'!#ffefbd',0)
-         box(px+.19,floor+3.16,-pz,.4,1.08,.065,dir===1?'#614bef':'#e42971',0)
-         box(px+.19,floor+3.11,-pz,.08,.48,.082,'!#9cfaf4',0,-.4)
+         placed.push({x:px,z:pz})
+         data.poles.push([px,pz,Math.atan2(dx*dir,-dz*dir)])
        }
      }
-    }
    }
- })
+ }
+ return data
 }
-

@@ -133,6 +133,7 @@ export function surfaceEvents(city,root,climate,quality,renderer,prefs,shake){
      const depth=damp(e.x,e.z)
      const scale=big?e.type==='quake'?11:4:smash?1.77:.19
      const power=scaleOf(scale,big?12:6,depth)
+     if(smash)shake?.(t,e.x,e.z,false)
      if(big){
        stats.titan++
        shake?.(t,e.x,e.z,e.type==='quake')

@@ -91,8 +91,9 @@ def median(t):
         m=t.mesh('Avenue • landscaped island','streets',(x,y,0),a)
         m.box(0,0,.097,.69,12.71,.211,'c7c0ae')
         m.box(0,0,.207,.52,11.22,.081,'66733e')
-        for k in range(13):
-            m.tube((0,k*.828-5,.217),(0,k*.828-5,t.rng.uniform(.523,.74)),.321,t.rng.choice(['629042','34774c','315c31']),'Stone',6,.23)
+        from streetlife import bed
+        for k in range(16):
+            bed(t,'Shrub',*turn(x,y,a,0,(k-7.5)*.672),a+k*2.4,.665+.052*sin(k),.211)
         for s in (-1,1):
             m.tube((0,6*s,.23),(0,6*s,1.13),.092,'df964b',n=6)
             m.tube((0,6*s,1.04),(0,6*s,1.19),.099,'ffffd7','Light',6)
@@ -125,9 +126,9 @@ def build():
     garage(t)
     grove(t)
     for q in (-1,1):
-        for x in (13.76,18.7,28.32,35.44,47.4):
+        for x in (13.76,21.26,28.32,35.44,47.4):
             for s in (-1,1):t.plant(s*x,q*9.32,1 if x!=28.32 else 0,.89+t.rng.random()*.11)
-        for z in (-46,-29.4,-17,-12,12,19,32.82,48):
+        for z in (-47.6,-31.5,-17,-12,12,19,32.82,48):
             t.plant(9.28*q,z,1 if abs(z)<28 else 0,.89)
     edge_blocks(t,True)
     t.dump()

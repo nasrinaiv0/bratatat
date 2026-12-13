@@ -4,13 +4,13 @@ import random
 
 def palm(simple=False):
     rng=random.Random(61)
-    m=Mesh('PalmLow' if simple else 'Palm','plants')
+    m=Mesh('PalmLow' if simple else 'PalmMid','plants')
     parts=4 if simple else 14
     def pole(i):
         f=i/parts
         return (.51*f*f+.11*f,.118*f,5.76*f)
     for j in range(parts):
-        m.tube(pole(j),pole(j+1),.181-.046*j/parts,shade('977458',.87+rng.random()*.19),'Stone',
+        m.tube(pole(j),pole(j+1),.181-.046*j/parts,shade('977458',.87+rng.random()*.19),'Bark',
                5 if simple else 8,.169-.053*j/parts)
     for j in range(8 if simple else 15):
         a=2.4*j
@@ -39,13 +39,13 @@ def palm(simple=False):
                     d=w*s*(.83+rng.random()*.29)
                     m.face([pt(f,0),pt(f+.075,d*.85,-.112),pt(min(1,f+.164),d,-.285+rng.random()*.079),pt(f+.065,0)],
                            shade(c,.82+rng.random()*.34),'Leaves')
-            m.tube(pt(0,0),pt(.23,0),.037,'6d793b','Stone',4,.017)
+            m.tube(pt(0,0),pt(.23,0),.037,'6d793b','Bark',4,.017)
     m.produce()
 
 def shade_tree(simple=False):
     rng=random.Random(7268)
     m=Mesh('RainTreeLow' if simple else 'RainTree','plants')
-    m.tube((0,0,0),(.062,.11,2.38),.21,'715641','Stone',7,.135)
+    m.tube((0,0,0),(.062,.11,2.38),.21,'715641','Bark',7,.135)
     branch_count=6 if simple else 9
     for i in range(branch_count):
         a=i*2.4
@@ -53,15 +53,15 @@ def shade_tree(simple=False):
         height=4.94-radius*.57+rng.uniform(-.26,.34)
         joint=Vector((cos(a)*radius*.46,sin(a)*radius*.46,2.88+i*.019))
         p=Vector((cos(a)*radius,sin(a)*radius,height))
-        m.tube((.064,.05,1.71+i*.062),joint,.092,'664836','Stone',5,.067)
-        m.tube(joint,p,.07,'685240','Stone',5,.029)
+        m.tube((.064,.05,1.71+i*.062),joint,.092,'664836','Bark',5,.067)
+        m.tube(joint,p,.07,'685240','Bark',5,.029)
         c=rng.choice(['2b7139','688f36','3e753e','4f7d43','699a46'])
         # A small irregular core keeps the canopy opaque from below.
         def leaf(t,h):
-            r=sin(h*pi)*(.91 if not simple else 1.21)
+            r=sin(h*pi)*(.91 if not simple else .917)
             k=rng.uniform(.74,1.21)
             return tuple(p+Vector((cos(t)*r*k,sin(t)*r*k,(h-.52)*1.36+rng.uniform(-.1,.119))))
-        n=5 if simple else 7
+        n=6 if simple else 7
         rings=[[leaf(j*pi*2/n,k/3) for j in range(n)] for k in range(4)]
         for j in range(n):
             for k in range(3):
@@ -71,13 +71,13 @@ def shade_tree(simple=False):
                 if k==2:vs.pop()
                 m.face(vs,shade(c,.57+.151*k+rng.random()*.149),'Leaves')
         # Layer elliptical sprays around the branches with lighter sunlit tips.
-        for j in range(3 if simple else 9):
+        for j in range(6 if simple else 9):
             dist=rng.uniform(.5,1.14)
             angle=a+j*2.4
             focus=p+Vector((cos(angle)*dist,sin(angle)*dist,rng.uniform(-.28,.75)))
-            if j%3==0 and not simple:m.tube(p,focus,.04,'634832','Stone',4,.018)
+            if j%3==0 and not simple:m.tube(p,focus,.04,'634832','Bark',4,.018)
             tint=shade(c,.8+(focus.z-height)*.46+rng.random()*.29)
-            for k in range(3 if simple else 7):
+            for k in range(5 if simple else 7):
                 yaw=angle+2.4*k
                 v=Vector((cos(yaw),sin(yaw),rng.uniform(-.75,.58)))
                 side=Vector((-v.y,v.x,.14))

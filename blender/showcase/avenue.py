@@ -3,12 +3,16 @@ from lagoon import material,box,mesh,Vector,camera,tropical,ROOT
 from math import sin,cos,pi
 import bpy,json,random
 
-DISTRICTS={'davao':'davao','market':'davao','bgc':'bgc','rain':'bgc','storm':'bgc','after-rain':'bgc'}
+DISTRICTS={'wheels':'bgc','botanical':'davao','crossing':'bgc','davao':'davao','market':'davao','bgc':'bgc','rain':'bgc','storm':'bgc','after-rain':'bgc'}
 
 def open_district(name):
     city=DISTRICTS[name]
     path=ROOT/'blender'/city/(city+'_master.blend')
     bpy.ops.wm.open_mainfile(filepath=str(path),load_ui=False,use_scripts=False)
+
+    missing=[o.name for o in bpy.context.scene.objects if o.data and o.data.is_missing]
+    if missing:raise RuntimeError('Missing kit parts '+str(missing[:3]))
+    bpy.ops.object.make_local(type='ALL')
 
 def signs(scene,city,night):
     data=json.loads((ROOT/'src/world'/(city+'.json')).read_text())
@@ -107,7 +111,7 @@ def shower(scene,eye,strong):
 
 def street(scene,name):
     city=DISTRICTS[name]
-    wet=name in ('rain','after-rain','storm')
+    wet=name in ('rain','after-rain','storm','crossing')
     day=not wet
     if day:
         tropical(scene,33,139,.056)
@@ -130,11 +134,17 @@ def street(scene,name):
         p=mat.node_tree.nodes.get('Principled BSDF')
         if p is None:continue
         key=mat.name.split('.')[0]
+        if wet and key in ('Metal','Paint','Bark','Leaves','Rubber','Enamel','AutoGlass'):
+            p.inputs['Coat Weight'].default_value=.59 if key in ('Bark','Leaves','Rubber') else .93
+            p.inputs['Coat Roughness'].default_value=.14 if key in ('Bark','Leaves','Rubber') else .047
         if key in ('Neon','Light','Window'):p.inputs['Emission Strength'].default_value=1.08 if day else 4.3
         if key in ('Curtain','CityWall'):p.inputs['Emission Strength'].default_value=.029 if day else 1.03
     signs(scene,city,wet)
     scene.view_settings.exposure=.35 if day else .61
     pos,target,lens={
+      'botanical':((23.94,5.056,1.08),(27.991,11.12,2.13),29),
+      'wheels':((33.41,26.51,1.03),(38.7,31.43,1.21),36),
+      'crossing':((4.53,1.51,4.52),(1.533,7.32,5.26),37),
       'davao':((-3.27,-6.01,1.68),(21,13.2,5.96),22),
       'market':((17.8,-5.89,1.85),(31,12,6.59),23),
       'bgc':((3.67,-22,1.77),(-17.72,22.16,12.56),23),
@@ -142,5 +152,5 @@ def street(scene,name):
       'storm':((-3.6,-17.9,1.89),(1.45,6,5.2),21),
       'after-rain':((2.43,-20.8,.91),(-17.72,22.16,9.25),22)
     }[name]
-    cam=camera(scene,pos,target,lens,19,7.1)
+    cam=camera(scene,pos,target,lens,6.43 if name in ("wheels","botanical","crossing") else 19,7.1)
     if name in ('rain','storm'):shower(scene,cam.location,name=='storm')

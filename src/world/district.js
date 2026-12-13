@@ -25,8 +25,8 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
  terrain.add(pond.mesh)
  const materials=cityMaterials(climate,quality,city,mirror)
 
- const traffic=streetTraffic(city,origin,quality,climate)
- const grove=vegetation(city.urban,origin,quality,climate,prefs.motion)
+ const traffic=streetTraffic(city,origin,quality,climate,materials.lighting)
+ const grove=vegetation(city,origin,quality,climate,prefs.motion)
  const effects=surfaceEvents(city,origin,climate,quality,renderer,prefs,grove.impact)
  const stream=zoneStream(city,origin,quality,materials.decorate)
  const flights=airspace({city,light:city.light,simple:quality.economical})
@@ -47,6 +47,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
      mirror.capture(cam,t,y,[pond.mesh])
    },
    lighting:materials.lighting,
+   get hasRides(){return traffic.loaded},
    get status(){return stream.status},
    animate(p,t,g,camera,events){
      camera.updateMatrixWorld()
@@ -55,7 +56,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
      pond.update()
      effects.update(p,g,events)
      stream.update(p,g.t)
-     grove.update(p,g.t,onScreen,camera.rotation.y)
+     grove.update(p,g.t,onScreen,camera.rotation.y,g.flow?.cars)
      damage.update(g)
      display(p)
      traffic.update(p,g,g.t,onScreen)

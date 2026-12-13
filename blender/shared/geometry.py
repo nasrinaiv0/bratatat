@@ -124,6 +124,20 @@ def material(key):
     color=mat.node_tree.nodes.new('ShaderNodeVertexColor')
     color.layer_name='Tint'
     mat.node_tree.links.new(color.outputs[0],p.inputs['Base Color'])
+    if key in ('AutoGlass','Rubber','Paint','Lens','Bark','Leaves'):
+        rough,metal={'Paint':(.248,.47),'Rubber':(.753,.012),'AutoGlass':(.093,.43),'Lens':(.175,.32),
+                     'Bark':(.814,0),'Leaves':(.472,.008)}[key]
+        p.inputs['Metallic'].default_value=metal
+        p.inputs['Roughness'].default_value=rough
+        if key in ('Paint','Lens','AutoGlass'):
+            p.inputs['Coat Weight'].default_value=.81
+            p.inputs['Coat Roughness'].default_value=.092
+        if key=='Leaves':
+            p.inputs['Subsurface Weight'].default_value=.132
+            p.inputs['Subsurface Scale'].default_value=.0016
+        if key=='AutoGlass':
+            p.inputs['Transmission Weight'].default_value=.255
+            p.inputs['IOR'].default_value=1.51
     if key=='Showroom':
         p.inputs['IOR'].default_value=1.49
         p.inputs['Transmission Weight'].default_value=.88
@@ -201,6 +215,20 @@ class Mesh:
         geo.color_attributes.active_color=colors
         geo.uv_layers.new(name="UVMap")
         geo.uv_layers.active.data.foreach_set('uv',np.array(self.uv,dtype=np.float32).ravel())
+        if self.layer in ('vehicles','plants') and not self.name.endswith('Low'):
+            # Weld coincident corners for continuous normals across the loft.
+            # Keep material breaks and sharp panel edges, UVs and tint per loop.
+            import bmesh
+            bm=bmesh.new()
+            bm.from_mesh(geo)
+            bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.00004)
+            for face in bm.faces:
+                face.smooth=self.keys[face.material_index] in ('Paint','Rubber','Metal','Bark','AutoGlass')
+            for edge in bm.edges:
+                edge.smooth=(edge.is_manifold and edge.calc_face_angle(pi)<.76 and
+                    edge.link_faces[0].material_index==edge.link_faces[1].material_index)
+            bm.to_mesh(geo)
+            bm.free()
         geo.update()
         obj=bpy.data.objects.new(self.name,geo)
         obj.location=self.origin

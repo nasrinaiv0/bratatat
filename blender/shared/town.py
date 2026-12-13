@@ -46,6 +46,8 @@ class Town:
         m.produce()
     def dump(self):
         from dressing import bake_ao,fixtures,collision
+        from streetlife import streetlife
+        streetlife(self)
         bake_ao(self)
         path=ROOT/'src/world'/(self.city+'.json')
         path.write_text(json.dumps(self.data,ensure_ascii=False,separators=(',',':'))+'\n')

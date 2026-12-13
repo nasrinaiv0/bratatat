@@ -55,14 +55,21 @@ def utility_lines(t):
             t.wall(x,y,.28,.28,8.2)
             p.box(x,y,7.69,1.64,.079,.119,'43464e')
             p.box(x+.18,y,6.63,.55,.55,.79,'8d969e')
+            p.box(x+.18,y,7.05,.594,.61,.058,'56595f','Metal')
+            for j in range(6):
+                p.box(x+.464,y+.076*j-.202,6.63,.055,.033,.539,'686c6e','Metal')
+            for z in (6.311,6.99,7.65):
+                p.tube((x,y,z),(x,y,z+.045),.136,'434347','Metal',9)
             for k in range(3):
                 tx=x+(k-1)*.67
                 p.box(tx,y,7.811,.109,.101,.241,'333442')
+                for j in range(3):
+                    p.tube((tx,y,7.781+j*.051),(tx,y,7.802+j*.051),.082,'817363','Enamel')
                 if last is not None:
                     for q in range(6):
                         def point(j):
                             return (tx,last+(y-last)*j/6,7.91-(.37+k*.082)*sin(pi*j/6))
-                        p.tube(point(q),point(q+1),.019,'252832','Metal',4)
+                        p.tube(point(q),point(q+1),.019,'252832','Cable',4)
             last=y
     p.produce()
 

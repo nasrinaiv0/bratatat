@@ -4,13 +4,13 @@ from compute import configure,execute,write_report
 import json, time
 
 def fixtures(t):
-    # Instance the very same meshes as the browser, keeping the source
-    # master fully self contained even when moved to another workspace.
+    # Instance the very same meshes as the browser, linking to one editable
+    # library relative to the district master. Film exports localize the kit.
     library=SOURCE/'shared/city_kit.blend'
     if not library.exists():raise RuntimeError('Run the kit generator before the district')
     fleet=json.loads((ROOT/'src/traffic/fleet.json').read_text())
-    with bpy.data.libraries.load(str(library),link=False) as (src,dest):
-        dest.objects=[n for n in src.objects if n in ['Lamp','Palm','RainTree','Wheel']+[m['name'] for m in fleet]]
+    with bpy.data.libraries.load(str(library),link=True) as (src,dest):
+        dest.objects=[n for n in src.objects if n in ['Lamp','Palm','PalmB','RainTree','RainTreeB','Shrub','Grass','Vine','SignalPole','SignalHead','Wheel']+[m['name'] for m in fleet]]
     kit={obj.name:obj for obj in dest.objects if obj is not None}
     def instance(name,x,y,z=0,yaw=0,scale=1):
         obj=bpy.data.objects.new(name,kit[name].data)
@@ -29,7 +29,13 @@ def fixtures(t):
         lamp=bpy.data.objects.new(l.name,l)
         lamp.location=where
         collection('Lighting').objects.link(lamp)
-    for x,y,kind,sz in t.data['trees']:instance('RainTree' if kind else 'Palm',x,y,0,x*.48,sz)
+    seen=[0,0]
+    for x,y,kind,sz in t.data['trees']:
+        key=('RainTree' if kind else 'Palm')+('B' if seen[kind]%2 else '')
+        instance(key,x,y,0,x*.48,sz)
+        seen[kind]+=1
+    for name,rows in t.data['planting'].items():
+        for x,y,a,sz,z in rows:instance(name,x,y,z,a,sz)
     for x,y,a in t.data['poles']:
         instance('Lamp',x,y,0,a)
         if max(abs(x),abs(y))<52:light((x+1.98*cos(a),y+1.98*sin(a),6.72),235,1.78,True)
@@ -51,7 +57,8 @@ def fixtures(t):
         dx,dy,r,dual=spec['axles']
         for i in (-1,1):
             for j in ((1,-1) if dual else (0,)):
-                instance('Wheel',x+i*dy*sin(a)+j*dx*cos(a),y+i*dy*cos(a)-j*dx*sin(a),floor+r,-a,r)
+                wheel=instance('Wheel',x+i*dy*sin(a)+j*dx*cos(a),y+i*dy*cos(a)-j*dx*sin(a),floor+r,-a,r)
+                if not dual:wheel.scale.x*=.58
     for x,y,a,index in t.data['docks']: car(x,y,a,index,.186)
     onstreet=[(-4.8,18,pi,1),(4.8,26,0,2),(21,1.5,-pi/2,0),(-25,-1.5,pi/2,3),
               (33,4.76,-pi/2,4),(-1.8,-33,pi,6),(4.5,-28,0,7)]
@@ -66,19 +73,17 @@ def fixtures(t):
             mesh.box(*point(x,y),z,width,depth,height,color,material,rot=-a)
         px=w+.66;py=h+.72
         steel='414955'
-        mesh.tube((*point(px,py),.125),(*point(px,py),5.55),.153,steel,r2=.072)
-        box(px,py,2.72,.48,.39,.78,'191d25')
+        instance('SignalPole',*point(px,py),0,-a)
+        instance('SignalHead',*point(1.56,py),0,-a)
         box((px+1.56)/2,py,5.44,px-1.18,.14,.13,steel)
-        box(1.56,py,5.06,.66,.38,1.69,'151b23')
-        box(.97,py,5.56,.54,.33,.58,'1c2633')
         box(px-1.76,py,4.96,2.13,.082,.67,'0f614b')
         for j in range(3):
             z=5.56-j*.503
-            box(1.56,py-.21,z+.202,.555,.45,.06,steel)
             on=j==(2 if a in (0,pi) else 0)
             tint=('fa381a','ffc23c','29ef60')[j] if on else '26313b'
-            mesh.tube((*point(1.56,py-.19),z),(*point(1.56,py-.213),z),.184,tint,'Light' if on else 'Stone',16)
+            mesh.tube((*point(1.56,py-.224),z),(*point(1.56,py-.237),z),.184,tint,'Light' if on else 'Stone',16)
     mesh.produce()
+    kit['Lamp'].library.filepath='//../shared/city_kit.blend'
 
 def collision(t):
     """Human-auditable, unlit proxy in addition to the authoritative JSON."""

@@ -95,3 +95,20 @@ export function signalAt(node,axis,t,stage='normal'){
  const main=clock<3200?'red':clock<10900?'green':clock<12900?'yellow':'red'
  return {main,arrow,walk:clock>=3400&&clock<9500}
 }
+
+// Positive local Y on Blender's horizontal plane points north. A signal head
+// faces south before rotation. Hardware, LED lenses and arrows share a pivot.
+export function signalSites(city){
+ const sites=[]
+ for(const node of network(city).nodes)for(let i=0;i<4;i++){
+    const a=i*Math.PI/2
+    const side=i%2?node.depth:node.width
+    const width=i%2?node.width:node.depth
+    const dx=Math.sin(a),dz=Math.cos(a)
+    const x=node.x+dz*(side+.66)+dx*(width+.72)
+    const z=node.z-dx*(side+.66)+dz*(width+.72)
+    const arm=side-.9
+    sites.push({node:node.index,axis:i%2,a,x,z,dx,dz,arm,lampX:x-dz*arm,lampZ:z+dx*arm})
+ }
+ return sites
+}

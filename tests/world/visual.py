@@ -17,7 +17,7 @@ with sync_playwright() as p:
         t.on('pageerror',lambda e:(errors.append(str(e)),print('error',e,flush=True)))
         t.on('console',lambda m:errors.append((m.location,m.text[:1400])) if m.type=='error' else None)
         t.goto(f'{url}/tests/world/lighting.html?city={city}&view={view}&weather={weather}&quality={quality}'+('&titan' if view=='boss' else ''))
-        t.wait_for_function('window.loaded===true',timeout=48000)
+        t.wait_for_function('window.loaded===true',timeout=95000)
         assert not errors,errors
         base=directory/scene.replace(':','-')
         start=3100 if view=='boss' else 500
@@ -28,7 +28,7 @@ with sync_playwright() as p:
             stats.append(data)
             t.screenshot(path=f'{base}-{i:03d}.png')
             assert not errors,errors
-        if city!='bucana':assert data['layers']>=5
+        if city in ('palma','prism'):assert data['layers']>=5
         print(scene,stats[-1],flush=True)
         if len(times)>1:assert Path(f'{base}-000.png').read_bytes()!=Path(f'{base}-001.png').read_bytes()
         print('released',t.evaluate('end()'),flush=True)

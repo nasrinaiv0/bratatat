@@ -1,3 +1,5 @@
+import {vegetation} from './src/world/kit.js'
+import {streetTraffic} from './src/traffic/render.js'
 import {clad,headlands} from './src/rendering/coast.js'
 import {planar} from './src/rendering/planar.js'
 import {sampleSwell,waterBody} from './src/rendering/hydro.js'
@@ -28,16 +30,6 @@ function ocean(city,palette,quality,climate,mirror){
      for(let i=-170;i<171;i+=economy?6.8:3.4){
       box(6.12*s,floor+.9,i,.105,.41,.118,'#897f8a',0)
       box(5.96*s,floor+.57,i,.03,.13,1.63,i%2?'#444961':'#edc14c',0)
-     }
-     for(let i=-163;i<=163;i+=18){
-       const x=5.81*s
-       pipe(x,floor+3.15,i,.048,.1,6.3,'#484e72',0,0,8)
-       box(x,floor+.57,i,.27,1.15,.28,'#6c7594',0)
-       box(x-s*.63,floor+6.54,i,1.55,.086,.116,'#463d61',0,-.32*s)
-       box(x-s*1.51,floor+6.78,i,.73,.106,.225,'#51526b',0)
-       box(x-s*1.51,floor+6.72,i,.6,.055,.202,'!#fff1b4',0)
-       box(x-s*.27,floor+4.83,i,.49,1.44,.065,s===1?'#8534d2':'#e94375',0)
-       box(x-s*.27,floor+4.83,i,.13,.64,.079,'!#faffb7',0,-.4)
      }
    }
    for(let z=-163;z<=166;z+=24){
@@ -147,11 +139,31 @@ export function cityModel(city,scene,quality,renderer,prefs){
  terrain.add(traffic.group)
  const mirror=city.bridge?planar(scene,renderer,quality,climate):null
  const sea=city.bridge?ocean(city,palette,quality,climate,mirror):null
- if(sea)terrain.add(sea.world)
+ const fixtures=new T.Group()
+ fixtures.position.y=floor
+ terrain.add(fixtures)
+ let planting
+ if(sea){
+   terrain.add(sea.world)
+   planting={trees:[],shops:[],poles:[],walls:[]}
+   const c=Math.cos(city.yaw),s=Math.sin(city.yaw)
+   for(const side of [-1,1])for(let z=-163;z<=163;z+=18){
+     const x=5.81*side
+     planting.poles.push([x*c-z*s,-x*s-z*c,(side===1?Math.PI:0)-city.yaw,1,.033])
+   }
+ }
  else{
   terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
   terrain.add(blocks(city,palette,climate,quality))
-  terrain.add(decor(city))
+  planting=decor(city)
+ }
+ const grove=vegetation(city,fixtures,quality,climate,prefs.motion,planting)
+ const fleet=streetTraffic(city,fixtures,quality,climate)
+ const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),bounds=new T.Sphere()
+ const onScreen=(x,z,r,y=1)=>{
+   bounds.center.set(x,y+floor,-z)
+   bounds.radius=r
+   return frustum.intersectsSphere(bounds)
  }
  terrain.add(banner(city))
  terrain.traverse(obj=>{
@@ -160,8 +172,14 @@ export function cityModel(city,scene,quality,renderer,prefs){
    }
  })
  scene.add(terrain)
- return {terrain,climate,mirror,reflect(cam,t){if(sea)mirror.capture(cam,t,sea.water.mesh.position.y,[sea.water.mesh])},dispose(){mirror?.dispose();climate.destroy()},animate(p,t,g){
+ return {terrain,climate,mirror,get hasRides(){return fleet.loaded},reflect(cam,t){if(sea)mirror.capture(cam,t,sea.water.mesh.position.y,[sea.water.mesh])},dispose(){
+    grove.dispose();fleet.dispose();mirror?.dispose();climate.destroy()
+  },animate(p,t,g,camera){
+  camera.updateMatrixWorld()
+  frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?initial:prefs.weather)
+  grove.update(p,g.t,onScreen,camera.rotation.y)
+  fleet.update(p,g,g.t,onScreen)
   traffic.update(t)
   sea?.animate(t)
  }}

@@ -183,8 +183,11 @@ def inlet(scene):
     return scene
 def coast(scene):
     with bpy.data.libraries.load(str(ROOT/'blender/davao/davao_master.blend')) as (a,b):
-        b.objects=[n for n in a.objects if n in ('Palm.001','RainTree.001','Residence block','LIKHA block','AGOS block','VOLT POST block','AYOS block','TIBAY block','HAPAG block','KILOMETRO block')]
+        b.objects=[n for n in a.objects if n in ('Residence block','LIKHA block','AGOS block','VOLT POST block','AYOS block','TIBAY block','HAPAG block','KILOMETRO block')]
     objs={o.name.split('.')[0]:o for o in b.objects}
+    with bpy.data.libraries.load(str(ROOT/'blender/shared/city_kit.blend')) as (a,b):
+        b.objects=['Palm','RainTree']
+    objs.update({o.name:o for o in b.objects})
     blocks=[n for n in objs if 'block' in n]
     def instance(n,pt,yaw,scale):
         o=bpy.data.objects.new(n,objs[n].data)

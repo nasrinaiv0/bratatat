@@ -21,11 +21,18 @@ scene.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLigh
 const city=districts[id],prefs={motion:true,weather:params.get('weather')||'local'}
 const boss=params.has('titan')
 const g=createGame(boss?'hunt':'patrol',undefined,id)
-const render=city.urban?urbanModel(city,scene,gl,quality,prefs):cityModel(city,scene,quality,gl,prefs)
+const render=city.urban?urbanModel(city,scene,gl,quality,prefs,base=>({base,skin:0})):cityModel(city,scene,quality,gl,prefs)
 const robot=boss?titanModel(false):null
 if(boss)scene.add(robot)
 const [x,z]=city.urban?.water[0]||[0,0]
+const [parkX,parkZ]=city.urban?.docks[0]||[0,0]
 const views={
+ curb:[[17.9,-.43,-5.09],[13.38,-.532,-11.5]],
+ garden:[[24.17,-.43,-6.124],[27.45,-.96,-11.1]],
+ grove:[[-15.5,.21,-3.71],[-21.66,1.16,-10.46]],
+ signal:[[3.512,3.12,-2.63],[1.996,3.29,-6.83]],
+ auto:[[parkX-3.76,-.58,-parkZ+4.16],[parkX,-.771,-parkZ]],
+ fleet:[[parkX+6.34,.11,-parkZ+6.41],[parkX+2.05,-.511,-parkZ]],
  corner:[[-3.27,-.04,6.01],[21,4.24,-13.2]],
  frontage:[[17.8,.13,5.89],[31,4.87,-12]],
  arcade:[[-12.2,-.08,1.75],[-22.71,.69,-11.6]],
@@ -77,7 +84,7 @@ window.revisit=async names=>{
    view.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight(),new T.DirectionalLight())
    const options={motion:true,weather:'rain'}
    const city=districts[id]
-   const stage=urbanModel(city,view,gl,quality,options)
+   const stage=urbanModel(city,view,gl,quality,options,base=>({base,skin:0}))
    const game=createGame('patrol',undefined,id)
    stage.animate(cam.position,0,game,cam)
    await waitForStream(stage)

@@ -3,28 +3,28 @@
     "path": "incident.glb",
     "meshes": 6,
     "triangles": 3500,
-    "bytes": 58720,
-    "source": 321136
+    "bytes": 58724,
+    "source": 294836
   },
   {
     "path": "plants.glb",
-    "meshes": 5,
-    "triangles": 4450,
-    "bytes": 88652,
-    "source": 427556
+    "meshes": 16,
+    "triangles": 53185,
+    "bytes": 1069644,
+    "source": 5622404
   },
   {
     "path": "surfaces.glb",
     "meshes": 1,
     "triangles": 12,
     "bytes": 79300,
-    "source": 319236
+    "source": 319816
   },
   {
     "path": "vehicles.glb",
-    "meshes": 10,
-    "triangles": 2636,
-    "bytes": 48952,
-    "source": 249260
+    "meshes": 25,
+    "triangles": 45340,
+    "bytes": 503808,
+    "source": 3246756
   }
 ]

@@ -28,9 +28,9 @@
   "backend": "CPU",
   "device": "AMD EPYC 9V74 80-Core Processor",
   "bake_device": "CPU",
-  "bake_seconds": 171.466,
+  "bake_seconds": 180.171,
   "samples": 8,
-  "vertices": 148020,
-  "meshes": 61,
-  "mean_ao": 0.2954
+  "vertices": 177132,
+  "meshes": 72,
+  "mean_ao": 0.2688
 }
