@@ -1818,3 +1818,205 @@ dialog:has(.scenes) {
     width: 12px;
   }
 }
+
+/* The character stands between the loadout and launch controls. */
+.turn-hint {
+  display: none;
+}
+.turntable {
+  inset: var(--top) 18% 2vh 26%;
+  height: auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  animation: none;
+}
+.turntable canvas {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  touch-action: none;
+}
+.turntable canvas:active {
+  cursor: grabbing;
+}
+.turntable::before {
+  content: '';
+  position: absolute;
+  bottom: calc(50% + 20px - 97 * var(--unit));
+  width: calc(92 * var(--unit));
+  height: calc(14 * var(--unit));
+  background: radial-gradient(ellipse, #06051ce6 12%, #100924b5 42%, transparent 70%);
+}
+.turntable .turn-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 40px;
+  cursor: auto;
+}
+.turn-hint button {
+  background: var(--reflection), #1b1838c7;
+  box-shadow: var(--depth);
+  color: var(--lime);
+  height: 100%;
+  border-radius: 24px;
+  padding: 0 15px;
+  gap: 6px;
+  font: 800 14px 'Exo 2', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.turn-hint span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 800 13px Nunito, sans-serif;
+  text-shadow: 0 1px 5px #070622;
+}
+dialog:has(.roster) {
+  width: min(790px, 94vw);
+  max-height: 92vh;
+}
+.roster h3 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #dbd9ff;
+  margin: 16px 0 6px;
+}
+.roster > div {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.roster button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 0 9px;
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 900;
+  background: var(--reflection), #49417155;
+}
+.roster button[aria-pressed=true] {
+  color: var(--lime);
+  background: #a6ef4024;
+  box-shadow: inset 0 0 0 2px var(--lime);
+}
+.roster i {
+  width: min(100%, 11vh, 115px);
+  aspect-ratio: 1;
+  background: var(--portraits) no-repeat;
+  background-size: 500% 400%;
+}
+@media (max-width: 650px) {
+  dialog:has(.roster) {
+    padding: 24px 14px;
+  }
+  .roster > div {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .roster button {
+    font-size: 12px;
+  }
+}
+@media (orientation: landscape) and (max-width: 1250px),
+  (orientation: portrait) and (min-width: 761px) and (aspect-ratio > 4/5) {
+  .turn-hint span {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (aspect-ratio > 4/5) and (max-aspect-ratio: 7/5) {
+  .turntable.mech {
+    bottom: 23vh;
+  }
+  .lobby:has(.turntable) h1 {
+    font-size: min(5vw, 9vh);
+  }
+}
+@media (max-width: 735px) and (orientation: landscape) {
+  .turn-hint button {
+    max-width: 22vw;
+    font-size: 11px;
+    padding: 0 7px;
+    gap: 2px;
+    letter-spacing: normal;
+  }
+}
+@media (orientation: landscape), (min-width: 761px) and (aspect-ratio > 4/5) {
+  .turntable.mech {
+    inset: var(--top) 20% 11vh 24%;
+  }
+  .turntable.mech .turn-hint {
+    transform: translateX(3vw);
+  }
+  .turntable.mech::before {
+    width: calc(155 * var(--unit));
+  }
+  .lobby:has(.turntable) .slots {
+    max-width: 36vw;
+  }
+  .lobby:has(.turntable) .slot {
+    min-width: 0;
+  }
+}
+@media (max-width: 760px) and (orientation: portrait), (max-aspect-ratio: 4/5) {
+  body:has(.turntable) #sky {
+    background-size: cover, cover, auto clamp(63vh, 100vh - 210px, 76vh);
+    background-position: center, center, 66% top;
+    background-repeat: no-repeat;
+    background-color: #14122d;
+  }
+  .lobby:has(.turntable) {
+    position: absolute;
+    inset: calc(var(--top) + 64px) 0 calc(80px + env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    padding-inline: var(--edge);
+    gap: 10px;
+  }
+  .turntable,
+  .lobby:has(.turntable) .loadout,
+  .lobby:has(.turntable) .launch {
+    position: relative;
+    inset: auto;
+  }
+  .turntable {
+    min-height: 0;
+    flex: 1;
+  }
+  .lobby:has(.turntable) .launch {
+    grid-template-columns: 1.2fr 1fr;
+  }
+  .lobby:has(.turntable) .selector {
+    padding: 0 10px;
+    gap: 4px;
+    height: 100%;
+  }
+  .lobby:has(.turntable) .selector img {
+    display: none;
+  }
+  .lobby:has(.turntable) .selector small {
+    font-size: 9px;
+  }
+  .lobby:has(.turntable) .selector strong {
+    font-size: 16px;
+  }
+  .lobby:has(.turntable) :is(.profile, .place, .arrow) {
+    position: fixed;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 365px) {
+  .turn-hint button {
+    font-size: 12px;
+    padding: 0 10px;
+  }
+  .turn-hint span {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}

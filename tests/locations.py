@@ -25,11 +25,11 @@ with sync_playwright() as p:
         if not i:page.screenshot(path='/tmp/scenes.jpg')
         page.click(f'[data-a="scene:{i}"]')
         page.click('.start')
-        page.wait_for_selector('canvas')
+        page.wait_for_selector('#game canvas')
         assert name+'.webp' in page.locator('#game').evaluate('(el)=>el.style.backgroundImage')
         if i==0:
             page.evaluate('''() => {
-              const c=document.querySelector('canvas').getContext('2d'),orig=c.drawImage;
+              const c=document.querySelector('#game canvas').getContext('2d'),orig=c.drawImage;
               c.drawImage=function(...args){
                 const m=c.getTransform()
                 if(!window.fired){

@@ -1,3 +1,5 @@
+import { groups, roster } from './characters/roster.js'
+import { showCharacter } from './characters/viewer.js'
 import { makeAudio } from './audio.js'
 import { asset } from './assets.js'
 import '@fontsource/exo-2/latin-900-italic.css'
@@ -54,6 +56,7 @@ const state = {
   wins: 0,
   owned: [0, 1, 2, 3, 4, 5, 6],
   gun: 0,
+  character: 'Volt',
   scene: 0,
   volume: 72,
   sound: true,
@@ -61,6 +64,7 @@ const state = {
   camera: false,
   ...readSave(),
 }
+if (!roster.includes(state.character)) state.character = 'Volt'
 function readSave() {
   try {
     return JSON.parse(localStorage.getItem('bratatat') || '{}')
@@ -241,6 +245,19 @@ function header() {
  <button class="square audio" aria-label="Toggle sound" data-a="sound">${icon(state.sound ? Volume2 : VolumeX)}</button>
  <button class="square" aria-label="Settings" data-a="settings">${icon(Settings)}</button></div></header>`
 }
+function characterPicker() {
+  // The local thumbnail sheet has five columns and four rows in roster order.
+  const sections = Object.entries(groups).map(([title, names]) => {
+    const options = names.map((name) => {
+      const id = roster.indexOf(name)
+      return `<button data-a="character:${id}" aria-pressed="${name === state.character}">
+        <i style="background-position:${id % 5 * 25}% ${Math.floor(id / 5) * 100 / 3}%"></i>${name}</button>`
+    })
+    return `<h3>${title}</h3><div>${options.join('')}</div>`
+  })
+  pop('roster', 'Choose character',
+    `<div class="roster" style="--portraits:url('${asset('portraits')}')">${sections.join('')}</div>`)
+}
 function lobby() {
   const g = collection[state.gun],
     owned = state.owned
@@ -249,7 +266,12 @@ function lobby() {
   return `<div class="lobby">
  <button class="profile" data-a="Ranks">${badge(rank())}<div><strong>${ranks[rank()]}</strong>${starRow()}<small>${state.rating.toLocaleString('en-US')} MMR</small></div>${icon(ChevronRight, 17)}</button>
  ${mode === 1 ? '' : `<button class="place" data-a="locations" aria-label="Choose arena">${icon(MapPin, 19)}<span><small>ARENA</small><strong>${state.camera ? 'Camera' : locations[state.scene][1]}</strong></span>${icon(ChevronDown, 16)}</button>`}
- <div class="display"><div class="float">${weapon(g, 'hero')}</div></div>
+ <div class="display">
+   <div class="turn-hint">
+     <button data-a="roster" aria-label="Choose character, ${state.character}">${state.character}${icon(ChevronDown, 16)}</button>
+     <span>${icon(RotateCw, 16)} Drag to rotate</span>
+   </div>
+ </div>
  <button aria-label="Previous weapon" class="arrow prev" data-a="prev">${icon(ChevronLeft, 34)}</button>
  <button aria-label="Next weapon" class="arrow next" data-a="next">${icon(ChevronRight, 34)}</button>
  <div class="loadout"><div class="meta">${tierTag(g)} <span>${g.type}${g.finish ? ' • ' + g.finish : ''}</span></div>
@@ -322,12 +344,17 @@ function render() {
     fill()
   }
   if (page === 'Play') {
+    const display = $('.display')
+    const gun = collection[state.gun]
+    if (showCharacter(display, state.character, gun)) return
+    // Preserve the existing swipeable artwork on browsers without WebGL 2.
+    display.innerHTML = `<div class="float">${weapon(gun, 'hero')}</div>`
     let x
-    $('.display').onpointerdown = (e) => {
+    display.onpointerdown = (e) => {
       x = e.clientX
       e.currentTarget.setPointerCapture(e.pointerId)
     }
-    $('.display').onpointerup = (e) => {
+    display.onpointerup = (e) => {
       if (Math.abs(e.clientX - x) > 45) act(x > e.clientX ? 'next' : 'prev')
     }
   }
@@ -495,6 +522,7 @@ async function start() {
 function launch(info = {}) {
   dialog.close()
   modal = ''
+  $('.turntable canvas')?.remove()
   main.hidden = true
   round = arena({
     mode,
@@ -671,6 +699,16 @@ function act(action) {
     case 'close':
       if (modal === 'queue') stopCamera()
       close()
+      break
+    case 'roster':
+      characterPicker()
+      break
+    case 'character':
+      state.character = roster[id]
+      save()
+      close()
+      render()
+      $('[data-a=roster]')?.focus({ preventScroll: true })
       break
     case 'locations':
       locationPicker()

@@ -11,8 +11,8 @@ with sync_playwright() as p:
   t.click('.start')
   pages.append(t)
  t=pages[0]
- t.wait_for_selector('canvas',timeout=9000)
- t.evaluate('''() => {let ctx=document.querySelector('canvas').getContext('2d'), old=ctx.drawImage
+ t.wait_for_selector('#game canvas',timeout=9000)
+ t.evaluate('''() => {let ctx=document.querySelector('#game canvas').getContext('2d'), old=ctx.drawImage
  ctx.drawImage=function(...args){let m=ctx.getTransform(); window.aim=[m.e,m.f]; return old.apply(this,args)}}''')
  t.wait_for_function('window.aim')
  for i in range(4):

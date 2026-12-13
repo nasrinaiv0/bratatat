@@ -10,6 +10,14 @@ A first-person arcade drone game for touch and desktop. Seven original loadouts 
 - Camera background is opt-in through Settings. It uses local video only, with screen-space targets. It does not map or track physical objects. No audio or camera stream is sent to the server.
 - Every 100 XP earns one star. Every five stars advance your rank until General. Destroyed drones give 5 XP, a cleared wave adds 10 and a duel win adds 50. Each XP gives two coins. Progress lives in this browser's local storage and is separate between the standalone file and the hosted version.
 
+## Character lobby
+
+Select the name under the model to choose from ten operators, five robots and mechs, and five drones. Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.
+
+Character selection is cosmetic, saves on this device and applies to the lobby. Matches remain first person. The operators share a two-handed pose and a stylized blaster. Its default colors match each suit and other loadouts tint it. Robots, mechs and drones have their own equipment. The 3D viewer requires WebGL 2. Browsers without it retain the swipeable weapon artwork.
+
+The models in `characters/` are procedural reconstructions of the supplied concept sheets. They use generated face textures and a local thumbnail sheet in `public/`. The hosted and standalone builds include all of these assets. The viewer builds only the selected model, batches parts by material and redraws on changes.
+
 ## Run
 
 Use Node 22.12+ or Node 24. From this folder run `npm ci`, `npm run build`, then `npm start`. Open http://localhost:3000. Set PORT to change the listener. The production server serves dist and WebSocket traffic on /duel. Use HTTPS and forward WebSocket upgrades on that path for remote hosting. Use a single server process for a shared queue.
@@ -22,7 +30,9 @@ This is a casual multiplayer implementation. The server coordinates match timing
 
 ## Checks
 
-With the server running on port 3000, Python Playwright and Chromium installed, run `npm test` for offline loading, unlocking, persistence, pause, waves, boss and results. Run `python tests/duel.py` against an empty queue for a real-time two-browser duel. The browser tests use local Chromium. Third-party notices for the included fonts and icons are in public/credits.txt.
+With the server running on port 3000, Python Playwright and Chromium installed, run `npm test` for offline loading, unlocking, persistence, pause, waves, boss and results. Run `python tests/duel.py` against an empty queue for a real-time two-browser duel. The browser tests use local Chromium. Third-party notices for Three.js and the included fonts and icons are in public/credits.txt.
+
+Run `python tests/rotation.py` for a full turn, mouse, touch and keyboard input, all 20 character selections, saved selection, navigation, and the fallback when WebGL 2 is unavailable.
 
 Run `python tests/mobile.py` to check a simulated camera, stream cleanup, settings, matchmaking cancellation, and hit targets across eight viewport sizes. This does not verify camera hardware or permissions on a physical phone. The standalone test supplies the downloaded HTML as the sole response while the browser is offline.
 

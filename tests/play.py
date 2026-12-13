@@ -14,8 +14,8 @@ def browser_test(p):
         if offline:
             t.route('https://offline.test/', lambda route: route.fulfill(path='Bratatat.html',content_type='text/html'))
         t.goto('https://offline.test/' if offline else 'http://localhost:3000')
-        t.wait_for_selector('.hero img')
-        t.wait_for_function('document.querySelector(".hero img").naturalWidth>0')
+        t.wait_for_selector('.turntable canvas')
+        t.wait_for_function('document.querySelector(".slot img").naturalWidth>0')
         if not offline:
             t.wait_for_function('navigator.serviceWorker.controller !== null')
             t.context.set_offline(True)
@@ -44,7 +44,7 @@ def browser_test(p):
             continue
         # Advance only the animation clock and follow the targets drawn by the game.
         t.evaluate('''() => {
-            const cv=document.querySelector('canvas'),ctx=cv.getContext('2d'),draw=ctx.drawImage
+            const cv=document.querySelector('#game canvas'),ctx=cv.getContext('2d'),draw=ctx.drawImage
             const raf=window.requestAnimationFrame
             const start=performance.now()
             window.requestAnimationFrame=fn=>raf(t=>fn(start+Math.max(0,t-start)*5))
