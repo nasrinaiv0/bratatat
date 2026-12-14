@@ -1,13 +1,12 @@
+import {openLobby} from './lobbies.js'
 import {roomSession,scanRoom} from './src/ar/camera.js'
 import {cameraInvite,invitationCode} from './src/ar/invite.js'
 import {choice,codeForm,notice,lobbyView,drawInvite} from './src/ar/party-ui.js'
 import {session} from './src/ar/session.js'
 import {worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
-import './src/world/urban.css'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
-import './settings.css'
 import {servers,selectServer,endpoint,native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
 import {sign,modeSign,locationSign} from './emblems.js'
 import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
@@ -15,10 +14,6 @@ import {motors} from './vehicles.js'
 import {districtId,districts} from './districts.js'
 import { makeAudio } from './audio.js'
 import { asset } from './assets.js'
-import '@fontsource/exo-2/latin-900-italic.css'
-import '@fontsource/exo-2/latin-800.css'
-import './style.css'
-import './combat.css'
 import {
   createElement,
   Gamepad2,Wind,CloudSun,MapPinned,Heart,UserRound,ScanFace,Bot,
@@ -37,7 +32,7 @@ import {
   Check, CirclePlus,
   Swords,
   Camera,
-  Drone, Vibrate, Joystick, SlidersHorizontal, UsersRound, Copy, ScanLine, Focus, Volume1, Rotate3d, Zap,
+  Drone, Vibrate, Joystick, SlidersHorizontal, UsersRound, Waves, Copy, ScanLine, Focus, Volume1, Rotate3d, Zap,
   Shield,
   Crosshair,
   Maximize,
@@ -1084,12 +1079,17 @@ function act(action) {
       close()
       render()
       break
+    case 'arcade':
+    case 'tidebreak':
+      return openLobby(a)
     case 'modes':
       pop(
         'modes',
         'Game mode',
         '<div class="modes-grid">'+modes.map((name,i)=>
-         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 or 10v10 with friends','Turn your phone to aim','QR invites or public room','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
+         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 or 10v10 with friends','Turn your phone to aim','QR invites or public room','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+`
+          <button class="option mode" data-a="arcade">${icon(UsersRound,24)}<div><strong>Arcade</strong><small>21 characters & classic duels</small></div></button>
+          <button class="option mode" data-a="tidebreak">${icon(Waves,24)}<div><strong>Tidebreak</strong><small>Explore the lagoon as Volt</small></div></button></div>`
       )
       break
     case 'mode':

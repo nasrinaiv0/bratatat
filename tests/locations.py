@@ -1,4 +1,5 @@
 """Verify all solo scenes, volume persistence and hit feedback in Chromium."""
+from tempfile import gettempdir
 from playwright.sync_api import sync_playwright
 from shutil import which
 
@@ -8,11 +9,11 @@ with sync_playwright() as p:
     page = browser.new_page(viewport=dict(width=1280,height=780))
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_default_timeout(5500)
-    page.goto('http://localhost:3000')
+    page.goto('http://localhost:3000/?mode=arcade')
     page.click('[data-a=settings]')
     page.locator('.volume input').fill('35')
     page.reload()
-    assert page.evaluate('JSON.parse(localStorage.bratatat).volume') == 35
+    assert page.evaluate('JSON.parse(localStorage.bratatatArcade).volume') == 35
     page.wait_for_function('navigator.serviceWorker.controller !== null')
     page.context.set_offline(True)
     page.reload()
@@ -22,14 +23,14 @@ with sync_playwright() as p:
             page.click('[data-a="mode:2"]')
         page.click('.place')
         page.wait_for_timeout(350)
-        if not i:page.screenshot(path='/tmp/scenes.jpg')
+        if not i:page.screenshot(path=f'{gettempdir()}/scenes.jpg')
         page.click(f'[data-a="scene:{i}"]')
         page.click('.start')
-        page.wait_for_selector('canvas')
+        page.wait_for_selector('#game canvas')
         assert name+'.webp' in page.locator('#game').evaluate('(el)=>el.style.backgroundImage')
         if i==0:
             page.evaluate('''() => {
-              const c=document.querySelector('canvas').getContext('2d'),orig=c.drawImage;
+              const c=document.querySelector('#game canvas').getContext('2d'),orig=c.drawImage;
               c.drawImage=function(...args){
                 const m=c.getTransform()
                 if(!window.fired){
@@ -42,7 +43,7 @@ with sync_playwright() as p:
               }
             }''')
             page.wait_for_function('window.fired')
-            page.screenshot(path='/tmp/impact.jpg')
+            page.screenshot(path=f'{gettempdir()}/impact.jpg')
             assert page.locator('.points').inner_text()=='100'
         page.click('.hud button')
         page.click('dialog .secondary')

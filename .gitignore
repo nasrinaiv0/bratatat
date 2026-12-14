@@ -28,7 +28,7 @@ signing.properties
 release-keys/
 
 .world-build/
-*.blend1
-*.blend2
+*.blend[0-9]*
+cache-salvage/
 artifacts/
 playwright-report/

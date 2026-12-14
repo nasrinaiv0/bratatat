@@ -2,7 +2,6 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, Lock, LayoutGrid, Focus, V
 import { stats, speedOf } from './rules.js'
 import { focusOf } from './pilots.js'
 import { sign } from './emblems.js'
-import './armory.css'
 
 // Separate what's being inspected from what's equipped. A scroll or a tap
 // on a locked finish must never spend a player's coins.

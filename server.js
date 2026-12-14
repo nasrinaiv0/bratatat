@@ -1,3 +1,4 @@
+import { bindDuels } from './arcade/server.js'
 import http from 'node:http'
 import fs from 'node:fs'
 import { WebSocketServer } from 'ws'
@@ -47,11 +48,18 @@ const server=http.createServer(async (req,res)=>{
  res.writeHead(200,{'Content-Type':types[file.split('.').pop()]||'application/octet-stream','Cache-Control':'no-cache'})
  fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 })
-const wss=new WebSocketServer({server,path:'/arena',maxPayload:2048,perMessageDeflate:{threshold:1536,serverNoContextTakeover:true,zlibDeflateOptions:{level:2}}})
+const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:{threshold:1536,serverNoContextTakeover:true,zlibDeflateOptions:{level:2}}})
+const duels=new WebSocketServer({noServer:true,maxPayload:512})
+bindDuels(duels,security)
+server.on('upgrade',(req,socket,head)=>{
+ const path=req.url.split('?')[0], origin=req.headers.origin
+ const target=path==='/arena'?wss:path==='/duel'?duels:null
+ if(!target || !security.allow('ws:'+req.socket.remoteAddress,80))return socket.destroy()
+ if(origin&&!nativeOrigins.includes(origin)&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host)return socket.destroy()
+ target.handleUpgrade(req,socket,head,ws=>target.emit('connection',ws,req))
+})
 wss.on('connection',(socket,req)=>{
- const address=req.socket.remoteAddress,origin=req.headers.origin
- if(origin&&!nativeOrigins.includes(origin)&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host)return socket.close(1008)
- if(!security.allow('ws:'+address,80))return socket.close(1008)
+ const address=req.socket.remoteAddress
  socket.on('error',()=>socket.terminate())
  let audio
  socket.on('message',async (raw,binary)=>{

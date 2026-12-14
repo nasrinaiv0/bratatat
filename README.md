@@ -30,3 +30,7 @@ The Node room server advances a shared simulation in 25 ms steps and validates p
 Run `npm run test:world` to check the world simulation and packed assets. With the server listening on port 3000, Python Playwright and Chromium installed, run `npm test` for the single-file and cached PWA paths. Run `python tests/world/reticle.py` for pulse alignment in a rotated phone viewport and desktop view, `python tests/world/touch.py` for the two district controls and `node tests/world/live-room.mjs` for a simulated 20-client room. These checks use cloud software rendering and simulated clients. Verify performance, thermal behavior and permissions on physical devices before distribution.
 
 See [map licensing](maps/LICENSE.md) and [font and icon credits](public/credits.txt).
+
+## Arcade and Tidebreak
+
+Open **Game mode** and choose **Arcade** for the 21-character viewer, classic drone games and live duels, or **Tidebreak** for the 3D lagoon mission. In Arcade, choose **Main lobby** in the mode menu to return to city and camera modes. The two lobbies store loadouts and progress separately. Forward both `/arena` and `/duel` WebSocket paths to the Node server. See [Arcade controls and tests](ARCADE.md).

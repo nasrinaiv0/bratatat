@@ -1,3 +1,4 @@
+from tempfile import gettempdir
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream'])
@@ -5,9 +6,9 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)))
  t.set_default_timeout(5500)
- t.goto('http://localhost:3000')
+ t.goto('http://localhost:3000/?mode=arcade')
  t.wait_for_timeout(650)
- t.screenshot(path='/tmp/mini.jpg')
+ t.screenshot(path=f'{gettempdir()}/mini.jpg')
  t.click('[data-a=settings]')
  t.click('dialog [data-a=sound]')
  t.click('[data-a=motion]')

@@ -1,0 +1,288 @@
+.graphics {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+.graphics select {
+  border-radius: 14px;
+  background: #1b1939;
+  padding: 9px;
+  max-width: 50%;
+}
+.explore {
+  position: absolute;
+  right: var(--edge);
+  top: calc(var(--top) + 3.7vh + 78px);
+  font: italic 900 16px 'Exo 2';
+  border-radius: 18px;
+  padding: 12px 16px;
+  color: var(--lime);
+  background: var(--control);
+  box-shadow: var(--depth);
+  text-transform: uppercase;
+  z-index: 2;
+}
+.explore b {
+  border-radius: 5px;
+  background: var(--lime);
+  padding: 3px 5px;
+  color: var(--ink);
+  font-size: 12px;
+}
+@media (max-height: 560px), (max-width: 760px), (max-aspect-ratio: 4/5) {
+  .explore { display: none }
+}
+
+#game.tide {
+  --edge: max(3vw, env(safe-area-inset-left), env(safe-area-inset-right), 14px);
+  background: #08192b;
+}
+#game.tide canvas {
+  cursor: grab;
+  object-fit: fill;
+}
+#game.tide canvas:active { cursor: grabbing }
+.tide .mission {
+  position: absolute;
+  top: max(3vh, env(safe-area-inset-top), 12px);
+  inset-inline: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.tide .mission > *,
+.tide :is(.bearing, .guide, .pad, .readout, .actions button) {
+  background: var(--hud);
+  box-shadow: var(--depth);
+  border-radius: 15px;
+}
+.tide button, .tide .pad {
+  pointer-events: auto;
+  touch-action: none;
+}
+.tide .mission > div { padding: 11px 17px }
+.tide .mission small, .tide .readout {
+  display: block;
+  font: 800 11px 'Exo 2';
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.tide .mission small { color: var(--lime) }
+.tide .mission strong {
+  font: italic 900 clamp(16px, 2.2vw, 24px)/1.15 'Exo 2';
+  letter-spacing: -.025em;
+  text-transform: uppercase;
+}
+.tide .condition {
+  margin-left: auto;
+  font-weight: 850;
+  padding: 12px 16px;
+  min-width: 110px;
+}
+.tide :is(.readout, .guide, .bearing, .link) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 18px;
+}
+.tide :is(.readout, .guide, .bearing) { pointer-events: none }
+.tide :is(.guide, .bearing, .link) {
+  left: 50%;
+  translate: -50%;
+  white-space: pre;
+}
+.tide .bearing {
+  top: max(5vh, env(safe-area-inset-top));
+  font: 800 15px 'Exo 2';
+}
+.tide .bearing svg, .tide .readout span { color: var(--lime) }
+.tide :is(.guide, .readout, .link) { bottom: max(4vh, env(safe-area-inset-bottom), 10px) }
+.tide .readout { left: var(--edge); font-size: 13px }
+.tide .guide { font-size: 14px }
+.tide .guide:empty, .tide .actions, .tide .pad { display: none }
+.tide .link {
+  background: var(--lime);
+  color: var(--ink);
+  box-shadow: var(--depth);
+  border-radius: 16px;
+  min-height: 48px;
+  font-weight: 950;
+}
+.tide kbd {
+  background: var(--ink);
+  color: white;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+@media (max-width: 840px) {
+  .tide .bearing { top: max(90px, 12vh); font-size: 13px; padding: 7px 12px }
+  .tide .readout { display: none }
+  .tide .guide { font-size: clamp(9px, 2.1vw, 13px); white-space: normal; width: max-content; max-width: 93vw }
+  .tide .condition { min-width: 0; font-size: 12px; padding: 10px }
+  .tide .mission { gap: 5px }
+  .tide .mission > div { padding: 9px 12px }
+}
+@media (any-pointer: coarse) {
+  .tide :is(.readout, kbd) { display: none }
+  .tide .pad, .tide .actions {
+    position: absolute;
+    bottom: max(7vh, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .tide .pad {
+    border-radius: 50%;
+    left: var(--edge);
+    width: clamp(82px, 26vmin, 145px);
+    aspect-ratio: 1;
+  }
+  .tide .pad i {
+    width: 41%;
+    border-radius: 50%;
+    aspect-ratio: 1;
+    background: #d5e6f4;
+  }
+  .tide .pad:active i, .tide .actions button:active {
+    background: var(--lime);
+    color: var(--ink);
+  }
+  .tide .actions {
+    gap: 8px;
+    right: var(--edge);
+    align-items: flex-end;
+  }
+  .tide .actions button {
+    width: clamp(44px, 11vmin, 68px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+  }
+  .tide .actions button:last-child {
+    width: clamp(55px, 14vmin, 90px);
+    margin-bottom: 4vh;
+  }
+  .tide :is(.guide, .link) {
+    bottom: max(25vh, 160px);
+    font-size: 12px;
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) {
+  .tide .guide, .tide .link {
+    bottom: 4vh;
+    max-width: 40vw;
+    white-space: normal;
+    text-align: center;
+  }
+}
+@media (max-width: 410px) {
+  .tide .condition svg { display: none }
+  .tide .mission strong { font-size: 13px }
+  .tide .mission small { font-size: 9px }
+}
+.turntable canvas[aria-busy="true"] { opacity: 0 }
+.tide :is(.pulse-tools, .triggers, .vitals, .reticle, .emotes, .impact) { position: absolute }
+.tide :is(.pulse-tools, .triggers, .vitals) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tide :is(.pulse-tools button, .triggers button, .vitals, .emotes button) {
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: var(--hud);
+  box-shadow: var(--depth);
+  font: 800 13px 'Exo 2';
+  min-height: 40px;
+}
+.tide .pulse-tools { right: var(--edge); bottom: max(4vh, env(safe-area-inset-bottom), 10px) }
+.tide .pulse-tools button.selected, .tide .emotes button:is(:focus-visible,:hover) {
+  background: var(--lime);
+  color: var(--ink);
+}
+.tide .vitals {
+  pointer-events: none;
+  left: var(--edge);
+  bottom: calc(max(4vh, env(safe-area-inset-bottom), 10px) + 50px);
+  color: var(--lime);
+}
+.tide .triggers { display: none }
+.tide .impact {
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(ellipse,transparent 43%,#e02c3c);
+  opacity: 0;
+}
+.tide .reticle {
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 2px solid white;
+  box-shadow: 0 0 4px #192033,inset 0 0 2px #192033;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.tide .reticle.tagged { border-color: var(--lime); scale: 1.5 }
+.tide .emotes {
+  --radius: min(32vmin, 136px);
+  inset: 0;
+  background: #090f226e;
+  backdrop-filter: blur(3px);
+}
+.tide .emotes button {
+  position: absolute;
+  left: calc(50% + var(--radius) * sin(45deg * var(--step, 0)));
+  top: calc(50% - var(--radius) * cos(45deg * var(--step, 0)));
+  translate: -50% -50%;
+  gap: 4px;
+  padding: 10px;
+}
+.tide .emotes button:last-child { top: 50%; border-radius: 50% }
+@media (any-pointer: coarse), (max-width: 1100px) {
+  .tide .vitals {
+    top: max(85px, 14vh);
+    bottom: auto;
+    padding: 6px 11px;
+    min-height: 30px;
+  }
+  .tide .pulse-tools { top: max(85px, 14vh); bottom: auto }
+  .tide .pulse-tools button { min-height: 36px; padding: 8px 10px }
+}
+@media (any-pointer: coarse) {
+  .tide .triggers { display: flex }
+  .tide .actions { display: grid; grid-template-columns: repeat(2,auto); place-items: center }
+  .tide .actions button:last-child { margin: 0; width: clamp(44px, 11vmin, 68px) }
+  .tide .triggers { right: calc(var(--edge) + clamp(100px, 22vmin + 12px, 148px)); flex-direction: column; bottom: 7vh }
+  .tide .triggers button { border-radius: 50%; padding: 11px }
+  .tide .guide { max-width: 45vw }
+}
+@media (max-width: 590px) {
+  .tide .bearing { top: max(135px, 21vh) }
+  .tide .guide { max-width: 85vw; white-space: normal }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .tide .guide { display: none }
+  .tide .link { bottom: 4vh }
+}
+.tide [hidden] { display: none !important }
+.pilot {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.pilot summary { cursor: pointer; font-weight: 900; color: var(--lime) }
+.pilot > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
+  gap: 8px 14px;
+}
+.pilot > div label { display: flex; align-items: center; justify-content: space-between }
+.pilot select { background: #1b1939; padding: 7px 4px; border-radius: 8px }
+.pilot .pilot-range input { min-width: 42px }
+.pilot-range { display: grid; grid-template-columns: 100px 1fr 42px; margin: 12px 0; gap: 8px }
+.pilot-range input { accent-color: var(--lime); width: 100% }

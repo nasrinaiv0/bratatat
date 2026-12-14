@@ -4,4 +4,4 @@ Before finishing a task, review `git status` and commit all local project change
 
 Push the commits to the branch for the relevant open pull request. If there is no matching open pull request, use a topic branch and open a pull request against the default branch. Keep unrelated work in separate pull requests.
 
-Verify that the working tree is clean and that the pull request head matches the local commit. Report the commit and pull request link. If anything remains uncommitted or unpushed, or a pull request could not be opened, explain why.
+Check for unpushed commits even when the working tree is clean. Verify that the working tree is clean and that the pull request head matches the local commit. Report the commit and pull request link. If anything remains uncommitted or unpushed, or a pull request could not be opened, explain why.

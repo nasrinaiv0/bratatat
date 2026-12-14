@@ -1,7 +1,6 @@
 import QRCode from 'qrcode'
 import {QrCode,ScanLine,Radio,Copy,UsersRound,Check,Camera} from 'lucide'
 import {cameraInvite} from './invite.js'
-import './party.css'
 
 export const notice='Play stationary in a clear, approved area. Video stays on your phone. The server checks your location while you play and discards each fix.'
 export function choice(icon){
