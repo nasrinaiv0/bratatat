@@ -185,14 +185,14 @@
   .tide .mission strong { font-size: 13px }
   .tide .mission small { font-size: 9px }
 }
-.turntable canvas[aria-busy="true"] { visibility: hidden }
-.tide :is(.loadout, .triggers, .vitals, .reticle, .emotes, .impact) { position: absolute }
-.tide :is(.loadout, .triggers, .vitals) {
+.turntable canvas[aria-busy="true"] { opacity: 0 }
+.tide :is(.pulse-tools, .triggers, .vitals, .reticle, .emotes, .impact) { position: absolute }
+.tide :is(.pulse-tools, .triggers, .vitals) {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.tide :is(.loadout button, .triggers button, .vitals, .emotes button) {
+.tide :is(.pulse-tools button, .triggers button, .vitals, .emotes button) {
   border-radius: 16px;
   padding: 10px 12px;
   background: var(--reflection),var(--plate);
@@ -200,8 +200,8 @@
   font: 800 13px 'Exo 2';
   min-height: 40px;
 }
-.tide .loadout { right: var(--edge); bottom: max(4vh, env(safe-area-inset-bottom), 10px) }
-.tide .loadout button.selected, .tide .emotes button:is(:focus-visible,:hover) {
+.tide .pulse-tools { right: var(--edge); bottom: max(4vh, env(safe-area-inset-bottom), 10px) }
+.tide .pulse-tools button.selected, .tide .emotes button:is(:focus-visible,:hover) {
   background: var(--lime);
   color: var(--ink);
 }
@@ -252,15 +252,11 @@
     padding: 6px 11px;
     min-height: 30px;
   }
-  .tide .loadout { top: max(85px, 14vh); bottom: auto }
-  .tide .loadout button { min-height: 36px; padding: 8px 10px }
+  .tide .pulse-tools { top: max(85px, 14vh); bottom: auto }
+  .tide .pulse-tools button { min-height: 36px; padding: 8px 10px }
 }
 @media (any-pointer: coarse) {
-  .tide .triggers {
-    display: flex;
-    right: var(--edge);
-    bottom: calc(9vh + clamp(58px, 15vmin, 96px));
-  }
+  .tide .triggers { display: flex }
   .tide .actions { display: grid; grid-template-columns: repeat(2,auto); place-items: center }
   .tide .actions button:last-child { margin: 0; width: clamp(44px, 11vmin, 68px) }
   .tide .triggers { right: calc(var(--edge) + clamp(100px, 22vmin + 12px, 148px)); flex-direction: column; bottom: 7vh }

@@ -78,7 +78,7 @@ function detailMap() {
 }
 
 function oceanMesh(level) {
-  const n = [76, 108, 148, 192, 216, 244][level]
+  const n = [60, 108, 148, 192, 216, 244][level]
   const mesh = new PlaneGeometry(2, 2, n, n).rotateX(-Math.PI/2)
   const p = mesh.attributes.position
   // Keep most vertices inside the playable area. Stretch only the outer rim.

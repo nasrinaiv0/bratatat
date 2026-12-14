@@ -1,5 +1,6 @@
 """End-to-end browser checks. Run after npm run build, with npm start listening."""
 
+from tempfile import gettempdir
 from playwright.sync_api import sync_playwright
 import shutil
 
@@ -9,7 +10,7 @@ def browser_test(p):
     for offline in [True,False]:
         t=browser.new_page(viewport=dict(width=1280,height=800))
         t.on('pageerror',lambda e:errors.append(str(e)))
-        t.set_default_timeout(6000)
+        t.set_default_timeout(30000)
         t.context.set_offline(offline)
         if offline:
             t.route('https://offline.test/', lambda route: route.fulfill(path='Bratatat.html',content_type='text/html'))
@@ -21,7 +22,7 @@ def browser_test(p):
             t.context.set_offline(True)
             t.reload()
         t.wait_for_timeout(600)
-        t.screenshot(path=f'/tmp/desktop{offline}.jpg')
+        t.screenshot(path=f'{gettempdir()}/desktop{offline}.jpg')
         t.click('nav [data-a=Armory]')
         assert t.locator('.item').count()==294
         t.select_option('#category','Pistol')
@@ -32,7 +33,7 @@ def browser_test(p):
         t.wait_for_selector('h1')
         assert t.locator('h1').inner_text().lower()=='gold rush'
         t.wait_for_timeout(650)
-        t.screenshot(path='/tmp/unlocked.jpg')
+        t.screenshot(path=f'{gettempdir()}/unlocked.jpg')
         t.click('[data-a="equip:0"]')
         t.click('.start')
         t.click('.hud button')

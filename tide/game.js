@@ -35,7 +35,7 @@ function display(root, icon, pause) {
       <button data-key="KeyC" aria-label="Crouch or dive">${icon(Waves)}</button>
       <button data-key="Space" aria-label="Jump or climb">${icon(ChevronUp, 30)}</button>
     </div>
-    <div class="loadout">
+    <div class="pulse-tools">
       <button data-key="KeyG" aria-label="Emotes" title="Emotes (G)">${icon(Smile,20)}<kbd>G</kbd></button>
       <button data-key="KeyF" aria-label="Toggle pulse" title="Toggle pulse (F)">${icon(Zap,20)}<kbd>F</kbd></button>
       <button data-key="KeyR" aria-label="Reload" title="Reload (R)" hidden>${icon(RotateCw,17)}<span></span></button>
@@ -73,6 +73,7 @@ function display(root, icon, pause) {
       set(energy, game.health.toString())
       hit.style.opacity = game.down ? .95 : game.hurt * 2
       pulse.classList.toggle('selected',game.equipped)
+      pulse.setAttribute('aria-pressed', String(game.equipped))
       triggers.hidden = reticle.hidden = charge.hidden = !game.visible
       reticle.classList.toggle('tagged',game.hit > 0)
       set(rounds, game.reload ? 'Charging' : game.charge ? game.charge + ' / 12' : 'Reload')

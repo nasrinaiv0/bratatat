@@ -154,11 +154,19 @@ function tick(input) {
 }
 actor.reset(3.82, -5.8)
 tick({ interact: true })
-assert.ok(mission.riding && actor.state === 'ride')
+assert.ok(mission.riding && actor.state === 'mount')
+for (let i = 0; i < 35; i++) {
+  const from = actor.position.clone()
+  tick({})
+  assert.ok(actor.position.distanceTo(from) < .13)
+}
+assert.equal(actor.state, 'ride')
 for (let i = 0; i < 80; i++) tick(forward)
 assert.ok(actor.position.z < -9 && splashes.length > 0)
 near(actor.position.y, .08 + .33, .002)
 tick({ interact: true })
+assert.equal(actor.state,'dismount')
+for (let i = 0; i < 35; i++) tick({})
 assert.ok(!mission.riding && actor.swimming)
 for (let i = 0; i < 3; i++) {
   const { x, z } = mission.destination.p

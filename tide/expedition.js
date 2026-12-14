@@ -47,10 +47,12 @@ function skimmer(scene, water, ground, boxes) {
   const p = body.position, v = new Vector3(), deck = new Vector3()
   p.set(3.82, 0, -5.8)
   let yaw = Math.PI, wake = 0
+  const exit = new Vector3(), start = new Vector3()
+  let progress = 0, initialYaw = 0
   const craft = {
-    p, mounted: false,
+    p, mounted: false, transition: '',
     update(dt, time, player, input) {
-      const moving = this.mounted && (input.x || input.z)
+      const moving = this.mounted && !this.transition && (input.x || input.z)
       if (moving) {
         const delta = Math.atan2(input.x, input.z) - yaw
         yaw += clamp(Math.atan2(Math.sin(delta),Math.cos(delta)), -dt * 3.4, dt * 3.4)
@@ -73,9 +75,25 @@ function skimmer(scene, water, ground, boxes) {
       const pitch = clamp(water.height(p.x,p.z - 1,time) - p.y, -0.12, 0.12)
       body.rotation.set(pitch - v.length() * 0.009, yaw, pitch * 0.33, 'YXZ')
       if (this.mounted) {
-        deck.copy(p)
-        deck.y += 0.33
-        player.ride(deck, yaw, dt)
+        deck.set(0,.33,0).applyQuaternion(body.quaternion).add(p)
+        if (this.transition) {
+          // Transfer weight over the gunwale, then settle on the moving deck.
+          const leaving = this.transition === 'dismount'
+          progress = Math.min(1,progress + dt / .58)
+          const t = MathUtils.smoothstep(progress,0,1)
+          deck.lerpVectors(start,leaving ? exit : deck,t)
+          deck.y += Math.sin(t * Math.PI) * .28
+          const spin = Math.atan2(Math.sin(yaw-initialYaw),Math.cos(yaw-initialYaw))
+          player.ride(deck,initialYaw + t * spin,dt,this.transition,t)
+          if (progress === 1) {
+            if (leaving) {
+              player.reset(exit.x,exit.z,yaw)
+              water.splash(exit.x,exit.z,1.1)
+              this.mounted = false
+            } else player.state = 'ride'
+            this.transition = ''
+          }
+        } else player.ride(deck,yaw,dt)
         if (time >= wake && v.lengthSq() > 1) {
           water.splash(p.x - Math.sin(yaw),p.z - Math.cos(yaw),1.2)
           wake = time + 0.14
@@ -83,8 +101,24 @@ function skimmer(scene, water, ground, boxes) {
       }
     },
     toggle(player) {
-      this.mounted = !this.mounted
-      if (!this.mounted) player.reset(p.x + Math.cos(yaw) * 0.91, p.z - Math.sin(yaw) * 0.91)
+      if (this.transition) return
+      if (this.mounted) {
+        // Never unload the passenger inside a pier support or a beach rock.
+        const safe = [1,-1].some(sign => {
+          const x = p.x + sign * Math.cos(yaw), z = p.z - sign * Math.sin(yaw)
+          if (boxes.some(b => x > b.minX-.28 && x < b.maxX+.28 &&
+              z > b.minZ-.28 && z < b.maxZ+.28)) return false
+          const floor = ground(x,z)
+          exit.set(x,floor < -1.25 ? -1.12 : floor,z)
+          return true
+        })
+        if (!safe) return
+      }
+      start.copy(player.position)
+      initialYaw = player.yaw
+      progress = 0
+      this.transition = this.mounted ? 'dismount' : 'mount'
+      this.mounted = true
     },
   }
   return craft
@@ -179,8 +213,8 @@ export function expedition(scene, water, coast, cue) {
       if (!site) return
       const p = player.position
       const atSite = horizontal(site.p,p) < 1.8 && Math.abs(p.y - site.p.y) < 1.5
-      const canRide = horizontal(p,craft.p) < 1.82 && !atSite
-      this.prompt = craft.mounted ? 'Dismount' : atSite ? 'Link relay' : canRide ? 'Ride skimmer' : ''
+      const canRide = horizontal(p,craft.p) < 1.82 && !atSite && Math.abs(p.y - craft.p.y) < 1.8
+      this.prompt = craft.transition ? '' : craft.mounted ? 'Dismount' : atSite ? 'Link relay' : canRide ? 'Ride skimmer' : ''
       if (input.interact) {
         if (craft.mounted || canRide) craft.toggle(player)
         else if (atSite) {

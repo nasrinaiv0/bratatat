@@ -1,4 +1,5 @@
 """Verify all solo scenes, volume persistence and hit feedback in Chromium."""
+from tempfile import gettempdir
 from playwright.sync_api import sync_playwright
 from shutil import which
 
@@ -22,7 +23,7 @@ with sync_playwright() as p:
             page.click('[data-a="mode:2"]')
         page.click('.place')
         page.wait_for_timeout(350)
-        if not i:page.screenshot(path='/tmp/scenes.jpg')
+        if not i:page.screenshot(path=f'{gettempdir()}/scenes.jpg')
         page.click(f'[data-a="scene:{i}"]')
         page.click('.start')
         page.wait_for_selector('#game canvas')
@@ -42,7 +43,7 @@ with sync_playwright() as p:
               }
             }''')
             page.wait_for_function('window.fired')
-            page.screenshot(path='/tmp/impact.jpg')
+            page.screenshot(path=f'{gettempdir()}/impact.jpg')
             assert page.locator('.points').inner_text()=='100'
         page.click('.hud button')
         page.click('dialog .secondary')

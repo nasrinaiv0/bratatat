@@ -68,6 +68,7 @@ with sync_playwright() as p:
         if i:
             page.click('[data-a=roster]')
         page.click(f'[data-a="character:{i}"]')
+        page.wait_for_selector('.turntable canvas[aria-busy=false]')
         assert label in canvas.get_attribute('aria-label')
         # Store names so adding a new first entry leaves existing choices intact.
         assert page.evaluate('JSON.parse(localStorage.bratatat).character') == label

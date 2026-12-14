@@ -1,3 +1,4 @@
+from tempfile import gettempdir
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox'])
@@ -20,7 +21,7 @@ with sync_playwright() as p:
   t.mouse.click(x,y)
   t.wait_for_timeout(850)
  print([page.locator('.hud').inner_text() for page in pages],flush=True)
- t.screenshot(path='/tmp/duel.jpg')
+ t.screenshot(path=f'{gettempdir()}/duel.jpg')
  for page in pages:
   page.wait_for_selector('.rewards',timeout=52000)
   print(page.locator('dialog').inner_text(),flush=True)

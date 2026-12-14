@@ -82,11 +82,11 @@ export function handLayer(model) {
     if (!prop.visible) return
     model.worldToLocal(chest.getWorldPosition(grip))
     const rise = Math.sin(cycle * Math.PI)
-    const angle = lerp(1.05,.33,aim) + rise*.48
+    const angle = lerp(1.05,.075,aim) + rise*.48
     const tilt = lerp(.23,clamp(pitch,-.4,.72),aim) - rise*.52 - kick*.15
     prop.rotation.set(tilt, angle, rise*.41, 'YXZ')
     forward.set(0,0,1).applyQuaternion(prop.quaternion)
-    grip.x -= .156
+    grip.x -= lerp(.156,.114,aim)
     grip.y += lerp(-.093,.09,aim) - rise*.08
     grip.z += lerp(.185,.115,aim) - kick*.045
     right(grip,weight)

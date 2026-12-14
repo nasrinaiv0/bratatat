@@ -62,7 +62,9 @@ function surface(grit, damp, kind) {
   // Use a projected noise field for continuous strata across neighbouring
   // rock meshes. On sand, its lower frequencies define rain puddles.
   material.defines = { [kind]: 1 }
+  material.userData.seconds = { value: 0 }
   material.onBeforeCompile = shader => {
+    shader.uniforms.shoreTime = material.userData.seconds
     shader.uniforms.grit = { value: grit }
     shader.uniforms.damp = damp
     shader.vertexShader = 'varying vec3 vCoast; varying vec2 grainUV;\n' + shader.vertexShader.replace(
@@ -74,7 +76,7 @@ function surface(grit, damp, kind) {
         vCoast = (modelMatrix * coastPoint).xyz;
         grainUV = uv;
         #include <project_vertex>`)
-    shader.fragmentShader = 'varying vec3 vCoast; varying vec2 grainUV; uniform sampler2D grit; uniform float damp;\n' +
+    shader.fragmentShader = 'varying vec3 vCoast; varying vec2 grainUV; uniform sampler2D grit; uniform float damp, shoreTime;\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
         #ifdef BEACH
@@ -88,6 +90,17 @@ function surface(grit, damp, kind) {
           float streak = sin(coord.y * 31. + coarse.g * 4. + marks.g);
           diffuseColor.rgb *= (.61 + .14 * coarse.r + .44 * grains.r +
             .19 * marks.g + streak * .045) * (1. - .43 * wet);
+          if (vCoast.y < 0.) {
+            // Two advected, warped wave fields concentrate light on the lagoon floor.
+            vec2 path = coord * 4.7 + 1.94 * marks.rg;
+            vec2 flow = vec2(.87,-.52)*shoreTime;
+            float ca = sin(path.x + sin(path.y + flow.x) + flow.y);
+            float cb = cos(path.y + cos(path.x*.73 + flow.y) + flow.x);
+            float net = pow(max(0.,1. - abs(ca+cb)*.97),5.);
+            float depth = -vCoast.y;
+            diffuseColor.rgb *= exp(-depth * vec3(.66,.21,.14)) *
+              (1.0 + net * (1.-damp*.72) * smoothstep(.04,.4,depth) * 1.9);
+          }
           float relief = .23 * (1.-.92*wet);
         #elif defined(TREETOPS)
           vec2 coord = grainUV * .18;
@@ -132,7 +145,7 @@ function surface(grit, damp, kind) {
 }
 
 function beach(scene, level, sand) {
-  const segments = [72,96,132,172,196,220][level]
+  const segments = [56,96,132,172,196,220][level]
   const surface = new PlaneGeometry(70, 62, segments, segments)
   surface.rotateX(-Math.PI / 2)
   const positions = surface.attributes.position
@@ -199,8 +212,8 @@ function karsts(scene, level, rock, forest, random) {
         if (plant) tint.lerp(canopy,.37)
         tint.multiplyScalar(.68 + .40 * random())
         colors.push(tint.r,tint.g,tint.b)
-        if (plant && i < segments && j && random() < .56 - .063 * Math.min(level,4)) {
-          const size = Math.min(radius * .24, .74 + random() * 1.76)
+        if (plant && i < segments && j && random() < (level ? .56 - .063 * Math.min(level,4) : .29)) {
+          const size = Math.min(radius * .24, .74 + random() * 1.76) * (level ? 1 : 1.28)
           forest(canopy, cx + x, y, cz + z, size, size * .82, size, a)
         }
       }
@@ -336,6 +349,7 @@ export function createCoast(scene, level) {
   return {
     ground, boxes,
     update(dt,time,rain) {
+      sand.userData.seconds.value = time
       const drying = rain > damp.value ? .48 : .12
       damp.value += (rain - damp.value) * (1 - Math.exp(-drying * dt))
       wind(time,rain)

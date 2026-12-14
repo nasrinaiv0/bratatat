@@ -4,7 +4,7 @@ Choose **Settings → Tidebreak graphics** before starting the mission. `main.js
 
 | Preset | Max megapixels | Shadow map side | Reflection pixels | Mirror cadence | Ocean grid | Wake slots | Rain streaks |
 | --- | ---: | ---: | --- | --- | --- | ---: | ---: |
-| Low | 0.51 | Off | Sky | — | 76 × 76 | 5 | 400 |
+| Low | 0.51 | Off | Sky | — | 60 × 60 | 5 | 400 |
 | Medium | 0.92 | 512 | Sky | — | 108 × 108 | 7 | 600 |
 | High | 1.65 | 1,024 | 384 × 240 | 20 Hz | 148 × 148 | 9 | 800 |
 | Ultra | 2.56 | 2,048 | 640 × 400 | 30 Hz | 192 × 192 | 12 | 1,000 |

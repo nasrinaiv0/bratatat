@@ -103,7 +103,7 @@ void main() {
   vec4 a = texture2D(detail, uv);
   vec4 b = texture2D(detail, point.zx * vec2(.67,.33) - drift*.62 + .063*a.xy);
   float nearby = 1.0 - smoothstep(6.0, 32.0, range);
-  vec2 slope = tilt.xy + (a.rg + b.gr - 1.0) * (.21 + rain*.12);
+  vec2 slope = tilt.xy + (a.rg + b.gr - 1.0) * (.31 + rain*.12);
   if (tilt.z>.002) slope += wake(point.xz);
   if (rain>.01 && nearby>.01)
     slope += rain * nearby * .31 * drops(point.xz * 2.4);
@@ -114,7 +114,7 @@ void main() {
   float facing = clamp(dot(view,n),0.0,1.0);
   // Schlick reflectance for the air / seawater interface.
   float f = .0204 + .9796 * pow(1.0-facing,5.0);
-  vec3 sky = mix(vec3(.92,.87,.75),vec3(.13,.4,.68),sqrt(max(0.0,ray.y)));
+  vec3 sky = mix(vec3(.36,.65,.76),vec3(.035,.235,.48),sqrt(max(0.0,ray.y)));
   sky += pow(max(dot(sun,ray),0.0),10.0) * vec3(.85,.43,.15);
   sky *= vec3(.03,.06,.12) + daylight*(1.0-.52*rain);
 
@@ -129,7 +129,7 @@ void main() {
     }
   #endif
 
-  vec3 water = mix(vec3(.023,.61,.53),vec3(.005,.10,.17),1.0-exp(-depth*.46));
+  vec3 water = mix(vec3(.014,.49,.43),vec3(.003,.068,.145),1.0-exp(-depth*.46));
   water *= light * (.88 + .24*a.a);
   float path = depth / max(.23, facing);
   float alpha = 1.0 - .94*exp(-path*.74);

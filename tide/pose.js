@@ -161,7 +161,9 @@ export function createPose(model, player, support, stepHeight) {
       yaw = player.yaw
     }
     const state = player.state
-    const ride = state === 'ride'
+    const transferring = state === 'mount' || state === 'dismount'
+    const ride = state === 'ride' || transferring
+    const fold = transferring ? Math.sin(Math.PI*progress) : 0
     action = pulse ? 0.5 : Math.max(0, action - dt)
     const gesture = smooth((0.5 - action) / 0.14) * smooth(action / 0.25)
     const traversing = state === 'vault' || state === 'climb'
@@ -201,7 +203,7 @@ export function createPose(model, player, support, stepHeight) {
     const sway = 0.026 * gait * Math.cos((phase - stance / 2) * tau)
     const base = 0.991 + Math.sin(2.55 * time) * 0.004 + lift * 0.032 - 0.064 * gait
     pelvis.set(sway, base - 0.32 * low - 0.65 * slide - compression - 0.24 * reach, -0.11 * low)
-    pelvis.y = ride ? 0.86 + 0.012 * Math.sin(time * 4) : lerp(pelvis.y, 0.91, swim)
+    pelvis.y = ride ? 0.86 + 0.012 * Math.sin(time * 4) - fold * .22 : lerp(pelvis.y, 0.91, swim)
 
     if (weight) {
       pelvis.x = lerp(pelvis.x, 0.023 * crawl.pull, weight)
@@ -214,7 +216,7 @@ export function createPose(model, player, support, stepHeight) {
       const { world, plant, target, normal, sign } = foot
       const cycle = (phase + i * 0.5) % 1
       if (ride) {
-        target.set(sign * 0.16, 0.132, sign * 0.085)
+        target.set(sign * .16, .132 + fold * (.14 + sign * .08), sign * (.085 + fold*.13))
         normal.copy(up)
         world.set(p.x + target.x * cos + target.z * sin, p.y,
           p.z - target.x * sin + target.z * cos)

@@ -30,7 +30,7 @@ function makeProp(model) {
   })
   for (const [mat, pieces] of parts) {
     const finish = mat.clone()
-    finish.map = null
+    finish.map = finish.roughnessMap = null
     const mesh = new Mesh(mergeGeometries(pieces), finish)
     mesh.castShadow = mesh.receiveShadow = true
     prop.add(mesh)

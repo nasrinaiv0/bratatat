@@ -66,7 +66,7 @@ export function createPlayer(model, ground, boxes = []) {
   const pose = createPose(model, player, support, stepHeight)
   let ledge, slide, landing, queue, coyote, previousCrouch, clock
 
-  function reset(x = 0, z = 9) {
+  function reset(x = 0, z = 9, yaw = Math.PI) {
     p.set(x, support(x, z, Infinity, radius), z)
     v.set(0, 0, 0)
     player.swimming = p.y < -1.25
@@ -74,14 +74,14 @@ export function createPlayer(model, ground, boxes = []) {
     player.grounded = !player.swimming
     previousCrouch = false
     player.state = player.swimming ? 'swim' : 'idle'
-    player.yaw = Math.PI
+    player.yaw = yaw
     ledge = null
     slide = landing = queue = coyote = clock = 0
     pose(0, 0, 0, 0, true)
   }
 
-  function ride(position, yaw, dt = 1 / 60) {
-    const mount = player.state !== 'ride'
+  function ride(position, yaw, dt = 1 / 60, state = 'ride', progress = 1) {
+    const mount = !['mount','ride','dismount'].includes(player.state)
     if (mount) {
       ledge = null
       slide = landing = queue = coyote = 0
@@ -91,8 +91,8 @@ export function createPlayer(model, ground, boxes = []) {
     player.yaw = yaw
     p.copy(position)
     player.swimming = player.grounded = false
-    player.state = 'ride'
-    pose(dt, clock, 0, 0, mount)
+    player.state = state
+    pose(dt, clock, 0, progress, mount)
   }
 
   // Only include platforms below the current step height. This also lets

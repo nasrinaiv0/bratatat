@@ -154,6 +154,10 @@ export function createWeather(scene, renderer, level) {
       key.target.position.copy(target)
       key.position.copy(target).addScaledVector(sun, sun.y < 0 ? -44 : 44)
       this.underwater = camera.position.y < -0.05
+      // Below the waterline, distant rays terminate in scattering water.
+      // The sky sphere has no scene fog and would leave a white horizon.
+      sky.visible = !this.underwater
+      scene.background = this.underwater ? scene.fog.color : null
       if (this.underwater) {
         scene.fog.color.set(0x127287).multiplyScalar(0.22 + 0.65 * light)
         scene.fog.density = 0.105

@@ -52,7 +52,7 @@ function palmTrunk(level) {
 
 function palmFronds(level, random) {
   const leaves = geometry()
-  const sections = [7,10,14,17,20][level]
+  const sections = level < 0 ? 4 : [6,10,14,17,20][level]
   const tints = [0x638a2d,0x97ad42,0x496d27,0x7a9835]
   for (let j = 0; j < 14; j++) {
     const a = j * 2.4, sin = Math.sin(a), cos = Math.cos(a)
@@ -64,6 +64,18 @@ function palmFronds(level, random) {
       const r = t * length
       return leaves.add(r * sin + spread * cos, t * (rise - t * 2.22) - droop,
         r * cos - spread * sin, tint, t)
+    }
+    // At the forest edge the individual leaflets cover less than a pixel.
+    // Keep the curved silhouette and wind deformation with a continuous blade.
+    if (level < 0) {
+      for (let i = 0; i <= sections; i++) {
+        const t = i / sections
+        const width = .036 + .49 * Math.sin(t * Math.PI)
+        const k = vertex(t,-width,.12*width,color)
+        vertex(t,width,.32*width,color)
+        if (i) leaves.quad(k - 2,k - 1,k,k + 1)
+      }
+      continue
     }
     const stalk = new Color(0x9c9143)
     for (let i = 0; i <= sections; i++) {
@@ -172,7 +184,7 @@ export function vegetation(scene, level, ground, obstacle, batch, random, canopy
     palms.push([x,z,4 + random() * 5.5,random() * 6.28])
   }
   const fronds = batch(scene,palmFronds(level,random),foliage)
-  const fringe = batch(scene,palmFronds(0,random),foliage,false)
+  const fringe = batch(scene,palmFronds(level < 2 ? -1 : 0,random),foliage,false)
   for (const [x,z,h,yaw] of palms) {
     const base = ground(x,z)
     const y = base - .23
@@ -188,7 +200,7 @@ export function vegetation(scene, level, ground, obstacle, batch, random, canopy
   fringe.build()
 
   const pebbles = batch(scene,new IcosahedronGeometry(1),new MeshStandardMaterial({ roughness: .87 }),false)
-  for (let i = 0; i < 270 + 230 * level; i++) {
+  for (let i = 0; i < (level ? 270 + 230 * level : 105); i++) {
     const x = random() * 48 - 24
     const z = i % 3 ? random() * 18 - 2 : Math.sin(x) * .33 + random() * 1.5
     const r = .018 + .103 * random() ** 3
@@ -199,7 +211,7 @@ export function vegetation(scene, level, ground, obstacle, batch, random, canopy
   const grass = batch(scene,undergrowth(random,false),foliage,false)
   const forest = batch(scene,new IcosahedronGeometry(1),canopy,false)
   const greens = [0x6e9638,0x80a832,0x50803e,0x9bab44,0x4e7636,0x88b983]
-  for (let i = 0; i < 520 + 280 * level; i++) {
+  for (let i = 0; i < (level ? 520 + 280 * level : 300); i++) {
     let x = random() * 53 - 26, z = 1.3 + random() * 23
     if (i < 150) {
       const center = palms[i % palms.length]
@@ -213,6 +225,14 @@ export function vegetation(scene, level, ground, obstacle, batch, random, canopy
     if (Math.abs(x) > 21 || z > 19) forest(0x375633,x,y,z,scale * 1.8,scale * 2.3,scale * 1.8)
     else if (i % 3 === 0) shrubs(color,x,y,z,scale,scale * 1.62,scale,random() * 5)
     else grass(color,x,y,z,scale,scale,scale,random() * 5)
+  }
+  // Low clusters on the lagoon floor, away from relay and pier colliders.
+  // The shared flex attribute lets them sway in the current at no extra draw.
+  for (let i = 0; i < 130 + 50 * level; i++) {
+    const x = random() * 40 - 20, z = -4.5 - random() * 18
+    if (Math.abs(x-7)<1.9 || Math.hypot(x+6,z+10.5)<1.45) continue
+    const size = .18 + .44 * random()
+    grass(i%2 ? 0x1e8b71 : 0x5fb395, x,ground(x,z)-.01,z,size,2.25*size,size,random()*6)
   }
   shrubs.build()
   grass.build()
