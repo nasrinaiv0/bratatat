@@ -9,6 +9,7 @@ const types = {
   woff2: 'font/woff2',
   png: 'image/png',
   webp: 'image/webp',
+  glb: 'model/gltf-binary',
   webmanifest: 'application/manifest+json',
 }
 const server = http.createServer((req, res) => {

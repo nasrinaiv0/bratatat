@@ -5,6 +5,7 @@ import { asset } from './assets.js'
 import '@fontsource/exo-2/latin-900-italic.css'
 import '@fontsource/exo-2/latin-800.css'
 import './style.css'
+import './tide/game.css'
 import {
   createElement,
   Gamepad2,
@@ -35,6 +36,7 @@ import {
   Radio,
   Flame,
   MapPin,
+  Waves,
 } from 'lucide'
 import { crest, finish as colorFinish } from './finishes.js'
 import { arena } from './arena.js'
@@ -48,6 +50,7 @@ const icon = (shape, size = 22) => {
   svg.setAttribute('stroke-width', 2.4)
   return svg.outerHTML
 }
+const presets = ['Low', 'Medium', 'High', 'Ultra', 'Extreme', 'Cinematic']
 const state = {
   coins: 1250,
   rating: 1000,
@@ -65,6 +68,8 @@ const state = {
   ...readSave(),
 }
 if (!roster.includes(state.character)) state.character = roster[0]
+if (!Number.isInteger(state.graphics) || !presets[state.graphics])
+  state.graphics = matchMedia('(pointer: coarse)').matches ? 1 : 2
 function readSave() {
   try {
     return JSON.parse(localStorage.getItem('bratatat') || '{}')
@@ -222,7 +227,7 @@ function badge(n) {
 }
 const coin = '<i class="coin">ϟ</i>'
 let page = 'Play',
-  mode = 0,
+  mode = new URLSearchParams(location.search).get('mode') === 'tidebreak' ? 3 : 0,
   cat = 'All',
   quality = 'All',
   onlyOwned = false,
@@ -232,7 +237,8 @@ let page = 'Play',
   modal = '',
   cameraStream = null,
   requestId = 0
-const modes = ['Drone Rush', 'Online Duel', 'Practice']
+const modes = ['Drone Rush', 'Online Duel', 'Practice', 'Tidebreak']
+const tideHelp = 'Link the shore, pier and underwater relays as Volt. Drag to look. Use WASD to move, Shift to sprint, Ctrl to walk and Space to jump or climb. Hold C to crouch or dive. Press C while sprinting to slide. E links relays and boards or leaves the skimmer. Q sends a survey pulse. On touch, use the left pad and the on-screen actions.'
 function header() {
   return `<header><button class="brand" data-a="Play" aria-label="Bratatat home"><i></i>BRATATAT</button>
  <nav>${[Gamepad2, Boxes, Trophy]
@@ -268,10 +274,11 @@ function lobby() {
   if (!quick.includes(g.id)) quick[3] = g.id
   return `<div class="lobby">
  <button class="profile" data-a="Ranks">${badge(rank())}<div><strong>${ranks[rank()]}</strong>${starRow()}<small>${state.rating.toLocaleString('en-US')} MMR</small></div>${icon(ChevronRight, 17)}</button>
- ${mode === 1 ? '' : `<button class="place" data-a="locations" aria-label="Choose arena">${icon(MapPin, 19)}<span><small>ARENA</small><strong>${state.camera ? 'Camera' : locations[state.scene][1]}</strong></span>${icon(ChevronDown, 16)}</button>`}
+ ${mode === 3 ? `<button class="place" data-a="settings">${icon(Waves, 19)}<span><small>3D GRAPHICS</small><strong>${presets[state.graphics]}</strong></span>${icon(Settings, 16)}</button>` : mode === 1 ? '' : `<button class="place" data-a="locations" aria-label="Choose arena">${icon(MapPin, 19)}<span><small>ARENA</small><strong>${state.camera ? 'Camera' : locations[state.scene][1]}</strong></span>${icon(ChevronDown, 16)}</button>`}
+ ${mode === 0 ? `<button class="explore" data-a="explore">${icon(Waves, 19)} Tidebreak <b>3D</b></button>` : ''}
  <div class="display">
    <div class="turn-hint">
-     <button data-a="roster" aria-label="Choose character, ${state.character}">${state.character}${icon(ChevronDown, 16)}</button>
+     ${mode === 3 ? `<button data-a="modes">Volt • Tidebreak${icon(ChevronDown, 16)}</button>` : `<button data-a="roster" aria-label="Choose character, ${state.character}">${state.character}${icon(ChevronDown, 16)}</button>`}
      <span>${icon(RotateCw, 16)} Drag to rotate</span>
    </div>
  </div>
@@ -282,7 +289,7 @@ function lobby() {
  <div class="slots">${quick.map((id) => `<button aria-label="Equip ${collection[id].name}" style="--t:${collection[id].color}" class="slot ${id === g.id ? 'selected' : ''}" data-a="equip:${id}">${weapon(collection[id])}</button>`).join('')}
  <button aria-label="View armory" class="all" data-a="Armory">${icon(LayoutGrid, 26)}</button></div></div>
  <div class="launch">
- <button class="selector" data-a="modes"><img src="${asset('drone')}" alt=""><div><small>${mode === 1 ? '1V1 • ONLINE' : mode === 2 ? 'SOLO • UNRANKED' : 'SOLO • SURVIVAL'}</small><strong>${modes[mode]}</strong></div>${icon(ChevronDown)}</button>
+ <button class="selector" data-a="modes"><img src="${asset('drone')}" alt=""><div><small>${mode === 3 ? 'VOLT • THIRD PERSON' : mode === 1 ? '1V1 • ONLINE' : mode === 2 ? 'SOLO • UNRANKED' : 'SOLO • SURVIVAL'}</small><strong>${modes[mode]}</strong></div>${icon(ChevronDown)}</button>
  <button class="primary start" data-a="start">${icon(Play, 30)} Play</button></div>
  </div>`
 }
@@ -349,7 +356,7 @@ function render() {
   if (page === 'Play') {
     const display = $('.display')
     const gun = collection[state.gun]
-    if (showCharacter(display, state.character, gun)) return
+    if (showCharacter(display, mode === 3 ? 'Volt' : state.character, gun)) return
     // Preserve the existing swipeable artwork on browsers without WebGL 2.
     display.innerHTML = `<div class="float">${weapon(gun, 'hero')}</div>`
     let x
@@ -381,7 +388,7 @@ function close() {
     round?.resume()
   }
   if (modal === 'queue') disconnect()
-  if (modal === 'camera') requestId++
+  if (modal === 'camera' || modal === 'loading') requestId++
   modal = ''
   dialog.close()
 }
@@ -399,7 +406,8 @@ function settings() {
           `<button class="option" data-a="${key}" aria-pressed="${state[key]}">${icon(ico)}${title}<i class="switch"></i></button>`,
       )
       .join('') +
-      `<label class="volume">Volume<input type="range" min="0" max="100" value="${state.volume}"><span>${state.volume}%</span></label><p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
+      `<label class="graphics">Tidebreak graphics<select aria-label="Tidebreak graphics">${presets.map((label, i) => `<option value="${i}" ${state.graphics === i ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+      <label class="volume">Volume<input type="range" min="0" max="100" value="${state.volume}"><span>${state.volume}%</span></label><p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
   )
 }
 dialog.addEventListener('input', (e) => {
@@ -411,6 +419,11 @@ dialog.addEventListener('input', (e) => {
 })
 dialog.addEventListener('change', (e) => {
   if (e.target.type === 'range') cue('tap')
+  if (e.target.matches('.graphics select')) {
+    state.graphics = Number(e.target.value)
+    save()
+    if (mode === 3 && page === 'Play') render()
+  }
 })
 function equip(id) {
   if (!state.owned.includes(id)) return
@@ -462,8 +475,58 @@ function failed(reason) {
     `<p>${reason} Your rating is unchanged.</p><button class="primary wide" data-a="start">Find match</button><button class="secondary wide" data-a="home">Lobby</button>`,
   )
 }
+async function startExpedition() {
+  const id = ++requestId
+  pop(
+    'loading',
+    'Tidebreak',
+    '<p>Loading Volt and the lagoon…</p><button class="secondary wide" data-a="close">Cancel</button>',
+    false,
+  )
+  try {
+    const { loadVolt, startTide } = await import('./tide/game.js')
+    if (id !== requestId) return
+    const model = await loadVolt()
+    if (id !== requestId) return
+    dialog.close()
+    modal = ''
+    $('.turntable canvas')?.remove()
+    main.hidden = true
+    round = startTide({
+      root: $('#game'),
+      model,
+      state,
+      icon,
+      pause,
+      cue,
+      finish(time) {
+        home()
+        cue('win')
+        pop(
+          'relays',
+          'Signal restored',
+          `<p>Volt linked all three relays in ${time.toFixed(1)} seconds.</p><button class="primary wide" data-a="start">Play again</button><button class="secondary wide" data-a="home">Lobby</button>`,
+        )
+      },
+    })
+  } catch (error) {
+    if (id !== requestId) return
+    console.error(error)
+    const root = $('#game')
+    root.hidden = true
+    root.className = ''
+    root.replaceChildren()
+    home()
+    pop(
+      'unavailable',
+      'Tidebreak unavailable',
+      '<p>Check that WebGL 2 is available and the game assets have loaded.</p><button class="primary wide" data-a="mode:0">Return to Drone Rush</button>',
+    )
+  }
+}
 async function start() {
   home()
+  if (mode === 3) return startExpedition()
   if (state.camera) {
     const id = ++requestId
     pop(
@@ -494,7 +557,7 @@ async function start() {
     return pop(
       'local',
       'Online duel',
-      '<p>This download supports Drone Rush and Practice. Open the hosted game to play against another person.</p><button class="primary wide" data-a="mode:0">Select Drone Rush</button>',
+      '<p>This download supports Drone Rush, Practice and Tidebreak. Open the hosted game to play against another person.</p><button class="primary wide" data-a="mode:0">Select Drone Rush</button>',
     )
   }
   if (!navigator.onLine) return failed('Reconnect to play online.')
@@ -553,7 +616,7 @@ function pause() {
   pop(
     mode === 1 ? 'leave' : 'paused',
     mode === 1 ? 'Leave duel?' : 'Paused',
-    `<p>${mode === 1 ? 'The timer is still running. Leaving cancels the match.' : 'Tap or hold on a drone to fire. Press R or tap the charge counter to reload.'}</p><button class="primary wide" data-a="close">Resume</button><button class="secondary wide" data-a="home">Leave match</button>`,
+    `<p>${mode === 3 ? tideHelp : mode === 1 ? 'The timer is still running. Leaving cancels the match.' : 'Tap or hold on a drone to fire. Press R or tap the charge counter to reload.'}</p><button class="primary wide" data-a="close">Resume</button><button class="secondary wide" data-a="home">Leave match</button>`,
   )
 }
 function finish({
@@ -676,7 +739,7 @@ function act(action) {
       pop(
         'help',
         'How to play',
-        '<p>Tap or hold on drones to fire. On desktop, move to aim and click or hold Space. Reload with R or the charge counter.</p><p>Destroy drones before their rings fill. Each escape costs a shield in Drone Rush. Chain quick hits for up to 5× points. Green drones restore a heart. Blue shields absorb extra hits. Watch for a boss every fifth wave.</p><p>Earn 5 XP per drone, 10 per cleared wave and 50 per duel win. Practice is unranked.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
+        `<h3>Tidebreak</h3><p>${tideHelp}</p><h3>Drone Rush</h3><p>Tap or hold on drones to fire. On desktop, move to aim and click or hold Space. Reload with R or the charge counter. Move with WASD or arrows, sprint with Shift and jump with J. On touch, drag the pad and tap the jump button.</p><p>Destroy drones before their rings fill. Each escape costs a shield in Drone Rush. Chain quick hits for up to 5× points. Green drones restore a heart. Blue shields absorb extra hits. Watch for a boss every fifth wave.</p><p>Earn 5 XP per drone, 10 per cleared wave and 50 per duel win. Practice is unranked.</p><button class="secondary wide" data-a="settings">Back to settings</button>`,
       )
       break
     case 'sound':
@@ -730,7 +793,7 @@ function act(action) {
         modes
           .map(
             (name, i) =>
-              `<button class="option mode ${mode === i ? 'on' : ''}" data-a="mode:${i}">${icon([Crosshair, Swords, Shield][i], 27)}<div><strong>${name}</strong><small>${['Solo • Survive endless waves', 'Online • 45-second live duel', 'Solo • Unlimited shields, no rewards'][i]}</small></div>${mode === i ? icon(Check) : ''}</button>`,
+              `<button class="option mode ${mode === i ? 'on' : ''}" data-a="mode:${i}">${icon([Crosshair, Swords, Shield, Waves][i], 27)}<div><strong>${name}</strong><small>${['Solo • Survive endless waves', 'Online • 45-second live duel', 'Solo • Unlimited shields, no rewards', '3D • Explore the lagoon as Volt'][i]}</small></div>${mode === i ? icon(Check) : ''}</button>`,
           )
           .join(''),
       )
@@ -744,6 +807,10 @@ function act(action) {
       requestId++
       state.camera = false
       save()
+      start()
+      break
+    case 'explore':
+      mode = 3
       start()
       break
     case 'start':
@@ -797,7 +864,8 @@ $('#particles').innerHTML = Array.from(
   () =>
     `<i style="left:${Math.random() * 100}%;animation-delay:-${Math.random() * 12}s;animation-duration:${6 + Math.random() * 7}s"></i>`,
 ).join('')
-render()
+if (mode === 3) start()
+else render()
 if (
   !window.brAssets &&
   location.protocol !== 'file:' &&
