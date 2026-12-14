@@ -4,30 +4,24 @@ Run from the repository root. Install Node 22.12+ or 24 and run `npm ci`.
 Use an official stable Blender distribution with Cycles, NumPy and the
 glTF exporter. No interactive viewport or third-party Blender add-on is required.
 
-### Install Blender on Linux x64
+## Install Blender on Linux x64
 
-This build targets the stable 5.3.1 patch of the requested 5.3 series.
-The following commands install a portable copy without changing the
-system Blender or shell startup files. Verify the checksum before extraction.
+The portable installer pins Blender 5.3.1 Stable and checks the
+[official SHA-256](https://download.blender.org/release/Blender5.3/blender-5.3.1.sha256)
+before extraction. It refuses to replace an existing installation.
+Run this once with Bash, curl, XZ, GNU tar and coreutils installed.
 
 ```sh
-release=https://download.blender.org/release/Blender5.3
-archive=blender-5.3.1-linux-x64.tar.xz
-mkdir -p "$HOME/.local/opt"
-curl -fL "$release/$archive" -o "$HOME/.local/opt/$archive"
-(cd "$HOME/.local/opt" && \
-  printf '%s  %s\n' 32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe "$archive" | sha256sum --check - && \
-  tar -xf "$archive")
-export PATH="$HOME/.local/opt/blender-5.3.1-linux-x64:$PATH"
+binary="$(bash tools/blender/install-linux.sh "$HOME/.local/opt")"
+export PATH="$(dirname "$binary"):$PATH"
 blender --version
 ```
 
-If the distribution host is unavailable, use the same release under
-`https://mirrors.dotsrc.org/blender/release/Blender5.3` or
-`https://ftp.halifax.rwth-aachen.de/blender/release/Blender5.3`.
-Both published checksum lists agree. For other systems or newer stable
-releases, use the official [Blender downloads](https://www.blender.org/download/)
-and the checksum for that platform and release.
+For an offline install, add the path to the official Linux x64 tar.xz as
+a second argument. For other platforms use the appropriate stable
+[Blender distribution](https://www.blender.org/download/) and checksum.
+For NVIDIA systems see the
+[GPU verification workflow and setup](../../docs/GPU_CAPABILITIES.md).
 
 ## Build the model
 
@@ -45,11 +39,15 @@ python tools/blender/volt.py
 ```
 
 Both commands regenerate `public/volt.glb` and write the editable
-`../Volt.blend` outside the web bundle. Append `-- /absolute/path/Volt.blend`
+`../Volt.blend` outside the web bundle. The repository also includes
+a prebuilt master at `art/Volt.blend`. Append `-- /absolute/path/Volt.blend`
 to choose another master destination. Existing outputs are overwritten.
 Rebuild the app after changing the GLB.
 
-In Blender, `Volt_Master` exposes the ring topology and subdivision modifier.
+In Blender, `Volt_Master` retains editable ring topology. The
+`Volt | Armor refinement` Geometry Nodes group switches subdivision levels
+using Is Viewport. Level 1 keeps the viewport light and level 2 adds detail
+in Cycles renders. The exported game meshes bypass this modifier.
 The two lower-resolution meshes and collision envelope are hidden in the
 Outliner. The GLB contains `Volt_LOD0`, `Volt_LOD1`, and `COL_Volt`. The
 skinned character is approximately 1.82 m tall and faces +Z in glTF. The
@@ -103,11 +101,11 @@ blender -b ../Volt.blend --python-exit-code 1 --python tools/blender/render.py -
 python tools/blender/render.py --blend ../Volt.blend --device cpu --threads 3 --height 360 --output-dir ../renders
 ```
 
-The script renders the editable master from the front, side, rear and
-three-quarter angles under the same studio lights. Cycles uses **up to
+The script renders the editable master from the front, side, rear,
+three-quarter and top angles under the same studio lights. Cycles uses **up to
 500 samples per pixel**, with a minimum of 32 and an adaptive noise threshold
 of 0.01. The actual count varies by pixel. Set `--view front` for one angle or
-omit `--view` for all four. `Volt-renders.json` records the Blender version,
+omit `--view` for all five. `Volt-renders.json` records the Blender version,
 selected backend, devices, sampling limits, denoiser settings, resolution,
 probe duration and per-view times. Use a fresh directory for each comparison.
 

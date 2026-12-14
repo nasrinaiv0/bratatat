@@ -1,0 +1,82 @@
+name: Titan NVIDIA validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      authorized:
+        description: I approve the cost of one GPU job lasting up to 30 minutes
+        type: boolean
+        default: false
+        required: true
+      backend:
+        description: Required Cycles device
+        type: choice
+        options: [optix, cuda]
+        default: optix
+        required: true
+      all_views:
+        description: Render five 1600px views instead of one 768px benchmark
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: titan-gpu
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    # Repository variables must be set by a runner admin. No user-supplied refs or runner labels.
+    if: >-
+      inputs.authorized && github.ref_protected &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.TITAN_GPU_GROUP != '' && vars.TITAN_GPU_LABEL != ''
+    environment: titan-gpu
+    runs-on:
+      group: ${{ vars.TITAN_GPU_GROUP }}
+      labels: ${{ vars.TITAN_GPU_LABEL }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the NVIDIA driver before setup
+        run: |
+          test "$(uname -sm)" = 'Linux x86_64'
+          nvidia-smi -L
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Install checksum-verified Blender and locked dependencies
+        run: |
+          blender="$(bash tools/blender/install-linux.sh "$RUNNER_TEMP/titan-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")"
+          echo "BLENDER=$blender" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build the editable master from this commit
+        run: |
+          "$BLENDER" -b --factory-startup --disable-autoexec --python-exit-code 1 \
+            --python tools/blender/volt.py -- "$RUNNER_TEMP/Volt.blend"
+      - name: Probe both NVIDIA backends and measure the selected one
+        env:
+          BACKEND: ${{ inputs.backend }}
+          ALL_VIEWS: ${{ inputs.all_views }}
+        run: |
+          options=()
+          if [[ "$ALL_VIEWS" == true ]]; then options+=(--all-views); fi
+          python3 tools/blender/gpu_verify.py --blender "$BLENDER" --backend "$BACKEND" \
+            --blend "$RUNNER_TEMP/Volt.blend" --output "$RUNNER_TEMP/titan-results" "${options[@]}"
+      - name: Retain evidence including failed probe logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: titan-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/titan-results/
+          if-no-files-found: warn
+          retention-days: 5
