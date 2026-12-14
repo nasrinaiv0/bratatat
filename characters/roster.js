@@ -1,8 +1,5 @@
 import { group, materials } from './parts.js'
-import { helmet } from './helmet.js'
-import { torso } from './torso.js'
-import { legs } from './legs.js'
-import { arms } from './arms.js'
+import { operator } from './operators.js'
 import { cloak } from './cloaks.js'
 import { leader } from './leaders.js'
 import { specialist } from './specialists.js'
@@ -13,60 +10,49 @@ import { titan } from './titans.js'
 import { android } from './androids.js'
 import { drone } from './drones.js'
 
-// Operators share a pose and attachment points, with individual suits,
-// silhouettes, visors and equipment.
-const suits = {
-  Volt: {},
-  Ghost: { red: 'violet', wine: 'armor', cyan: 'purple', steel: 'violet' },
-  Nova: { red: 'green', wine: 'green', armor: 'white', cyan: 'mint', steel: 'silver' },
-  Bulwark: { red: 'amber', wine: 'steel', cyan: 'orange', armor: 'steel' },
-  Glitch: { red: 'teal', wine: 'armor', cyan: 'aqua', steel: 'teal' },
-  Echo: { red: 'blue', wine: 'cobalt', cyan: 'azure', armor: 'cobalt', steel: 'white' },
-  Pyra: { cyan: 'orange', steel: 'amber' },
-  Frost: { red: 'ice', wine: 'blue', cyan: 'azure', armor: 'white', steel: 'blue', suit: 'cobalt' },
-  Rift: { red: 'pink', wine: 'violet', cyan: 'magenta', steel: 'pink' },
-  Sol: { red: 'gold', wine: 'blue', armor: 'cobalt', steel: 'gold', cyan: 'azure' },
+const colors = {
+  Bratatat: ['red', 'orange'],
+  Volt: ['red', 'cyan'],
+  Ghost: ['violet', 'purple'],
+  Nova: ['green', 'mint'],
+  Bulwark: ['amber', 'orange'],
+  Glitch: ['teal', 'aqua'],
+  Echo: ['blue', 'azure'],
+  Pyra: ['red', 'orange'],
+  Frost: ['ice', 'azure'],
+  Rift: ['pink', 'magenta'],
+  Sol: ['gold', 'azure'],
 }
+
 export const mechs = ['Titan Guardian', 'Mini Titan', 'Colossus']
 export const groups = {
-  Operators: Object.keys(suits),
+  Operators: Object.keys(colors).slice(1),
   'Robots & mechs': ['Robotic Soldier', 'Elite Android', ...mechs],
   Drones: ['Recon Drone', 'Assault Drone', 'Shield Drone', 'Medic Drone', 'Heavy Drone'],
 }
-export const roster = Object.values(groups).flat()
+export const roster = ['Bratatat', ...Object.values(groups).flat()]
 
-export function poseFor(name, face) {
+export function poseFor(name, texture) {
   if (groups.Drones.includes(name)) return drone(name)
   if (name === 'Robotic Soldier' || name === 'Elite Android') return android(name)
-  const root = group()
-  if (!suits[name]) {
+  if (mechs.includes(name)) {
+    const root = group()
     root.add(mechBody(), mechLegs())
     if (name !== 'Mini Titan') root.add(mechArms())
     return titan(name, root)
   }
-  const body = group(root)
-  body.add(torso(), arms(), legs())
-  if (['Nova', 'Glitch', 'Pyra', 'Frost', 'Rift'].includes(name))
-    body.scale.set(0.84, 1, 0.9)
-  if (name === 'Bulwark') body.scale.set(1.23, 1, 1.13)
-  const palette = new Map(Object.entries(suits[name]).map(([from, to]) =>
-    [materials[from], materials[to]],
-  ))
-  body.traverse((part) => {
-    if (palette.has(part.material)) part.material = palette.get(part.material)
-  })
-  if (name === 'Volt') root.add(helmet(face))
-  else if (['Ghost', 'Rift', 'Frost'].includes(name)) cloak(name, root, face)
-  else if (['Pyra', 'Glitch', 'Sol'].includes(name)) leader(name, root, face)
-  else specialist(name, root, face)
+  const root = operator(name, texture)
+  if (['Ghost', 'Rift', 'Frost'].includes(name)) cloak(name, root)
+  if (['Pyra', 'Glitch', 'Sol'].includes(name)) leader(name, root)
+  if (['Echo', 'Bulwark'].includes(name)) specialist(name, root)
   return root
 }
 
 export function tintProp(name, gun) {
   if (gun.id === 0) {
-    const palette = suits[name] || {}
-    materials.paint.color.copy(materials[palette.red || 'red'].color)
-    materials.glow.emissive.copy(materials[palette.cyan || 'cyan'].emissive)
+    const [paint, glow] = colors[name] || colors.Volt
+    materials.paint.color.copy(materials[paint].color)
+    materials.glow.emissive.copy(materials[glow].emissive)
   } else {
     materials.paint.color.setStyle(`hsl(${gun.h}, 82%, 58%)`)
     materials.glow.emissive.setStyle(`hsl(${gun.skin ? gun.accent : gun.h}, 100%, 63%)`)

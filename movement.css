@@ -1,0 +1,75 @@
+#game .landscape {
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  will-change: transform;
+}
+#game .tip {
+  pointer-events: none;
+}
+#game .joystick,
+#game .jump {
+  display: none;
+}
+@media (any-pointer: coarse) {
+  #game .joystick,
+  #game .jump {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--reflection), #0e0e2699;
+    box-shadow: var(--depth);
+    touch-action: none;
+    -webkit-touch-callout: none;
+  }
+  #game .joystick {
+    width: clamp(78px, 24vmin, 126px);
+    aspect-ratio: 1;
+    left: max(4%, env(safe-area-inset-left));
+    bottom: max(4%, env(safe-area-inset-bottom));
+  }
+  #game .joystick i {
+    width: 42%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: var(--reflection), #f1f1ff88;
+    box-shadow: var(--depth);
+  }
+  #game .joystick:active i,
+  #game .jump:active {
+    background-color: var(--lime);
+    color: var(--ink);
+  }
+  #game .jump {
+    right: calc(4% + 164px);
+    bottom: 5%;
+    width: 56px;
+    height: 56px;
+  }
+  #game .tip {
+    font-size: 12px;
+    text-align: center;
+    white-space: normal;
+    width: max-content;
+    max-width: min(86%, 310px);
+  }
+}
+@media (any-pointer: coarse) and (max-width: 680px),
+  (any-pointer: coarse) and (max-height: 500px) {
+  #game .jump {
+    width: 44px;
+    height: 44px;
+    right: calc(4% + 108px);
+  }
+}
+@media (any-pointer: coarse) and (orientation: portrait) {
+  #game .tip {
+    bottom: max(16%, 115px);
+  }
+}
+@media (any-pointer: coarse) and (orientation: landscape) {
+  #game .tip {
+    max-width: 33%;
+  }
+}

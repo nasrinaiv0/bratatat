@@ -1912,6 +1912,22 @@ dialog:has(.roster) {
   background: var(--portraits) no-repeat;
   background-size: 500% 400%;
 }
+.roster .featured {
+  width: 100%;
+  flex-direction: row;
+  gap: 16px;
+  padding: 6px;
+  font: italic 900 clamp(19px, 3vw, 26px) 'Exo 2', sans-serif;
+  text-transform: uppercase;
+}
+.roster .featured i {
+  width: min(35%, 14vh, 140px);
+  aspect-ratio: 5 / 4;
+  border-radius: 10px;
+  /* Frame the front portrait in the 1536×1024 turnaround sheet. */
+  background-size: 426.67% auto;
+  background-position: 10% top;
+}
 @media (max-width: 650px) {
   dialog:has(.roster) {
     padding: 24px 14px;

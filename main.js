@@ -56,7 +56,7 @@ const state = {
   wins: 0,
   owned: [0, 1, 2, 3, 4, 5, 6],
   gun: 0,
-  character: 'Volt',
+  character: roster[0],
   scene: 0,
   volume: 72,
   sound: true,
@@ -64,7 +64,7 @@ const state = {
   camera: false,
   ...readSave(),
 }
-if (!roster.includes(state.character)) state.character = 'Volt'
+if (!roster.includes(state.character)) state.character = roster[0]
 function readSave() {
   try {
     return JSON.parse(localStorage.getItem('bratatat') || '{}')
@@ -246,17 +246,20 @@ function header() {
  <button class="square" aria-label="Settings" data-a="settings">${icon(Settings)}</button></div></header>`
 }
 function characterPicker() {
-  // The local thumbnail sheet has five columns and four rows in roster order.
+  const featured = `<button class="featured" data-a="character:0" aria-pressed="${state.character === roster[0]}">
+    <i style="background-image:url('${asset('bratatat')}')"></i>${roster[0]}</button>`
+  // The 5×4 portrait sheet excludes the featured hero.
   const sections = Object.entries(groups).map(([title, names]) => {
     const options = names.map((name) => {
       const id = roster.indexOf(name)
+      const tile = id - 1
       return `<button data-a="character:${id}" aria-pressed="${name === state.character}">
-        <i style="background-position:${id % 5 * 25}% ${Math.floor(id / 5) * 100 / 3}%"></i>${name}</button>`
+        <i style="background-position:${tile % 5 * 25}% ${Math.floor(tile / 5) * 100 / 3}%"></i>${name}</button>`
     })
     return `<h3>${title}</h3><div>${options.join('')}</div>`
   })
   pop('roster', 'Choose character',
-    `<div class="roster" style="--portraits:url('${asset('portraits')}')">${sections.join('')}</div>`)
+    `<div class="roster" style="--portraits:url('${asset('portraits')}')">${featured}${sections.join('')}</div>`)
 }
 function lobby() {
   const g = collection[state.gun],

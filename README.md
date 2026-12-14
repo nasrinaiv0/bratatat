@@ -12,7 +12,9 @@ A first-person arcade drone game for touch and desktop. Seven original loadouts 
 
 ## Character lobby
 
-Select the name under the model to choose from ten operators, five robots and mechs, and five drones. Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.
+New players start with **Bratatat**, a human hero with realistic proportions, red and white armor and a glowing orange chest core. Select the name under the model to open the 21-character roster. Bratatat has a separate entry above the original ten operators, five robots and mechs, and five drones. The game saves your choice by name, so returning players keep their selected character.
+
+Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.
 
 Character selection is cosmetic, saves on this device and applies to the lobby. Matches remain first person. The operators share a two-handed pose and a stylized blaster. Its default colors match each suit and other loadouts tint it. Robots, mechs and drones have their own equipment. The 3D viewer requires WebGL 2. Browsers without it retain the swipeable weapon artwork.
 
@@ -32,7 +34,7 @@ This is a casual multiplayer implementation. The server coordinates match timing
 
 With the server running on port 3000, Python Playwright and Chromium installed, run `npm test` for offline loading, unlocking, persistence, pause, waves, boss and results. Run `python tests/duel.py` against an empty queue for a real-time two-browser duel. The browser tests use local Chromium. Third-party notices for Three.js and the included fonts and icons are in public/credits.txt.
 
-Run `python tests/rotation.py` for a full turn, mouse, touch and keyboard input, all 20 character selections, saved selection, navigation, and the fallback when WebGL 2 is unavailable.
+Run `python tests/rotation.py` to check the default hero, a full turn, mouse, touch and keyboard input, all 21 character selections, saved selection, navigation, and the fallback when WebGL 2 is unavailable.
 
 Run `python tests/mobile.py` to check a simulated camera, stream cleanup, settings, matchmaking cancellation, and hit targets across eight viewport sizes. This does not verify camera hardware or permissions on a physical phone. The standalone test supplies the downloaded HTML as the sole response while the browser is offline.
 

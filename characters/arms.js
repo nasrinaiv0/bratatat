@@ -131,12 +131,12 @@ function blaster(prop) {
   }
 }
 
-export function arms() {
+export function arms(attachArm = arm) {
   const root = group()
   const prop = group(root, [3, 115, 28], [0, -0.24, -0.23])
   blaster(prop)
   gloves(prop)
-  arm(root, -1, prop.localToWorld(new Vector3(-15, -9, 1)))
-  arm(root, 1, prop.localToWorld(new Vector3(23, -7, -2)))
+  attachArm(root, -1, prop.localToWorld(new Vector3(-15, -9, 1)))
+  attachArm(root, 1, prop.localToWorld(new Vector3(23, -7, -2)))
   return root
 }

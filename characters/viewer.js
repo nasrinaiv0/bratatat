@@ -7,22 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asset } from '../assets.js'
 import { group, materials } from './parts.js'
 import { mechs, poseFor, tintProp } from './roster.js'
-
-// Each tile is one front view, ordered left to right and top to bottom.
-const faces = ['Glitch', 'Nova', 'Pyra', 'Frost', 'Echo', 'Sol']
-
-function portrait(name, redraw) {
-  const tile = faces.indexOf(name)
-  if (tile < 0 && name !== 'Volt') return null
-  const file = tile < 0 ? 'volt-face' : 'faces'
-  const texture = new TextureLoader().load(asset(file), redraw)
-  texture.colorSpace = SRGBColorSpace
-  if (tile >= 0) {
-    texture.repeat.set(1 / 3, 1 / 2)
-    texture.offset.set((tile % 3) / 3, tile < 3 ? 0.5 : 0)
-  }
-  return texture
-}
+import { suitTextures } from './operators.js'
 
 // Mottled finish and small scratches shared across the hard surfaces.
 function patina() {
@@ -99,7 +84,9 @@ function createViewer() {
   for (const material of shared) {
     if (!material.emissive.getHex()) material.map = material.roughnessMap = map
   }
-  let active, character, face
+  const textures = new Map()
+  const loader = new TextureLoader()
+  let selection, character
   scene.add(new HemisphereLight(0xfff7ff, 0xd4c6ff, 1.25))
   function light(color, power, x, y, z) {
     const lamp = new DirectionalLight(color, power)
@@ -121,9 +108,10 @@ function createViewer() {
   let angle = 0, drag, frame
   function draw() {
     frame = null
-    if (!canvas.clientWidth || !canvas.clientHeight) return
+    if (!character || !canvas.clientWidth || !canvas.clientHeight) return
     character.rotation.y = angle * Math.PI / 180
     renderer.render(scene, camera)
+    canvas.setAttribute('aria-busy', 'false')
   }
   function rotate(degrees) {
     angle = (degrees % 360 + 360) % 360
@@ -141,7 +129,8 @@ function createViewer() {
     camera.top = h / (2 * scale)
     camera.bottom = -camera.top
     camera.updateProjectionMatrix()
-    const ratio = Math.min(devicePixelRatio, 2)
+    // Cap MSAA buffer size on dense phones and large desktops.
+    const ratio = Math.min(devicePixelRatio, w < 500 ? 1.5 : 2, Math.sqrt(1600000 / (w * h)))
     if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio))
       renderer.setSize(w, h, false)
@@ -174,24 +163,46 @@ function createViewer() {
   }
   canvas.onlostpointercapture = () => { drag = null }
 
+  // Wait for both views before the first draw. Reuse a sheet if the
+  // next operator needs it, and discard uploads for superseded requests.
+  async function select(name) {
+    const current = selection = { name }
+    canvas.setAttribute('aria-label', 'Rotate ' + name + ' in degrees')
+    canvas.setAttribute('aria-busy', 'true')
+    angle = 0
+    if (character) {
+      scene.remove(character)
+      character.children.forEach(({ geometry, material }) => {
+        geometry.dispose()
+        if (!shared.has(material)) material.dispose()
+      })
+      character = null
+    }
+    const files = suitTextures(name)
+    for (const [file, request] of textures) {
+      if (files.includes(file)) continue
+      textures.delete(file)
+      request.then(texture => texture?.dispose())
+    }
+    for (const file of files) {
+      if (textures.has(file)) continue
+      const request = loader.loadAsync(asset(file)).then(texture => {
+        texture.colorSpace = SRGBColorSpace
+        texture.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy())
+        return texture
+      }).catch(() => null)
+      textures.set(file, request)
+    }
+    const maps = await Promise.all(files.map(file => textures.get(file)))
+    if (current !== selection) return
+    character = model(poseFor(name, maps), map)
+    scene.add(character)
+    rotate(angle)
+  }
+
   return (display, name, gun) => {
     drag = null
-    if (active !== name) {
-      if (character) {
-        scene.remove(character)
-        character.children.forEach(({ geometry, material }) => {
-          geometry.dispose()
-          if (!shared.has(material)) material.dispose()
-        })
-        face?.dispose()
-      }
-      active = name
-      face = portrait(name, draw)
-      character = model(poseFor(name, face), map)
-      scene.add(character)
-      canvas.setAttribute('aria-label', 'Rotate ' + name + ' in degrees')
-      angle = 0
-    }
+    if (selection?.name !== name) select(name)
     tintProp(name, gun)
     display.classList.add('turntable')
     display.classList.toggle('mech', mechs.includes(name))

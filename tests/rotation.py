@@ -12,6 +12,7 @@ with sync_playwright() as p:
     page.goto('http://localhost:3000')
     canvas = page.locator('.turntable canvas')
     canvas.wait_for()
+    assert 'Bratatat' in canvas.get_attribute('aria-label')
     page.evaluate("window.firstCanvas = document.querySelector('.turntable canvas')")
     assert canvas.evaluate("el => !!el.getContext('webgl2')")
     name = page.locator('h1').inner_text()
@@ -56,18 +57,28 @@ with sync_playwright() as p:
     assert angle() == 0
     # Switch through all characters on a phone, including the end of the scrollable picker.
     page.click('[data-a=roster]')
-    names = page.locator('.roster button').all_text_contents()
-    assert len(set(names)) == 20
+    names = [label.strip() for label in page.locator('.roster button').all_text_contents()]
+    assert len(names) == 21 and names[0] == 'Bratatat' and names[-1] == 'Heavy Drone'
+    assert set(names[1:]) == {
+        'Volt', 'Ghost', 'Nova', 'Bulwark', 'Glitch', 'Echo', 'Pyra', 'Frost', 'Rift', 'Sol',
+        'Robotic Soldier', 'Elite Android', 'Titan Guardian', 'Mini Titan', 'Colossus',
+        'Recon Drone', 'Assault Drone', 'Shield Drone', 'Medic Drone', 'Heavy Drone',
+    }
     for i, label in enumerate(names):
         if i:
             page.click('[data-a=roster]')
         page.click(f'[data-a="character:{i}"]')
-        assert label.strip() in canvas.get_attribute('aria-label')
+        assert label in canvas.get_attribute('aria-label')
+        # Store names so adding a new first entry leaves existing choices intact.
+        assert page.evaluate('JSON.parse(localStorage.bratatat).character') == label
         canvas.press('ArrowRight')
         assert angle() == 15
     page.reload()
     canvas.wait_for()
     assert 'Heavy Drone' in canvas.get_attribute('aria-label')
+    page.click('[data-a=roster]')
+    page.click('[data-a="character:0"]')
+    assert 'Bratatat' in canvas.get_attribute('aria-label')
     page.close()
 
     fallback = browser.new_page()

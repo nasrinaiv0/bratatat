@@ -1,3 +1,6 @@
+import { ChevronsUp } from 'lucide'
+import { movementControls } from './movement.js'
+import './movement.css'
 import { effects } from './effects.js'
 import { asset } from './assets.js'
 const image = (src) => {
@@ -25,6 +28,9 @@ export function arena({
   hit,
 }) {
   const root = document.querySelector('#game')
+  const dialog = document.querySelector('dialog')
+  const controller = new AbortController(), opts = { signal: controller.signal }
+  const touch = matchMedia('(any-pointer: coarse)').matches
   const duel = mode === 1,
     practice = mode === 2,
     motion = state.motion
@@ -64,17 +70,20 @@ export function arena({
     cleared = 0,
     announcement = '',
     announceEnd = 0
-  let drones = [],
-    sparks = [],
-    labels = [],
-    beam = null
+  const drones = [], sparks = [], labels = []
+  let beam = null
   const get = (s) => root.querySelector(s)
   root.style.backgroundImage = 'url("' + asset(location[0]) + '")'
   root.hidden = false
-  root.innerHTML = `<video muted playsinline autoplay></video><div class="shade"></div><img id="blaster" src="${asset('fps')}" alt=""><canvas></canvas>
+  root.innerHTML = `<div class="landscape"></div><video muted playsinline autoplay></video><div class="shade"></div><img id="blaster" src="${asset('fps')}" alt=""><canvas></canvas>
  <div class="hud"><button class="square" aria-label="${duel ? 'Leave' : 'Pause'}">${icon(duel ? X : Pause)}</button>
  <div class="points">0</div><strong id="wave"></strong><div id="health"></div></div>
- <div class="tip"></div><button class="ammo" aria-label="Reload">${icon(RotateCw)}<span></span></button>`
+ <div class="tip"></div><button class="ammo" aria-label="Reload">${icon(RotateCw)}<span></span></button>
+ <div class="joystick" role="group" aria-label="Drag to move, push to the edge to sprint"><i></i></div>
+ <button class="jump" aria-label="Jump">${icon(ChevronsUp, 28)}</button>`
+  const movement = movementControls(root, controller.signal, () => paused || ended || dialog.open)
+  const player = movement.player
+  const landscape = get('.landscape')
   const video = get('video'),
     blaster = get('#blaster'),
     canvas = get('canvas'),
@@ -85,6 +94,7 @@ export function arena({
     points = get('.points'),
     tip = get('.tip')
   const fx = effects(c, motion)
+  landscape.hidden = !!stream
   if (stream) video.srcObject = stream
   else video.hidden = true
   blaster.style.filter = gun.povFilter
@@ -97,8 +107,42 @@ export function arena({
       'vh)'
     if (innerHeight > innerWidth) blaster.style.width = ''
   }
+  // Read layout only when the sprite loads or the viewport changes.
+  let spriteWidth, spriteHeight, spriteRight, spriteBottom
+  function measureSprite() {
+    spriteWidth = blaster.offsetWidth
+    spriteHeight = blaster.offsetHeight
+    spriteRight = blaster.offsetLeft + spriteWidth
+    spriteBottom = blaster.offsetTop + spriteHeight
+  }
+  blaster.onload = measureSprite
+
+  // The backdrop is further away than the drones. Overscan keeps every
+  // illustrated edge outside the viewport, even at the movement limits.
+  const parallax = motion ? 1 : 0.42
+  let shiftX, shiftY, push, stride = 0, bob = 0
+  function projectScene() {
+    shiftX = -player.x * W * parallax
+    shiftY = player.y * H * parallax
+    push = player.z * parallax
+    if (!stream)
+      landscape.style.transform =
+        `translate3d(${shiftX * 0.015}px,${shiftY * 0.043}px,0) scale(${1 + parallax * 0.21 + push * 0.019})`
+  }
+  function move(dt) {
+    const { x, y, z } = player
+    movement.step(dt)
+    const walked = x !== player.x || z !== player.z
+    if (walked || y !== player.y) projectScene()
+    if (motion && walked && !player.y) {
+      stride += Math.hypot(player.x - x, player.z - z) * 4
+      bob = Math.sin(stride) * scale * 3
+    } else bob = 0
+  }
   function resize() {
+    movement.clear()
     sizeBlaster()
+    measureSprite()
     W = innerWidth
     H = innerHeight
     const dpr = Math.min(2, devicePixelRatio)
@@ -108,10 +152,10 @@ export function arena({
     scale = clamp(Math.min(W, H) / 740, 0.73, 1.5)
     aimX = W / 2
     aimY = H / 2
+    projectScene()
+    for (const d of drones) projectDrone(d)
   }
   resize()
-  const controller = new AbortController(),
-    opts = { signal: controller.signal }
   window.addEventListener('resize', resize, opts)
   const set = (el, txt) => {
     if (el.textContent !== String(txt)) el.textContent = txt
@@ -144,8 +188,12 @@ export function arena({
               : location[1]
           : duel && elapsed >= 45000
             ? 'Scoring…'
-            : elapsed < 3300
-              ? 'Tap or hold on drones to fire'
+            : elapsed < 3100
+              ? touch
+                ? 'Drag to walk • Push to edge to sprint • ⇈ Jump'
+                : 'WASD / arrows to move • Shift to sprint • J to jump'
+              : elapsed < 5400
+                ? 'Tap or hold on drones to fire'
               : practice
                 ? 'Practice • Pause to leave'
                 : duel
@@ -199,11 +247,16 @@ export function arena({
       announcement = 'Green drone • Restore a heart'
       announceEnd = elapsed + 2200
     }
+    projectDrone(d)
     drones.push(d)
     spawned++
   }
-  function position(d) {
-    const age = (elapsed - d.born) / d.life
+  // Keep projection and hit testing on the same frame, without allocating
+  // a new object or recalculating the flight path for every pointer event.
+  function projectDrone(d) {
+    const age = Math.min(1, (elapsed - d.born) / d.life)
+    const depth = 1 + 0.65 * age
+    const zoom = 1 / (1 - push * 0.022 * depth)
     const x =
       (d.x +
         Math.sin(age * (d.swift ? 9 : 5) + d.phase) *
@@ -212,14 +265,14 @@ export function arena({
     const y = (d.y + Math.cos(age * 6 + d.phase) * 0.055) * H
     const r =
       clamp(Math.min(W, H) * 0.11, 46, 120) *
-      (0.7 + 0.55 * age) *
+      (0.7 + 0.55 * age) * zoom *
       (d.boss ? 1.85 : d.armored ? 1.15 : d.swift ? 0.87 : 1)
-    return {
-      x: clamp(x, r + 8, W - r - 8),
-      y: clamp(y, Math.min(H * 0.33, 80 + r * 0.45), H * 0.74),
-      r,
-      age,
-    }
+    const projectedX = W / 2 + (x - W / 2 + shiftX * 0.024 * depth) * zoom
+    const projectedY = H / 2 + (y - H / 2 + shiftY * 0.067 * depth) * zoom
+    d.screenX = clamp(projectedX, r + 8, W - r - 8)
+    d.screenY = clamp(projectedY, Math.min(H * 0.33, 80 + r * 0.45), H * 0.74)
+    d.r = r
+    d.age = age
   }
   function reload() {
     if (paused || ended || reloadUntil || ammo === max) return
@@ -259,7 +312,7 @@ export function arena({
     let best = Infinity,
       target
     for (const d of drones) {
-      const { x, y, r } = position(d)
+      const { screenX: x, screenY: y, r } = d
       const dist = Math.hypot(aimX - x, (aimY - y) * 1.38)
       const bonus = duel ? 0 : [0, 0, 3, 10, 25, 8, 15][gun.base]
       if (dist < r * 0.95 + 12 + bonus && dist < best) {
@@ -268,7 +321,7 @@ export function arena({
       }
     }
     if (target) {
-      const { x, y } = position(target)
+      const { screenX: x, screenY: y } = target
       target.flash = elapsed
       if (!duel && [3, 4, 6].includes(gun.base)) target.hp -= 2
       else target.hp--
@@ -294,7 +347,7 @@ export function arena({
             (combo > 1 && !duel ? '  ×' + combo : ''),
           t: elapsed,
         })
-        fx.explode(x, y, position(target).r, elapsed)
+        fx.explode(x, y, target.r, elapsed)
         cue('boom', target.boss)
         cue('combo', combo)
       }
@@ -318,11 +371,16 @@ export function arena({
     canvas.onlostpointercapture =
       () => (held = false)
   canvas.oncontextmenu = (e) => e.preventDefault()
-  window.addEventListener('blur', () => (held = false), opts)
+  function clearInput() {
+    held = false
+    movement.clear()
+  }
+  window.addEventListener('blur', clearInput, opts)
+  document.addEventListener('visibilitychange', clearInput, opts)
   window.addEventListener(
     'keydown',
     (e) => {
-      if (paused || document.querySelector('dialog').open) return
+      if (paused || ended || dialog.open) return
       if (e.code === 'Space') {
         e.preventDefault()
         held = true
@@ -362,20 +420,18 @@ export function arena({
     const angle = (degrees * Math.PI) / 180
     const dx = offsetX,
       dy =
-        offsetY +
+        offsetY + bob +
         (motion ? recoil * 23 + Math.sin(elapsed / 530) * 3 : 0) +
-        dip * blaster.offsetHeight * 0.36
-    const localX = -blaster.offsetWidth * 0.939,
-      localY = -blaster.offsetHeight * 0.85
+        dip * spriteHeight * 0.36
+    const localX = -spriteWidth * 0.939,
+      localY = -spriteHeight * 0.85
     muzzleX =
-      blaster.offsetLeft +
-      blaster.offsetWidth +
+      spriteRight +
       dx +
       localX * Math.cos(angle) -
       localY * Math.sin(angle)
     muzzleY =
-      blaster.offsetTop +
-      blaster.offsetHeight +
+      spriteBottom +
       dy +
       localX * Math.sin(angle) +
       localY * Math.cos(angle)
@@ -386,7 +442,7 @@ export function arena({
           ? `${gun.povFilter} brightness(${1 + 0.32 * recoil * recoil})`
           : gun.povFilter
     for (const d of drones) {
-      const { x, y, r, age } = position(d)
+      const { screenX: x, screenY: y, r, age } = d
       c.save()
       c.translate(x, y)
       if (motion) c.rotate(Math.sin(age * 5 + d.phase) * 0.15)
@@ -441,7 +497,7 @@ export function arena({
     if (beam && recoil)
       fx.flash(muzzleX, muzzleY, beam, recoil ** 1.5, scale, shot)
     fx.render(elapsed)
-    sparks = sparks.filter((p) => elapsed - p.t < 420)
+    while (sparks.length && elapsed - sparks[0].t >= 420) sparks.shift()
     for (const p of sparks) {
       const t = (elapsed - p.t) / 1000
       c.globalAlpha = 1 - t / 0.42
@@ -453,7 +509,7 @@ export function arena({
         4 * scale,
       )
     }
-    labels = labels.filter((l) => elapsed - l.t < 720)
+    while (labels.length && elapsed - labels[0].t >= 720) labels.shift()
     c.textAlign = 'center'
     c.font = 'italic 900 ' + Math.round(31 * scale) + 'px "Exo 2"'
     for (const l of labels) {
@@ -487,7 +543,10 @@ export function arena({
   }
   function frame(t) {
     if (paused || ended) return
-    elapsed += Math.max(0, t - last)
+    const dt = Math.max(0, t - last)
+    elapsed += dt
+    move(dt / 1000)
+    for (const d of drones) projectDrone(d)
     last = t
     if (reloadUntil && elapsed >= reloadUntil) {
       reloadUntil = 0
@@ -506,9 +565,10 @@ export function arena({
           ? 1200
           : Math.max(430, 1460 - wave * 115)
     }
-    for (const d of [...drones]) {
+    for (let i = 0; i < drones.length; i++) {
+      const d = drones[i]
       if (elapsed - d.born >= d.life) {
-        drones.splice(drones.indexOf(d), 1)
+        drones.splice(i--, 1)
         if (!practice && !duel && !d.medic) {
           damage = elapsed
           hp = Math.max(0, hp - (d.boss ? 3 : 1))
@@ -549,7 +609,7 @@ export function arena({
     },
     pause() {
       paused = true
-      held = false
+      clearInput()
       cancelAnimationFrame(raf)
     },
     resume() {
@@ -560,6 +620,7 @@ export function arena({
     destroy() {
       ended = true
       cancelAnimationFrame(raf)
+      clearInput()
       controller.abort()
       video.srcObject = null
       root.hidden = true
