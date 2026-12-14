@@ -11,6 +11,7 @@ const assets = Object.fromEntries(
     .filter((f) => f.endsWith('.webp'))
     .map((f) => [f.split('.')[0], uri(f, 'image/webp')]),
 )
+const models=Object.fromEntries(ls('dist/world',{recursive:true}).filter(name=>name.endsWith('.glb')||name.endsWith('.webp')||name.endsWith('.mp4')).map(name=>[name,read('dist/world/'+name).toString('base64')]))
 const css = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.css')))
   .replaceAll(
     /url\(["']?\/(assets\/[^)"']+)["']?\)/g,
@@ -29,7 +30,7 @@ const html = file('index.html')
   .replace(
     '</body>',
     () =>
-      '<script>window.brAssets=' +
+      '<script>window.brWorld='+JSON.stringify(models)+';window.brAssets=' +
       JSON.stringify(assets) +
       '</script><script type="module">' +
       js +

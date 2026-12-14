@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+fs.cpSync('maps','dist/maps',{recursive:true})
 const files = fs
   .readdirSync('dist', { recursive: true })
   .filter((f) => fs.statSync('dist/' + f).isFile())

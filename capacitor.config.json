@@ -1,0 +1,22 @@
+{
+  "appId": "com.nasrinai.bratatat",
+  "appName": "BRATATAT",
+  "webDir": "dist",
+  "backgroundColor": "#131129",
+  "server": { "androidScheme": "https", "iosScheme": "capacitor", "cleartext": false },
+  "android": { "allowMixedContent": false, "webContentsDebuggingEnabled": false },
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2500,
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 240,
+      "backgroundColor": "#131129ff",
+      "showSpinner": false,
+      "splashFullScreen": true,
+      "splashImmersive": true
+    },
+    "StatusBar": { "overlaysWebView": true, "style": "DARK", "hidden": true },
+    "PushNotifications": { "presentationOptions": ["badge", "sound", "banner", "list"] }
+  }
+}

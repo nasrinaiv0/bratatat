@@ -1,0 +1,59 @@
+{
+  "browser": "Chromium 156.0.8078.79",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "physical_device": false,
+  "scene": "Titan Hunt, sustained fire and drone input",
+  "district": "prism",
+  "weather": "rain",
+  "layers": 6,
+  "max_enemies": 3,
+  "viewport": [
+    844,
+    390
+  ],
+  "render_start": [
+    725,
+    335
+  ],
+  "render_end": [
+    725,
+    335
+  ],
+  "quality": "Ultra Low",
+  "samples": 83,
+  "elapsed_ms": 19132.6,
+  "simulation_ms": 8856.5,
+  "fps": 4.29,
+  "frame_ms": {
+    "median": 233.2,
+    "p95": 283.4,
+    "max": 433.3
+  },
+  "draws": {
+    "median": 95,
+    "p95": 97,
+    "max": 97
+  },
+  "triangles": {
+    "median": 178632,
+    "p95": 179604,
+    "max": 179606
+  },
+  "geometries": {
+    "median": 136,
+    "p95": 136,
+    "max": 136
+  },
+  "textures": {
+    "median": 7,
+    "p95": 7,
+    "max": 7
+  },
+  "units": {
+    "median": 3,
+    "p95": 3,
+    "max": 3
+  },
+  "shots": 67,
+  "phase": 2
+}

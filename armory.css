@@ -1,0 +1,192 @@
+/* The entire UI lives in the landscape safe rectangle, including the
+   sideways fallback for portrait browser windows. */
+.studio {
+ --gap:clamp(8px,1.9vmin,24px);
+ --pad:clamp(11px,2.5vmin,26px);
+ --side:clamp(155px,25vmax,470px);
+ --shelf:clamp(73px,17.8vmin,190px);
+ --small:clamp(11px,1.58vmin,21px);
+ --type:clamp(13px,2.07vmin,24px);
+ --ice:rgb(222 227 255 / 10%);
+ --deep:rgb(14 14 32 / 39%);
+ --round:clamp(13px,2.3vmin,24px);
+ position:absolute;inset:0;
+ padding:max(var(--gap),env(safe-area-inset-top)) max(2.7vmax,env(safe-area-inset-right)) max(var(--gap),env(safe-area-inset-bottom)) max(2.7vmax,env(safe-area-inset-left));
+ display:grid;gap:var(--gap);
+ grid-template-rows:clamp(41px,7vmin,80px) minmax(0,1fr) var(--shelf);
+ grid-template-columns:minmax(0,1fr) var(--side);
+ font-size:var(--type);
+ font-weight:850;
+}
+.studio :is(.locker,.balance,.studio-back,.studio-tabs,.pin,.specs,.finish-tag,.second-slot,.rack>button) {
+ border-radius:var(--round);
+ background:var(--ice);
+ -webkit-backdrop-filter:var(--frost);
+ backdrop-filter:var(--frost);
+ box-shadow:var(--depth);
+}
+.studio-top {
+ display:grid;grid-template-columns:1fr auto 1fr;grid-column:1/-1;
+}
+.studio-top button {gap:.53em;padding:0 1em}
+.studio-top .studio-back {
+ justify-self:start;font-size:1.15em;gap:.55em;
+}
+.studio-back b {font-family:"Exo 2",sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-.03em}
+.studio-tabs,.studio-links {display:flex;gap:var(--gap)}
+.studio-tabs {padding:4px;gap:4px}
+.studio-links {justify-content:end}
+.studio-tabs button {padding:0 clamp(15px,2.6vmax,48px);border-radius:calc(var(--round) - 4px)}
+.studio-tabs [aria-pressed=true] {color:var(--lime);background:rgb(255 255 255 / 13%)}
+.studio .balance {font-size:1.07em;font-weight:1000;font-variant-numeric:tabular-nums}
+.studio .balance svg {width:1.57em;height:auto}
+.studio .locker {color:#f0edff}
+.turntable,.specs,.rack,.spec-buttons {min-width:0;min-height:0}
+.turntable {position:relative;isolation:isolate}
+.turntable .display {position:absolute;inset:5% 0 6%;height:auto;animation:none}
+.turntable .scene3d {filter:drop-shadow(0 2vmin 1.8vmin #08032070);animation:rig-in .27s cubic-bezier(.2,.7,.3,1)}
+@keyframes rig-in {from{opacity:0;transform:scale(.95)}}
+.turntable .turn {display:none}
+.spec-title {position:absolute;left:0;top:2%;pointer-events:none;max-width:46%;text-shadow:0 3px 9px #10072c60}
+.spec-title h2 {font-size:clamp(29px,6.7vmin,91px);margin-top:.1em;letter-spacing:-.04em}
+.spec-title>div {display:flex;align-items:center;gap:.8em;font-size:.96em;white-space:nowrap}
+.studio .tier {padding:.27em .6em;font-size:.84em;letter-spacing:.04em;gap:.34em}
+.studio .tier svg {height:1.12em;width:1.12em}
+.leads {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.leads path {fill:none;stroke:#f3f2ffd6;stroke-width:1;stroke-linejoin:round}
+.leads circle {fill:white;stroke:#f3f2ff55;stroke-width:5}
+.leads .fitted path {stroke:var(--lime)}
+.leads .fitted circle {fill:var(--lime);stroke:#c6f64c5c}
+.turntable:has(.display:active) .leads {opacity:.24}
+.studio .pin,.studio .finish-tag {
+ position:absolute;gap:.63em;min-width:8.7em;padding:.55em .86em .55em .57em;
+ line-height:1.1;text-align:left;background:var(--deep);
+}
+.pin-scope {left:44%;top:1.5%}
+.pin-silencer {right:1.4%;top:4.5%}
+.pin-laser {right:16%;bottom:1%}
+.pin>span {
+ display:grid;place-items:center;width:2.36em;height:2.36em;
+ border-radius:38%;background:var(--ice);
+}
+.pin>strong,.finish-tag span {flex:1}
+.studio .pin small,.studio .finish-tag small {
+ display:block;font-weight:750;font-size:.8em;color:#d1cee4;margin-top:2px
+}
+.pin[aria-pressed=true]>span {background:var(--lime);color:var(--ink)}
+.studio .pin[aria-pressed=true] :is(small,svg:last-child:not(span svg)) {color:var(--lime)}
+.studio .finish-tag {left:0;bottom:1%;min-width:9.5em}
+.studio .finish-tag small {margin:0 0 2px}
+.finish-tag i {position:relative;height:2.34em;width:2.34em;border-radius:31%;overflow:hidden}
+.finish-tag em {position:absolute;left:46%;width:65%;height:130%;rotate:34deg;top:-5%}
+.studio-hint {position:absolute;display:flex;align-items:center;gap:6px;left:42%;bottom:2.5%;transform:translateX(-50%);font-size:var(--small);color:#e1def4;pointer-events:none}
+.studio .specs {
+ display:grid;grid-template-rows:auto minmax(0,1fr);
+ padding:var(--pad);gap:.7em;
+ background:rgb(17 17 39 / 49%);
+}
+.specs-heading {display:flex;align-items:center;gap:.48em;font-size:1.16em;font-weight:950}
+.specs-heading svg {color:var(--lime);height:1.25em;width:auto}
+.measures {display:grid;grid-template-rows:repeat(6,1fr)}
+.measure {display:grid;grid-template-columns:auto 1fr auto;gap:.23em .65em;align-self:center;align-items:center;color:#e3e1ef;font-size:.95em}
+.measure svg {grid-row:1/3;width:1.33em;height:1.33em;opacity:.88}
+.measure b {font-variant-numeric:tabular-nums;font-size:1.02em;font-weight:950;color:white}
+.measure div {grid-column:2/-1;background:#ffffff20;height:clamp(4px,.66vmin,9px);border-radius:10px;overflow:hidden}
+.measure i {display:block;height:100%;background:var(--lime);border-radius:inherit;transform-origin:left;animation:measure-in .38s cubic-bezier(.18,.7,.23,1)}
+@keyframes measure-in {from{transform:scaleX(.18)}}
+.rack {display:flex;gap:calc(.72*var(--gap));align-items:stretch}
+.rack>button {width:clamp(29px,3.1vmax,62px);flex:none}
+.magazine {
+ position:relative;display:flex;flex:1;min-width:0;gap:var(--gap);
+ overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+ scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-x;
+}
+.magazine::-webkit-scrollbar {display:none}
+.rack-card {
+ position:relative;flex:1 0 max(95px,calc((100% - 6 * var(--gap)) / 7),var(--shelf) * 1.09);overflow:hidden;
+ background:color-mix(in srgb,var(--t) 15%,#e5e5ff0f);
+ border-radius:var(--round);scroll-snap-align:center;
+}
+.rack-card[aria-pressed=true]{background:color-mix(in srgb,var(--t) 33%,#ffffff24)}
+.rack-card[aria-pressed=true]::after{content:'';position:absolute;bottom:0;left:26%;width:48%;height:5%;background:var(--lime);border-radius:8px}
+.rack-card .weapon {position:absolute;top:6%;left:6%;width:88%;height:64%;filter:drop-shadow(0 4px 5px #11082360);transition:scale .2s}
+.rack-card[aria-pressed=true] .weapon {scale:1.08}
+.rack-caption {position:absolute;bottom:8.5%;font-size:var(--small);white-space:nowrap}
+.rack-gem {position:absolute;left:9%;top:12%;background:var(--t);aspect-ratio:1;width:6.3%;rotate:45deg;border-radius:2px}
+.rack-mark {position:absolute;right:5%;top:6%;color:var(--ink);background:var(--lime);padding:.16em;border-radius:35%}
+.rack-mark.lock {background:#12122e84;color:#dddaf3}
+.rack-mark svg {height:1em;width:1em}
+.spec-buttons {display:grid;gap:calc(.57 * var(--gap));grid-template-rows:2fr 3fr;align-items:stretch}
+.spec-buttons small {align-self:center;text-align:center;font-size:var(--small)}
+.second-slot {gap:.5em;color:#f6f5ff;font-size:var(--small)}
+.second-slot:disabled {color:#e3dff5;cursor:auto;background:#fcfaff0d}
+.studio .arm-confirm {
+ margin:0;min-height:0;height:100%;padding:0 .2em;
+ font:italic 900 clamp(17px,2.86vmin,42px)/1 "Exo 2",sans-serif;
+ letter-spacing:-.015em;text-transform:uppercase;border-radius:var(--round);
+ gap:.45em;background:#bdfa50;
+}
+.arm-confirm svg {height:1.19em;width:auto}
+.studio :focus-visible {outline-offset:-3px}
+.panel-collection .heading button {display:flex;gap:7px;border-radius:14px;padding:.6em 1em;background:var(--glass)}
+@media (max-height:530px),(max-width:530px){
+ .studio {--gap:8px;--pad:11px;--round:12px}
+ .studio-top .locker span {display:none}
+ .studio-top button {padding-inline:.95em}
+ .spec-title h2 {font-size:clamp(24px,3.96vmax,38px)}
+ .studio .specs {gap:.4em}
+ .studio .pin,.studio .finish-tag {font-size:12px;gap:7px;min-width:100px}
+ .pin-scope {left:43%}
+ .pin-laser {right:11%}
+ .pin span svg {width:18px}
+}
+@media (max-width:735px) and (orientation:landscape),(max-height:735px) and (orientation:portrait){
+ .studio {--type:12px;--gap:6px;--shelf:65px;--small:10px;--pad:9px;grid-template-rows:36px minmax(0,1fr) var(--shelf)}
+ .studio-top button {padding-inline:.72em}
+ .studio-top .studio-back {font-size:1.05em}
+ .studio-hint {font-size:10px;gap:3px}
+ .studio .pin,.studio .finish-tag {font-size:11px;min-width:80px;gap:5px;padding:.43em .55em}
+ .pin>span {width:2em;height:2em}
+ .pin>svg {display:none}
+ .pin-scope {left:45%}
+ .spec-title>div {font-size:10px;gap:5px}
+ .spec-title h2 {font-size:clamp(22px,4vmax,30px)}
+ .measure {font-size:11px;gap:.15em .48em}
+ .specs-heading {font-size:1.09em}
+ .studio .specs {gap:.24em}
+ .turntable .display {inset:10% 0 11%}
+ .rack-card {flex-basis:84px}
+ .rack>button {width:26px}
+ .studio .arm-confirm {font-size:15px}
+}
+@media (max-width:608px) and (orientation:landscape),(max-height:608px) and (orientation:portrait){
+ .studio-hint,.pin>span,.studio-tabs svg {display:none}
+ .studio .pin {min-width:69px;gap:5px;padding-inline:6px}
+ .pin>svg {display:block;width:14px}
+ .studio .pin-silencer {min-width:76px}
+ .studio .pin-laser {right:8%}
+ .studio .pin-scope {left:44%}
+ .studio .spec-title>div>span:nth-child(2) {display:none}
+}
+@media (max-height:340px),(max-width:340px){
+ .studio {--pad:7px;--shelf:60px}
+ .studio-hint {display:none}
+ .measure {font-size:10.5px}
+}
+@media (prefers-reduced-transparency:reduce){
+ .studio {--ice:#323149;--deep:#17152b}
+}
+/* Compact type, preserving the size of the tappable surfaces. */
+.studio {--type:clamp(12px,1.83vmin,21px);--small:clamp(10px,1.38vmin,17px)}
+.spec-title h2 {font-size:clamp(22px,min(3.12vmax,5.7vmin),71px)}
+.studio .specs-heading{font-size:1.08em}
+.studio .pin,.studio .finish-tag{font-size:clamp(11px,1.78vmin,18px);min-height:clamp(36px,6.9vmin,80px)}
+.studio .pin-silencer{top:1.5%}
+.studio .arm-confirm{font-size:clamp(15px,2.56vmin,34px)}
+.studio .pin-scope{left:40%}
+@media (max-width:635px) and (orientation:landscape),(max-height:635px) and (orientation:portrait){
+ .studio .pin,.studio .finish-tag{font-size:10.5px;min-height:32px}
+ .studio .pin-scope{left:44%}
+ .spec-title h2{font-size:20px}
+ .studio .measure {font-size:10px}
+}

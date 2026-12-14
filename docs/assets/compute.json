@@ -1,0 +1,33 @@
+{
+  "blender": "4.3.2",
+  "cycles": true,
+  "backends_in_build": [
+    "CUDA",
+    "HIP"
+  ],
+  "nvidia_smi": [],
+  "cuda": {
+    "available": false,
+    "reason": "The CUDA driver library is unavailable"
+  },
+  "cycles_devices": [
+    {
+      "name": "AMD EPYC 9V74 80-Core Processor",
+      "backend": "CPU"
+    }
+  ],
+  "gpu_node": false,
+  "requested_order": [
+    "RTX PRO 6000 Blackwell",
+    "RTX 5090",
+    "RTX 5080",
+    "RTX 5070 Ti"
+  ],
+  "backend": "CPU",
+  "device": "AMD EPYC 9V74 80-Core Processor",
+  "render_device": "CPU",
+  "render_seconds": 0.128,
+  "bake_device": "CPU",
+  "bake_seconds": 0.005,
+  "render_and_bake_verified": true
+}

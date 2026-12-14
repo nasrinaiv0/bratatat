@@ -1,0 +1,149 @@
+<!doctype html><link rel="icon" href="data:,"><meta charset="utf-8"><title>BRATATAT • offscreen environment regression</title>
+<style>*{margin:0}canvas{display:block}</style><script type="module">
+import * as T from 'three'
+import {districts} from '../../districts.js'
+import {createGame,step} from '../../rules.js'
+import {graphics} from '../../graphics.js'
+import {cityModel} from '../../city.js'
+import {urbanModel} from '../../src/world/district.js'
+import {release} from '../../src/world/stream.js'
+import {titanModel} from '../../titan-model.js'
+const params=new URLSearchParams(location.search)
+const id=params.get('city')||'palma'
+const q=params.get('quality')||'High'
+const quality=graphics({graphics:q,adaptive:false},{},{})
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(55,innerWidth/innerHeight,.041,870)
+const gl=new T.WebGLRenderer({antialias:quality.current.aa,preserveDrawingBuffer:true})
+gl.autoClear=false
+gl.setSize(innerWidth,innerHeight)
+document.body.append(gl.domElement)
+scene.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight(),new T.DirectionalLight())
+const city=districts[id],prefs={motion:true,weather:params.get('weather')||'local'}
+const boss=params.has('titan')
+const g=createGame(boss?'hunt':'patrol',undefined,id,{stage:params.get('battle')||'auto'})
+const render=city.urban?urbanModel(city,scene,gl,quality,prefs,base=>({base,skin:0})):cityModel(city,scene,quality,gl,prefs)
+const robot=boss?titanModel(false):null
+if(boss)scene.add(robot)
+const [x,z]=city.urban?.water[0]||[0,0]
+const [parkX,parkZ]=city.urban?.docks[0]||[0,0]
+const views={
+ front:[[-3.84,.02,18.1],[8.74,2.67,-18]],
+ conflict:[[-2.3,.12,19.06],[-11,3.90,-25.1]],
+ approach:[[4.15,.32,9.6],[-2,2.81,-8.4]],
+ low:[[-4.9,-.71,7.12],[.54,1.51,-5.34]],
+ banyan:[[-12.03,1.167,-4.13],[-13.31,2.626,-9.4]],
+ leaves:[[8.03,1.744,-12.91],[9.41,2.536,-17.9]],
+ tree:[[11.63,1.691,-4.7],[13.25,3.256,-9.91]],
+ wrap:[[-9.7,1.02,6.82],[-19.45,7.96,-13.34]],
+ transit:[[7.11,.451,-3.23],[22.91,7.65,11.72]],
+ boulevard:[[32.65,2.09,5.22],[42.61,10.1,-10.52]],
+ screens:[[-4.5,.83,5.87],[-20.4,7.01,-12.9]],
+ billboard:[[-11.7,2.19,4.5],[-22.11,8.83,-12.13]],
+ junction:[[.25,.04,15.66],[.05,.87,-15.2]],
+ crossing:[[3.32,-.02,14.51],[2.24,-1.71,9.92]],
+ paint:[[1.25,-.07,19.11],[1.52,-1.69,15.92]],
+ showroom:[[parkX-3.23,-.89,-parkZ+3.89],[parkX,-.971,-parkZ]],
+ curb:[[17.9,-.43,-5.09],[13.38,-.532,-11.5]],
+ garden:[[24.17,-.43,-6.124],[27.45,-.96,-11.1]],
+ grove:[[-15.5,.21,-3.71],[-21.66,1.16,-10.46]],
+ signal:[[3.512,3.12,-2.63],[1.996,3.29,-6.83]],
+ auto:[[parkX-3.76,-.58,-parkZ+4.16],[parkX,-.771,-parkZ]],
+ fleet:[[parkX+6.34,.11,-parkZ+6.41],[parkX+2.05,-.511,-parkZ]],
+ corner:[[-3.27,-.04,6.01],[21,4.24,-13.2]],
+ frontage:[[17.8,.13,5.89],[31,4.87,-12]],
+ arcade:[[-12.2,-.08,1.75],[-22.71,.69,-11.6]],
+ skyline:[[3.67,.05,22],[-17.72,10.84,-22.16]],
+ basin:[[x+.23,-.32,-z+5.26],[x,-1.06,-z]],
+ roof:[[15,5.37,17],[-4,.46,-14]],
+ street:[[-3.7,-.12,18],[2.2,.52,0]],
+ street2:[[.4,-1.29,14],[-.55,.01,-3.4]],
+ loch:[[0,1.6,0],[.48,-8.62,-30]],
+ surf:[[14,-8.32,1],[21,-8.4,-20]],
+ spans:[[26,-5.41,28],[0,-6.6,-5]],
+ boss:[[1.47,-.64,10.6],[0,1.33,-7.6]]
+}
+const view=params.get('view')||'basin'
+const [a,b]=views[view]
+if(params.has('capture')&&render.screens?.film)render.screens.film.video.addEventListener('play',e=>e.target.pause())
+if(!city.urban && city.city==='bgc'){
+  for(const v of [a,b]){v[0]+=city.x;v[2]-=city.z}
+}
+function draw(t,weather=prefs.weather,travel=0){
+ prefs.weather=weather
+ while(g.t<t&&!g.over)step(g,Math.min(16,t-g.t))
+ if(robot){
+   const titan=g.drones[0]
+   robot.position.set(titan.x,1.54,-titan.z)
+   robot.rotation.y=Math.PI-titan.yaw
+   robot.userData.animate(titan,g.t,true)
+ }
+ cam.position.set(...a)
+ if(travel>0){
+   const u=travel*travel*(3-2*travel)
+   cam.position.x+=u*(view==='boss'?1.3:view==='spans'?-3:2.9)
+   cam.position.z-=u*(view==='spans'?5:2.2)
+   cam.position.y+=u*(view==='spans'?1.29:.31)
+ }
+ cam.lookAt(...b)
+ render.animate(cam.position,g.t,g,cam)
+ render.reflect?.(cam,g.t)
+ gl.clear()
+ gl.render(scene,cam)
+ const u=render.climate.u
+ return {t:g.t,stage:g.flow?.stage,titan:!!robot,film:render.screens?.film?.amount.value,screens:render.screens?.panels.filter(s=>s.model).length||0,reflectionFrames:render.mirror?.frames,wet:u.wet.value,rain:u.rainfall.value,
+    shaders:gl.info.programs.length,geo:gl.info.memory.geometries,textures:gl.info.memory.textures,
+    layers:render.stream?.layers,stats:render.effects?.stats,triangles:gl.info.render.triangles}
+}
+window.shot=draw
+window.film=render.screens?.film?.video
+window.seekFilm=async time=>{
+ const v=window.film
+ if(!v)return
+ v.pause()
+ if(Math.abs(v.currentTime-time)<.001&&v.readyState>=2)return
+ await new Promise((resolve,reject)=>{
+   v.addEventListener('seeked',resolve,{once:true})
+   v.addEventListener('error',reject,{once:true})
+   v.currentTime=time%v.duration
+ })
+}
+window.end=()=>{render.dispose();release(scene);gl.renderLists.dispose();return {...gl.info.memory}}
+// Exercise repeated scene changes against one persistent WebGL context.
+window.revisit=async names=>{
+ const records=[window.end()]
+ for(const id of names){
+   const view=new T.Scene()
+   view.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight(),new T.DirectionalLight())
+   const options={motion:true,weather:'rain'}
+   const city=districts[id]
+   const stage=urbanModel(city,view,gl,quality,options,base=>({base,skin:0}))
+   const game=createGame('patrol',undefined,id)
+   stage.animate(cam.position,0,game,cam)
+   await waitForStream(stage)
+   step(game,16)
+   stage.animate(cam.position,16,game,cam)
+   stage.reflect(cam,16)
+   gl.clear()
+   gl.render(view,cam)
+   const peak={...gl.info.memory}
+   stage.dispose()
+   release(view)
+   gl.renderLists.dispose()
+   records.push({id,peak,...gl.info.memory})
+ }
+ return records
+}
+async function waitForStream(stage){
+ await stage.screens?.ready
+ const start=performance.now()
+ while(stage.stream&&(!stage.stream.idle||(!quality.economical&&!stage.lighting.ready))){
+    if(performance.now()-start>25000)throw Error('District assets timed out')
+    await new Promise(r=>setTimeout(r,50))
+ }
+ if(stage.status==='error')throw Error('District failed to load')
+}
+draw(1)
+await waitForStream(render)
+await new Promise(r=>setTimeout(r,600))
+window.loaded=true
+</script>
