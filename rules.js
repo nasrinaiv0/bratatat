@@ -23,6 +23,7 @@ export const droneBay=[
 ]
 export const maxGun=300
 export const dronePower=tier=>[10,6,0,0,0,19][asId(tier,5)]
+export const reconGoal=3
 export const scanLength=5000, fadeLength=850, flyLength=9500, cooldown=26000
 export const limit=16, durations={camera:90000,party:90000,capture:120000,domination:120000,duel:60000,squad:90000,raid:180000,free:120000,teams:120000}
 export function tierOf(id){
@@ -68,7 +69,7 @@ export function createPilot(id,team,gun=0,drone=0,name='Player',bot=false,style)
  const look=lookOf(style)
  const side=team?-1:1
  const x=(id<2?-4:4)*side
- return {...posture(),id,team,look,skillUntil:0,skillReady:0,gun:asId(gun,maxGun),drone:asId(drone,5),name,bot,x,z:-9*side,y:0,yaw:Math.atan2(-x,9*side),pitch:0,hp:healthOf(look),max:healthOf(look),score:0,kills:0,streak:0,best:0,lastHit:-9000,shield:0,revive:0,ammo:stats(asId(gun,maxGun)).capacity,nextShot:0,charge:0,flight:0,ready:0,nextZap:0,input:readyInput(),mods:0}
+ return {...posture(),id,team,look,skillUntil:0,skillReady:0,gun:asId(gun,maxGun),drone:asId(drone,5),name,bot,x,z:-9*side,y:0,yaw:Math.atan2(-x,9*side),pitch:0,hp:healthOf(look),max:healthOf(look),score:0,kills:0,recon:0,streak:0,best:0,lastHit:-9000,shield:0,revive:0,ammo:stats(asId(gun,maxGun)).capacity,nextShot:0,charge:0,flight:0,ready:0,nextZap:0,input:readyInput(),mods:0}
 }
 export function createGame(type='solo',players=[createPilot(0,0)],district='',options={}){
  const solo=!Object.hasOwn(durations,type)
@@ -80,6 +81,7 @@ export function createGame(type='solo',players=[createPilot(0,0)],district='',op
  for(const p of players)if(p.reserve===undefined)assignKit(p,undefined,p.mods)
  if(solo)Object.assign(players[0],{x:0,z:-6,yaw:0,hp:5,max:5})
  const game={type,titan:type==='hunt'||type==='raid',district:districtId(district),flightReady:0,t:0,length:durations[type]||0,players,drones:[],bolts:[],serial:0,scan:[0,0],scores:[0,0],seq:0,events:[],wave:1,spawned:0,goal:6,nextSpawn:150,count:0,over:false}
+ game.reconEnabled=!options.liveCamera&&type!=='camera'&&type!=='party'
  if(game.district)for(const p of players)Object.assign(p,spawnAt(mapOf(game),p.id,p.team,solo))
  if(game.titan)titanSpawn(game)
  if(type==='free'||type==='teams'){
@@ -157,7 +159,7 @@ export function deploy(g,p){
  p.flight=g.t+flyLength;p.ready=g.t+linkOf(p.look);p.nextZap=g.t+380
  const max=150
  p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,battery:100,ammo:p.drone===5?8:10,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
- g.scan[p.team]=g.t+scanLength*(p.drone===1?1.8:1);event(g,'deploy',{from:p.id,team:p.team})
+ g.scan[p.team]=Math.max(g.scan[p.team],g.t+scanLength*(p.drone===1?1.8:1));event(g,'deploy',{from:p.id,team:p.team})
  return true
 }
 export function reload(g,p){
@@ -165,7 +167,7 @@ export function reload(g,p){
  p.charge=g.t+rechargeOf(p)
  event(g,'reload',{from:p.id})
 }
-function hit(g,p,obj,dmg,auto,part,point,shot){
+function hit(g,p,obj,dmg,auto,part,point,shot,bearing){
  if(part==='shield'){
    event(g,'block',{from:p.id,to:obj.id,contact:point,shot,x:obj.x,y:obj.y,z:obj.z})
    return
@@ -179,7 +181,7 @@ function hit(g,p,obj,dmg,auto,part,point,shot){
  if(!auto)dmg=Math.round(dmg*(part==='head'?1.5:part==='limb'?.72:1))
  const absorbed=absorb(obj,dmg,g.t)
  p.hits=(p.hits||0)+(auto?0:1)
- const effect={from:p.id,to:obj.id,contact:point,shot,x:obj.x,z:obj.z,y:obj.y,dmg,auto,part,absorbed,team:p.team}
+ const effect={from:p.id,to:obj.id,contact:point,shot,bearing,x:obj.x,z:obj.z,y:obj.y,dmg,auto,part,absorbed,team:p.team}
  if(obj.hp>0){event(g,'hit',effect);return}
  if(obj.kind==='wing'){
    g.players[obj.id-50].flight=0
@@ -187,6 +189,16 @@ function hit(g,p,obj,dmg,auto,part,point,shot){
    return
  }
  p.kills++
+ // Award a team radar sweep every three direct eliminations in one life.
+ // Companion finishes, destroyed companions and camera sessions do not count.
+ if(!auto&&p.hp>0&&g.reconEnabled){
+   p.recon=(p.recon||0)+1
+   if(p.recon>=reconGoal){
+     p.recon=0
+     g.scan[p.team]=Math.max(g.scan[p.team],g.t+scanLength)
+     event(g,'recon',{from:p.id,team:p.team})
+   }
+ }
  p.streak=g.t-p.lastHit<1900?Math.min(5,p.streak+1):1
  p.lastHit=g.t;p.best=Math.max(p.best,p.streak)
  const points=obj.kind==='titan'?3500:online?100:100*(obj.kind==='boss'?10:1)*p.streak
@@ -272,14 +284,17 @@ function impacts(g,dt){
     continue
    }
    if(struck){
+    // Store the incoming virtual pulse's direction at impact. It remains
+    // correct after the source moves or disappears from the next snapshot.
+    const bearing=Math.atan2(-shot.vx,-shot.vz)
     if(incoming){
      if(g.type!=='practice'&&struck.shield<=g.t){
       absorb(struck,shot.damage,g.t)
       struck.shield=g.t+710
       if(!struck.hp){if(!g.length)g.over=true;else struck.revive=g.t+4600}
      }
-     event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage})
-    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',part,at(shot,dx,dy,dz,nearest),shot.id)
+     event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage,bearing})
+    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',part,at(shot,dx,dy,dz,nearest),shot.id,bearing)
    }else{
     shot.x+=dx;shot.y+=dy;shot.z+=dz
     if(g.t-shot.born<(incoming?3800:1200)&&Math.abs(shot.x-(mapOf(g)?.x||0))<(g.district?75:36)&&Math.abs(shot.z-(mapOf(g)?.z||0))<(g.district?75:36)&&Math.abs(shot.y)<28){
@@ -372,7 +387,7 @@ function updatePilot(g,p,dt){
    const fixed=p.ring||g.type==='party'||g.type==='free'||g.titan
    const original=fixed?p:largeSquad(g)?assemblyPoint(g,p,g.players):spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
    if(!original){p.revive=g.t+250;return}
-   Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,armor:p.maxArmor,ammo:stats(p.gun).capacity,revive:0,shield:g.t+1400})
+   Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,armor:p.maxArmor,ammo:stats(p.gun).capacity,revive:0,recon:0,shield:g.t+1400})
    event(g,'respawn',{from:p.id})
   }
   return

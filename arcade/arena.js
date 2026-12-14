@@ -1,4 +1,4 @@
-import { bindAction } from '../src/input/action.js'
+import { bindAction, bindMenuAction } from '../src/input/action.js'
 import { ChevronsUp } from 'lucide'
 import { DUEL, flightPath, projectDrone as project, closestDrone } from '../duel.js'
 import { movementControls } from './movement.js'
@@ -372,7 +372,7 @@ export function arena({
     },
     opts,
   )
-  bindAction(get('.square'), pause, controller.signal)
+  bindMenuAction(get('.square'), pause, controller.signal)
   bindAction(get('.ammo'), reload, controller.signal)
   function ring(x, y, r, color, width, part = 1) {
     c.beginPath()

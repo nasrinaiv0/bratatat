@@ -1,4 +1,4 @@
-import { bindAction } from '../src/input/action.js'
+import { bindAction, bindMenuAction } from '../src/input/action.js'
 import {
   PerspectiveCamera, Scene, WebGLRenderer, MathUtils,
 } from 'three'
@@ -54,7 +54,7 @@ function display(root, icon, pause, options) {
     <div class="guide"></div>
     <button class="link" data-key="KeyE" hidden>${icon(Radio,20)}<kbd>${bindings[0].slice(-1)}</kbd><span></span></button>`
   const get = s => root.querySelector(s)
-  bindAction(get('.square'), pause)
+  bindMenuAction(get('.square'), pause)
   const label = get('.mission strong'), count = get('.mission small span')
   const state = get('.readout b'), action = get('.link'), prompt = get('.link span')
   const bearing = get('.bearing'), arrow = get('.bearing svg'), distance = get('.bearing b')

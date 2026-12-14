@@ -73,6 +73,7 @@ export function controlsPanel(dialog,state,save,pop,guns,tab=0){
     ${toggle('auto','Auto fire',pref.auto,'Offline drones and Titan Hunt.')}
   </div><div>
     ${pref.index===0?toggle('extraFire','Second fire button',pref.extraFire):'<p>Extra fire button enabled for this profile.</p>'}
+    ${toggle('tactical','Tactical HUD',pref.tactical,'Compass, contrast rings and gold controls.')}
     ${toggle('edgeFire','Fire at aim stick edge',state.edgeFire,'Solo modes only.')}
     <p>Ranked duels require manual fire. Phone motion is reserved for camera modes.</p>
   </div>`

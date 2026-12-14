@@ -24,7 +24,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
  const bench=params.has('benchmark')&&params.get('quality')
  const quality=graphics(bench?{...state,graphics:bench,adaptive:false}:state,device,navigator)
  const online=!!info.game,seat=info.seat??0
- let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage})
+ let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage,liveCamera:!!stream})
  const mine=()=>g.players[seat]
  let p=online?{...mine()}:mine()
  let nextMotor=0
@@ -228,13 +228,18 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
      cue('boom',e.kind==='boss')
      if(me&&e.streak){
        cue('combo',e.streak)
-       if(e.streak>1)hint('Combo ×'+e.streak,870)
+       if(e.streak>1&&stream)hint('Combo ×'+e.streak,870)
        if(e.kind==='medic')hint('+1 shield',900)
      }
      if(e.to===seat+50)hint('Drone down',1300)
      break
     case 'clear':cue('win');hint('Wave '+(e.wave-1)+' cleared  •  +1 shield',1700);break
     case 'boss':cue('shock');hint('Boss incoming',1340);break
+    case 'recon':
+     if(e.team===p.team){
+       cue('scan');hint(me?'Recon earned  •  Team scan':'Team recon online',1450)
+     }
+     break
     case 'deploy':
      if(e.team===p.team){
        cue('scan');hint((me?droneBay[p.drone].name+' online':'Team scan')+'  •  Enemies revealed',1420)

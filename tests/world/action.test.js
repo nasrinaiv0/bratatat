@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bindAction} from '../../src/input/action.js'
+import {bindAction,bindMenuAction} from '../../src/input/action.js'
 
 test('independent button presses ignore pointer-generated clicks and preserve keyboard activation',()=>{
  const button=new EventTarget()
@@ -28,4 +28,30 @@ test('independent button presses ignore pointer-generated clicks and preserve ke
  send('click',{detail:0})
  send('pointerdown',{button:0,pointerType:'touch'})
  assert.equal(count,5)
+})
+
+test('menus wait for primary click and confirm secondary taps on release',()=>{
+ const button=new EventTarget()
+ const doc={elementFromPoint:x=>x<44?button:null}
+ button.ownerDocument=doc
+ button.contains=target=>target===button
+ const send=(name,id,primary,x=20)=>button.dispatchEvent(Object.assign(new Event(name),{
+  pointerType:'touch',pointerId:id,isPrimary:primary,detail:1,clientX:x,clientY:20
+ }))
+ let opens=0
+ bindMenuAction(button,()=>opens++)
+ send('pointerdown',1,true)
+ send('pointerup',1,true)
+ assert.equal(opens,0)
+ // A Chromium click has isPrimary=false even for the first finger.
+ send('click',1,false)
+ assert.equal(opens,1)
+ send('pointerdown',2,false)
+ send('pointerup',2,false)
+ assert.equal(opens,2)
+ send('click',2,false)
+ assert.equal(opens,2)
+ send('pointerdown',3,false)
+ send('pointerup',3,false,72)
+ assert.equal(opens,2)
 })

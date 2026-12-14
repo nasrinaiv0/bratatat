@@ -1,4 +1,4 @@
-import { bindAction } from './src/input/action.js'
+import { bindAction, bindMenuAction } from './src/input/action.js'
 import {focalPixels,screenRay} from './src/physics/reticle.js'
 import {shields} from './src/shops/terminal.js'
 import {cityTitle} from './src/missions/scenario.js'
@@ -8,7 +8,7 @@ import {pilotStats,aircraft} from './pilots.js'
 import {mapOf,destination,districts,travelTime,hiddenByBlock} from './districts.js'
 import {motors} from './vehicles.js'
 import { createElement, Store, Navigation2, Crosshair, ArrowLeftRight, Footprints, ZoomIn, ScanLine, Drone, Pause, RotateCw, X, Target, CarFront, ArrowUp, ChevronsDown, Zap, Plane, View, Heart, Shield, Focus } from 'lucide'
-import {clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
+import {reconGoal,clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
 import {point} from './view3d.js'
 import {asset} from './assets.js'
 function icon(shape,n=22){
@@ -18,7 +18,9 @@ function icon(shape,n=22){
 }
 export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy,doCommand,game,canFly,live}){
  const pref=profile(state)
+ const tactical=pref.tactical&&!live
  root.classList.toggle('camera-play',live)
+ root.classList.toggle('tactical',tactical)
  const action=(name,label,shape,txt)=>`<button id="${name}" class="round-btn" title="${label}" aria-label="${label}">${icon(shape)}<small>${txt}</small></button>`
  root.innerHTML=`<video autoplay muted playsinline></video><div class="scenery"></div><div class="shade"></div>
  <img class="no-gl" src="${asset('fps')}" hidden alt=""><canvas class="overlay"></canvas>
@@ -31,10 +33,14 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  ${canFly?action('flight','Fly between cities',Plane,'Fly'):''}
  </div>
  ${online?'<span class="ping"></span>':''}
- <div class="status"><strong id="wave"></strong><span class="points"></span></div>
+ <div class="status"><strong id="wave"></strong><span class="points"></span>
+   ${tactical&&game.type!=='patrol'&&!game.titan?'<div class="heading" aria-hidden="true"><i></i><strong></strong><i></i></div>':''}
+ </div>
  <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div></button>
  </div>
- <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong></div>
+ <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong>
+   <div class="recon" role="meter" aria-label="Eliminations toward team scan" aria-valuemin="0" aria-valuemax="${reconGoal}">${'<i></i>'.repeat(reconGoal)}</div>
+ </div>
  <div class="boss-bar" hidden><div><strong>COLOSSUS</strong><b></b></div><div class="boss-meter"><i></i></div><span></span></div>
  <div class="health ${online?'online':''}">${icon(online?Shield:Heart,17)}<span></span><div><i></i></div></div>
  <button id="interact" hidden>${icon(Store,18)}<span></span></button>
@@ -219,7 +225,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    utilities?.setAttribute('aria-expanded',String(open))
  }
  const pressAction=(el,fn)=>bindAction(el,fn,controller.signal)
- if(live)pressAction(utilities,()=>menu(!root.classList.contains('tools-open')))
+ if(live)bindMenuAction(utilities,()=>menu(!root.classList.contains('tools-open')),controller.signal)
  function cmd(id){
    if(live){
     menu(false)
@@ -242,12 +248,13 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    refresh();cue('tap');buzz(12)
  }
  refresh()
- for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','interact','center']){
+ for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','center']){
    const button=$('#'+id)
    if(button)pressAction(button,()=>cmd(id))
  }
+ bindMenuAction($('#interact'),()=>cmd('interact'),controller.signal)
  pressAction($('.ammo'),doReload)
- pressAction($('#pause'),pause)
+ bindMenuAction($('#pause'),pause,controller.signal)
  on(root,'contextmenu',e=>{e.preventDefault();if(e.target===overlay)cmd('scope')})
  on(window,'blur',clear)
  on(document,'visibilitychange',()=>{if(document.hidden)clear()})
@@ -326,6 +333,10 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    ctx.fillStyle='#90fff320'
    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,155,-2.28,-.86);ctx.fill()
    ctx.rotate(-p.yaw)
+   if(tactical){
+     ctx.fillStyle='#fbd258'
+     ctx.beginPath();ctx.moveTo(0,-159);ctx.lineTo(11,-132);ctx.lineTo(-11,-132);ctx.fill()
+   }
    if(city){
     ctx.save();ctx.scale(5,-5);ctx.translate(-p.x,-p.z)
     ctx.strokeStyle='#b5d3ff38'
@@ -374,9 +385,23 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    set($('.radar-unit strong'),g.t<until?'SCAN  '+Math.ceil((until-g.t)/1000)+'s':opacity?'FADING':'RADAR')
    $('.radar-unit').classList.toggle('scanning',opacity>0)
  }
- let lastRadar=-100
+ const recon=$('.recon'),heading=$('.heading strong')
+ const directions=['N','NE','E','SE','S','SW','W','NW']
+ let lastRadar=-100,lastBearing=-1,lastRecon=-1
  const caption=$('.tip')
  function update(g,p,units,text,shop,patrol,latency){
+  if(heading){
+    const bearing=(Math.round(p.yaw*180/Math.PI)+360)%360
+    if(lastBearing!==bearing){
+      lastBearing=bearing
+      set(heading,directions[Math.round(bearing/45)%8]+'  '+String(bearing).padStart(3,'0')+'°')
+    }
+  }
+  if(!live&&lastRecon!==p.recon){
+    lastRecon=p.recon||0
+    recon.setAttribute('aria-valuenow',lastRecon)
+    for(let i=0;i<reconGoal;i++)recon.children[i].classList.toggle('earned',i<lastRecon)
+  }
   if(online)set($('.ping'),latency+' ms')
   if(live)set($('.utilities span'),p.flight>g.t?p.wing.battery+'%':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Ready')
   const target=patrol?.target,task=$('.task-target')

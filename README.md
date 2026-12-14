@@ -15,6 +15,17 @@ See the [camera guide](docs/camera.md) for multiplayer setup, privacy, tests and
 - For a private room, choose **Online → 10v10 battlefield** on the running service. Share the invite with other players on the same server. A full room has ten seats per side. Practice with CPU fill or use the smaller room option.
 - The [district and Blender guide](docs/urban-pipeline.md) covers controls, asset editing, the video-wall workflow, render budgets, reproducible 4K captures and validation. See the [engine evaluation](docs/engine.md) for device testing.
 
+## Mobile combat
+
+![Practice mode in Palma Market with the tactical touch controls](docs/mobile-combat.jpg)
+
+Keep one thumb on **MOVE**. You can drag **FIRE** with your other thumb to turn while firing, or steer with **AIM** and use a third finger for **FIRE**. Tap **Scope**, **Jump**, **Duck**, **Swap**, **Drone**, your ability or the ammo counter without releasing movement. Tap **Duck** while sprinting to slide. Vehicle space, cooldowns and match rules still apply. Pausing clears held input.
+
+Under **Settings → Controls → Actions**, **Swipe to look** controls drag aiming and **Tactical HUD** switches between the gold and classic layouts for each profile. Camera modes retain their compact controls.
+
+- The compass follows your view. Red arcs show where incoming virtual hits came from. White, cyan and orange hit markers indicate direct hits, armor absorption and eliminations.
+- The three marks below the radar track direct eliminations in one life. Fill them to earn a five-second team scan. Companion finishes and destroyed companions do not count. Respawning resets progress. Camera matches have no streak scans.
+
 ## Run
 
 Use Node 22.12+ or Node 24. From this folder run `npm ci`, `npm run build` and `npm start`. Open http://localhost:3000. Set PORT to change the listener. The Node service serves dist, HTTP routes at /api/arena and /api/transport and WebSockets at /arena. Use HTTPS and forward WebSocket upgrades on /arena for remote hosting. Use a single process for shared in-memory rooms. A server restart clears those rooms.
@@ -27,7 +38,7 @@ The Node room server advances a shared simulation in 25 ms steps and validates p
 
 ## Checks
 
-Run `npm run test:world` to check the world simulation and packed assets. With the server listening on port 3000, Python Playwright and Chromium installed, run `npm test` for the single-file and cached PWA paths. Run `python tests/world/reticle.py` for pulse alignment in a rotated phone viewport and desktop view, `python tests/world/touch.py` for the two district controls and `node tests/world/live-room.mjs` for a simulated 20-client room. These checks use cloud software rendering and simulated clients. Verify performance, thermal behavior and permissions on physical devices before distribution.
+Run `npm run test:world` to check the world simulation and packed assets. With the server listening on port 3000, Python Playwright and Chromium installed, run `npm test` for the single-file and cached PWA paths. Run `python tests/world/multitouch.py` for sustained walking, simultaneous contacts, secondary taps, rotation, cancellation and pause. Run `python tests/world/reticle.py` for pulse alignment in a rotated phone viewport and desktop view, `python tests/world/touch.py` for the two district controls and `node tests/world/live-room.mjs` for a simulated 20-client room. These checks use cloud software rendering and simulated clients. Verify performance, thermal behavior and permissions on physical devices before distribution.
 
 See [map licensing](maps/LICENSE.md) and [font and icon credits](public/credits.txt).
 

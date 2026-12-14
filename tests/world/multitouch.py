@@ -1,5 +1,6 @@
 """Use independent contacts in Practice. MOVE stays down across repeated taps."""
 import os
+from pathlib import Path
 import shutil
 from playwright.sync_api import sync_playwright
 
@@ -25,6 +26,9 @@ def exercise(browser, portrait):
     for name in ('modes', 'mode:2', 'start'):
         page.locator('[data-a="'+name+'"]').first.click()
     page.wait_for_function('window.f?.time > 100')
+    photos = Path('artifacts/screens')
+    photos.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=photos/f'practice-{width}.png')
     client = page.context.new_cdp_session(page)
     fingers = {}
 
@@ -73,6 +77,7 @@ def exercise(browser, portrait):
     down('#shoot2' if portrait else '#shoot', 3)
     check(f'f.z>{start} && f.shots>0 && f.yaw>0.01')
     shots = page.evaluate('f.shots')
+    page.screenshot(path=photos/f'move-fire-{width}.png')
     tap('#scope')
     assert pressed('#scope'), 'scope while walking, aiming and firing'
     tap('#zoom')
