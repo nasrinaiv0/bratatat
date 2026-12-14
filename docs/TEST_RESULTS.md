@@ -53,6 +53,8 @@ The fresh-checkout pass through `f361160` repeated the production build, five lo
 
 ## Visual evidence and limitations
 
+The four Tidebreak screenshots and complete mission replay show the flat controls from `deb140a`. The shorter movement and emotes video documents the earlier UI.
+
 - [High preset](../art/validation/Tidebreak-high.jpg), [front orbit with the pulse prop](../art/validation/Tidebreak-orbit.jpg), [portrait touch](../art/validation/Tidebreak-phone.jpg) and [gameplay video](../art/validation/Tidebreak.mp4). The video is a sequence of 135 actual browser screenshots with an explicitly stepped animation clock. Playback is 8 fps, lasting 16.875 seconds. It has no audio track.
 - [Complete mission replay](../art/validation/Mission.mp4) and [skimmer frame](../art/validation/Tidebreak-skimmer.jpg). The 146 frames include the initial idle and final result. FFprobe reported 896 × 504 H.264, 8 fps and 18.25 seconds of playback. The test advances the game clock in 125 ms intervals. For measured frame times see the [performance report](PERFORMANCE_REPORT.md).
 - During the first run the lobby lost keyboard focus while switching models, a borrowed CSS class hid a button, and an unfogged sky showed through the underwater horizon. The fix keeps the canvas focusable while loading, isolates the new controls and uses the underwater fog color for distant rays. The offline timeout was also increased to accommodate slower startup. Repeated checks passed.
