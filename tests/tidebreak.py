@@ -1,5 +1,5 @@
 """Tidebreak UI and keyboard smoke test. Use --record DIR for deterministic QA frames.
-Play one 125 ms tick per captured frame (8 fps playback). Use benchmark.py for wall time.
+Play one 125 ms tick per captured frame (8 fps playback). Use tide-benchmark.py for wall time.
 """
 from argparse import ArgumentParser
 from pathlib import Path
@@ -20,7 +20,7 @@ if args.record:
 # Advance the game's actual frame callback. Leave the browser clock, skinning,
 # input handlers, collisions, materials and framebuffer untouched.
 clock = """
-localStorage.bratatat = JSON.stringify({sound:false,graphics:LEVEL})
+localStorage.bratatatArcade = JSON.stringify({sound:false,graphics:LEVEL})
 const raf = window.requestAnimationFrame.bind(window)
 const cancel = window.cancelAnimationFrame.bind(window)
 const callbacks = new Map()

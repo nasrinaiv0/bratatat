@@ -1,0 +1,138 @@
+{
+  "renderer": "Three.js WebGL 2",
+  "quality": "Cinematic",
+  "captures": [
+    {
+      "file": "bucana-spans-golden.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "a48a4951aed80e94b88147ca588f253d9b93bcb33536ee88a70b6cb6736d31e1",
+      "matchMs": 2550,
+      "stage": null,
+      "titan": false,
+      "triangles": 193798,
+      "reflectionFrames": 2
+    },
+    {
+      "file": "palma-approach-golden.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "b3874d3e615bbcd69fba70797ca874caef9d584fd28b6fae16c2d83fb988711a",
+      "matchMs": 3100,
+      "stage": "combat",
+      "titan": true,
+      "triangles": 449608,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "palma-crossing-golden.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "b37f162d7d8ef58215291b25d3ffbe35c697aab1860e9061519803557b7276ba",
+      "matchMs": 100,
+      "stage": null,
+      "titan": false,
+      "triangles": 477492,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "palma-front-partly.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "792dc6fca03f786a3d23486b23e8c73dbe88b71ff53aa766fc8567c50a6d370e",
+      "matchMs": 1350,
+      "stage": "destroyed",
+      "titan": false,
+      "triangles": 550020,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "palma-tree-golden.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "552799fa870d6d9e011007994bf4700b1bc2c52bb276e220d1c22683ad9f27d9",
+      "matchMs": 700,
+      "stage": null,
+      "titan": false,
+      "triangles": 411686,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "prism-banyan-gale.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "ba5ce1785dec2a2bd6bad5ed74284e2a0d97b16310e82072c7ec00f378fb87e3",
+      "matchMs": 750,
+      "stage": null,
+      "titan": false,
+      "triangles": 672122,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "prism-boss-storm.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "08d3c2adcdd1964774b6a115bdf253c568de2669a6ba89b5504f310793d01556",
+      "matchMs": 3100,
+      "stage": "combat",
+      "titan": true,
+      "triangles": 1197354,
+      "reflectionFrames": 2
+    },
+    {
+      "file": "prism-boulevard-rain.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "a26e4c3530d1aa980d1e424fb69ff6754060c220155ff28e5e765053474fbb1b",
+      "matchMs": 400,
+      "stage": null,
+      "titan": false,
+      "triangles": 602302,
+      "reflectionFrames": 2
+    },
+    {
+      "file": "prism-conflict-rain.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "48834d3879151a476a663e21b25ad6a472e7ba29689cd0b829845225abe8378d",
+      "matchMs": 910,
+      "stage": "destroyed",
+      "titan": false,
+      "triangles": 1126458,
+      "reflectionFrames": 2
+    },
+    {
+      "file": "prism-showroom-golden.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "9038710967c578fb0eebba3a668c0805a5e1cc4d0a8e2cf4564aa1f7254c82cf",
+      "matchMs": 2500,
+      "stage": null,
+      "titan": false,
+      "triangles": 272798,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "prism-transit-day.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "bc433c1f8cbdb9e4fc0dd16173475bc067002c5a27689b947bad44c488d1056f",
+      "matchMs": 750,
+      "stage": null,
+      "titan": false,
+      "triangles": 926670,
+      "reflectionFrames": 0
+    },
+    {
+      "file": "prism-wrap-night.png",
+      "width": 3840,
+      "height": 2160,
+      "sha256": "f86b4e0c67b4656aafd854108cdd4b63e11a757a9c19c9c235751bc6ad252273",
+      "matchMs": 750,
+      "stage": null,
+      "titan": false,
+      "triangles": 978116,
+      "reflectionFrames": 0
+    }
+  ]
+}

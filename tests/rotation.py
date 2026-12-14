@@ -9,7 +9,7 @@ with sync_playwright() as p:
                             reduced_motion='reduce')
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
-    page.goto('http://localhost:3000')
+    page.goto('http://localhost:3000/?mode=arcade')
     canvas = page.locator('.turntable canvas')
     canvas.wait_for()
     assert 'Bratatat' in canvas.get_attribute('aria-label')
@@ -71,7 +71,7 @@ with sync_playwright() as p:
         page.wait_for_selector('.turntable canvas[aria-busy=false]')
         assert label in canvas.get_attribute('aria-label')
         # Store names so adding a new first entry leaves existing choices intact.
-        assert page.evaluate('JSON.parse(localStorage.bratatat).character') == label
+        assert page.evaluate('JSON.parse(localStorage.bratatatArcade).character') == label
         canvas.press('ArrowRight')
         assert angle() == 15
     page.reload()
@@ -88,7 +88,7 @@ with sync_playwright() as p:
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
             return type === 'webgl2' ? null : original.call(this, type, ...args)
         }""")
-    fallback.goto('http://localhost:3000')
+    fallback.goto('http://localhost:3000/?mode=arcade')
     fallback.wait_for_selector('.hero img')
     assert not fallback.locator('.turn-hint').is_visible()
     fallback.click('.start')

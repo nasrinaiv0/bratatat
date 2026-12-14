@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {
   createMovement, stepMovement, SPEED, SPRINT_SPEED,
   GRAVITY, JUMP_SPEED, LIMIT_X, LIMIT_Z,
-} from '../movement.js'
+} from '../arcade/movement.js'
 
 function near(actual, expected) {
   assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} ≠ ${expected}`)

@@ -26,8 +26,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=which("chromium"), args=['--enable-unsafe-swiftshader'])
     for width, height in [(390, 844), (1440, 900)]:
         page = browser.new_page(viewport={"width": width, "height": height}, has_touch=width == 390)
-        page.add_init_script('localStorage.bratatat=JSON.stringify({graphics:0,sound:false})')
-        page.goto("http://localhost:3000")
+        page.add_init_script('localStorage.bratatatArcade=JSON.stringify({graphics:0,sound:false})')
+        page.goto("http://localhost:3000/?mode=arcade")
         page.wait_for_selector(".start")
         verify(page)
         for view in ["Armory", "Ranks", "Play"]:

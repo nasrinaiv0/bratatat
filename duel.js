@@ -1,6 +1,6 @@
 // Deterministic arena rules shared by the canvas simulation and the match server.
 // All times are milliseconds since the start of this particular duel.
-import { LIMIT_X, LIMIT_Z, GRAVITY, JUMP_SPEED } from './movement.js'
+import { LIMIT_X, LIMIT_Z, GRAVITY, JUMP_SPEED } from './arcade/movement.js'
 
 export const DUEL = {
   duration: 45000, interval: 750, lifetime: 3200, grace: 800,

@@ -9,7 +9,7 @@ def start_practice(browser, touch=False):
                             reduced_motion='reduce')
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.clock.install(time='2025-01-01T12:00:00Z')
-    page.goto('http://localhost:3000')
+    page.goto('http://localhost:3000/?mode=arcade')
     page.click('.selector')
     page.click('[data-a="mode:2"]')
     page.clock.pause_at('2025-01-01T12:01:00Z')

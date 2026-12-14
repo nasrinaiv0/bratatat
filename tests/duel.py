@@ -6,7 +6,7 @@ with sync_playwright() as p:
  for i in range(2):
   t=b.new_page(viewport=dict(width=1000,height=680))
   t.on('pageerror',lambda e:print('error',e,flush=True))
-  t.goto('http://localhost:3000')
+  t.goto('http://localhost:3000/?mode=arcade')
   t.click('.selector')
   t.click('[data-a="mode:1"]')
   t.click('.start')
@@ -27,4 +27,4 @@ with sync_playwright() as p:
   print(page.locator('dialog').inner_text(),flush=True)
  assert 'VICTORY' in pages[0].locator('dialog').inner_text()
  assert 'DEFEAT' in pages[1].locator('dialog').inner_text()
- assert [page.evaluate('JSON.parse(localStorage.bratatat).rating') for page in pages]==[1020,980]
+ assert [page.evaluate('JSON.parse(localStorage.bratatatArcade).rating') for page in pages]==[1020,980]

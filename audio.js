@@ -1,8 +1,8 @@
 // Synthesize the mix locally. The compressor keeps stacked impacts and combo tones in check.
 export function makeAudio(state) {
-  let ctx, bus, noise
+  let ctx, bus, noise, interrupted=false,pan=0,send
   function ready() {
-    if (!state.sound || !window.AudioContext) return false
+    if (interrupted || !state.sound || !window.AudioContext) return false
     if (!ctx) {
       ctx = new AudioContext()
       const compressor = ctx.createDynamicsCompressor()
@@ -10,12 +10,21 @@ export function makeAudio(state) {
       compressor.ratio.value = 7
       bus = ctx.createGain()
       bus.connect(compressor).connect(ctx.destination)
+      const room=ctx.createConvolver()
+      const ir=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.34),ctx.sampleRate)
+      for(let channel=0;channel<2;channel++){
+        const samples=ir.getChannelData(channel)
+        for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*(1-i/samples.length)**3
+      }
+      room.buffer=ir
+      send=ctx.createGain();send.gain.value=.12
+      send.connect(room).connect(bus)
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
       const samples = noise.getChannelData(0)
       for (let i = 0; i < samples.length; i++)
         samples[i] = Math.random() * 2 - 1
     }
-    if (ctx.state === 'suspended') ctx.resume()
+    if (ctx.state === 'suspended'||ctx.state==='interrupted') ctx.resume().catch(()=>{})
     bus.gain.setTargetAtTime(state.volume / 100, ctx.currentTime, 0.01)
     return true
   }
@@ -24,7 +33,14 @@ export function makeAudio(state) {
     gain.gain.setValueAtTime(0.0001, start)
     gain.gain.exponentialRampToValueAtTime(level, start + 0.003)
     gain.gain.exponentialRampToValueAtTime(0.0001, start + length)
-    source.connect(gain).connect(bus)
+    source.connect(gain)
+    let output=gain
+    if(pan&&ctx.createStereoPanner){
+      output=ctx.createStereoPanner()
+      output.pan.value=pan
+      gain.connect(output)
+    }
+    output.connect(bus);output.connect(send)
   }
   function tone(
     hz = 500,
@@ -58,7 +74,31 @@ export function makeAudio(state) {
   }
   function cue(event, n = 0) {
     if (!ready()) return
-    if (event === 'shot') {
+    pan=event==='flyby'||event==='motor'?n:0
+    if(event==='motor'){
+      tone(122,.36,128,'triangle',.04)
+      texture(352,290,.36,.058,0,'bandpass')
+    }else if(event==='quiet'){
+      texture(1250,300,.13,.21)
+      tone(245,.13,52,'sine',.13)
+      texture(4150,980,.075,.064,.056,'bandpass')
+    }else if(event==='scan'){
+      tone(624,.35,1250,'sine',.14)
+      tone(930,.36,1580,'sine',.073,.11)
+      texture(1400,5600,.27,.084,.01,'bandpass')
+    }else if(event==='wing'){
+      tone(1100,.19,185,'triangle',.075)
+      texture(4050,975,.13,.12)
+    }else if(event==='flyby'){
+      texture(800,3450,.19,.16,0,'bandpass')
+      tone(940,.16,370,'sine',.045)
+    }else if(event==='hit'){
+      tone(1350,.062,640,'sine',.091)
+      texture(6800,1600,.088,.15)
+    }else if(event==='shock'){
+      texture(2450,195,.24,.51)
+      tone(103,.3,33,'triangle',.28)
+    }else if (event === 'shot') {
       const pitch =
         [1, 1.32, 0.92, 0.82, 0.7, 1.14, 0.61][n] *
         (0.965 + 0.07 * Math.random())
@@ -89,6 +129,7 @@ export function makeAudio(state) {
       tone(660, 0.08, 330, 'sine', 0.1)
       tone(990, 0.1, 880, 'sine', 0.04, 0.018)
     }
+    pan=0
   }
   function volume() {
     if (bus)
@@ -98,5 +139,11 @@ export function makeAudio(state) {
         0.009,
       )
   }
-  return { tone, cue, volume }
+  function interrupt(value){
+    interrupted=value
+    if(!ctx)return
+    if(value)ctx.suspend().catch(()=>{})
+    else if(state.sound)ctx.resume().catch(()=>{})
+  }
+  return { tone, cue, volume,interrupt }
 }

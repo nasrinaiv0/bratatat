@@ -3,7 +3,6 @@ import {
   writeFileSync as write,
   readdirSync as ls,
 } from 'node:fs'
-import { build } from 'vite'
 const file = (path) => read('dist/' + path, 'utf8')
 const uri = (path, type) =>
   'data:' + type + ';base64,' + read('dist/' + path).toString('base64')
@@ -12,21 +11,13 @@ const assets = Object.fromEntries(
     .filter((f) => /\.(webp|glb)$/.test(f))
     .map((f) => [f, uri(f, f.endsWith('.glb') ? 'model/gltf-binary' : 'image/webp')]),
 )
+const models=Object.fromEntries(ls('dist/world',{recursive:true}).filter(name=>name.endsWith('.glb')||name.endsWith('.webp')||name.endsWith('.mp4')).map(name=>[name,read('dist/world/'+name).toString('base64')]))
 const css = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.css')))
   .replaceAll(
     /url\(["']?\/(assets\/[^)"']+)["']?\)/g,
     (_, p) => 'url(' + uri(p, 'font/' + p.split('.').pop()) + ')',
   )
-  .replaceAll('/sky.webp', assets['sky.webp'])
-// The hosted app loads Tidebreak on demand. A standalone HTML file needs
-// the entire module graph in one script, without any relative imports.
-const { output } = await build({
-  logLevel: 'error',
-  build: { write: false, rolldownOptions: { output: { codeSplitting: false } } },
-})
-if (output.filter((item) => item.type === 'chunk').length !== 1)
-  throw new Error('Unexpected external chunks in standalone build')
-const js = output.find((item) => item.isEntry).code
+const js = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.js')))
 const html = file('index.html')
   .replace(
     '<html',
@@ -38,7 +29,7 @@ const html = file('index.html')
   .replace(
     '</body>',
     () =>
-      '<script>window.brAssets=' +
+      '<script>window.brWorld='+JSON.stringify(models)+';window.brAssets=' +
       JSON.stringify(assets) +
       '</script><script type="module">' +
       js +

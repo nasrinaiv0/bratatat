@@ -1,107 +1,81 @@
+import { bindDuels } from './arcade/server.js'
 import http from 'node:http'
 import fs from 'node:fs'
-import { DUEL, duelPlayer } from './duel.js'
 import { WebSocketServer } from 'ws'
-const types = {
-  js: 'text/javascript',
-  css: 'text/css',
-  html: 'text/html',
-  woff: 'font/woff',
-  woff2: 'font/woff2',
-  png: 'image/png',
-  webp: 'image/webp',
-  glb: 'model/gltf-binary',
-  webmanifest: 'application/manifest+json',
+import { handle, memoryStore } from './rooms.js'
+import { gameRequest } from './online-api.js'
+
+import {relay} from './src/ar/voice-relay.js'
+import {zones} from './src/ar/zones.js'
+import {access} from './src/ar/access.js'
+const store=memoryStore(zones(JSON.parse(process.env.AR_ZONES||'[]')))
+const security=access(true)
+// Structured moderation events go to the operator's log sink, never game clients.
+const voice=relay(store,metadata=>console.warn(JSON.stringify({event:'voice-report',...metadata})))
+const nativeOrigins=['capacitor://localhost','https://localhost']
+function admit(body,address){
+ if(!security.allow('frames:'+address,1500))return {error:'Connection limit reached.'}
+ if(!security.verify(body))return {error:'Session expired. Please reconnect.'}
+ if(!security.allow('seat:'+body?.key,64)||
+   ['create','quick','join'].includes(body?.op)&&!security.allow('join:'+address,50))return {error:'Please wait and try again.'}
 }
-const server = http.createServer((req, res) => {
-  const path = req.url.split('?')[0],
-    file = 'dist' + (path === '/' ? '/index.html' : path)
-  if (
-    !/^dist\/(assets\/)?[\w.-]+$/.test(file) ||
-    !fs.statSync(file, { throwIfNoEntry: false })?.isFile()
-  )
-    return res.writeHead(404).end()
-  res.writeHead(200, {
-    'Content-Type': types[file.split('.').pop()] || 'application/octet-stream',
-    'Cache-Control': 'no-cache',
-  })
-  fs.createReadStream(file)
-    .on('error', () => res.destroy())
-    .pipe(res)
+setInterval(()=>store.tick(),25).unref()
+setInterval(store.purge,15000).unref()
+const types={mp4:'video/mp4',glb:'model/gltf-binary',json:'application/json',md:'text/plain',js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
+const server=http.createServer(async (req,res)=>{
+ const path=req.url.split('?')[0]
+ if(path.startsWith('/api/')){
+  const origin=req.headers.origin
+  if(nativeOrigins.includes(origin)){
+   res.setHeader('Access-Control-Allow-Origin',origin)
+   res.setHeader('Access-Control-Allow-Headers','Content-Type')
+   res.setHeader('Access-Control-Allow-Methods','POST,GET,OPTIONS')
+   res.setHeader('Vary','Origin')
+   if(req.method==='OPTIONS')return res.writeHead(204).end()
+  }else if(origin&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host)return res.writeHead(403).end()
+  if(!security.allow('api:'+req.socket.remoteAddress,600))return res.writeHead(429).end()
+ }
+ if(path==='/api/arena'){
+   try{
+    const result=await gameRequest(store,new Request('http://localhost/api/arena',{method:req.method,headers:req.headers,...(req.method==='POST'?{body:req,duplex:'half'}:{})}),body=>admit(body,req.socket.remoteAddress))
+    res.writeHead(result.status,Object.fromEntries(result.headers))
+    return res.end(await result.text())
+   }catch{return res.writeHead(400).end()}
+ }
+ if(path==='/api/transport')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({websocket:true,camera:true,venues:!!store.zones.length,party:store.zones.some(z=>z.tags),...security.issue()}))
+ const file='dist'+(path==='/'?'/index.html':path)
+ if(!/^dist\/(?:(?:assets|maps|world\/(?:shared|davao|bgc))\/)?[\w.-]+$/.test(file)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return res.writeHead(404).end()
+ res.writeHead(200,{'Content-Type':types[file.split('.').pop()]||'application/octet-stream','Cache-Control':'no-cache'})
+ fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 })
-const wss = new WebSocketServer({ server, path: '/duel', maxPayload: 512 })
-const send = (socket, data) => {
-  if (socket.readyState === 1) socket.send(JSON.stringify(data))
-}
-let queue = []
-wss.on('connection', (ws) => {
-  ws.alive = true
-  ws.on('error', () => ws.terminate())
-  ws.on('pong', () => (ws.alive = true))
-  ws.on('message', (raw) => {
-    let msg
-    try {
-      msg = JSON.parse(raw)
-    } catch {
-      return
-    }
-    if (msg?.join && !ws.match && !queue.includes(ws)) {
-      if (msg.protocol !== 2) {
-        send(ws, { upgrade: true })
-        ws.close(1000, 'Refresh for new duel rules')
-        return
-      }
-      ws.rating = Math.min(9999, Math.max(0, Number(msg.join) || 0))
-      queue.push(ws)
-    }
-    const m = ws.match
-    if (!m || m.done || !Number.isFinite(msg?.hit?.t)) return
-    const changed = ws.player.resolve(msg.hit, performance.now() - m.start)
-    send(ws, { score: { ack: msg.hit.t, mine: ws.player.score } })
-    if (changed) send(ws.other, { score: ws.player.score })
-  })
-  ws.on('close', () => {
-    queue = queue.filter((x) => x !== ws)
-    if (ws.match && !ws.match.done) {
-      ws.match.done = true
-      clearTimeout(ws.match.timer)
-      send(ws.other, { left: true })
-    }
-  })
+const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:{threshold:1536,serverNoContextTakeover:true,zlibDeflateOptions:{level:2}}})
+const duels=new WebSocketServer({noServer:true,maxPayload:512})
+bindDuels(duels,security)
+server.on('upgrade',(req,socket,head)=>{
+ const path=req.url.split('?')[0], origin=req.headers.origin
+ const target=path==='/arena'?wss:path==='/duel'?duels:null
+ if(!target || !security.allow('ws:'+req.socket.remoteAddress,80))return socket.destroy()
+ if(origin&&!nativeOrigins.includes(origin)&&origin!=='https://'+req.headers.host&&origin!=='http://'+req.headers.host)return socket.destroy()
+ target.handleUpgrade(req,socket,head,ws=>target.emit('connection',ws,req))
 })
-setInterval(() => {
-  while (queue.length >= 2) {
-    const a = queue.shift()
-    queue.sort(
-      (x, y) => Math.abs(x.rating - a.rating) - Math.abs(y.rating - a.rating),
-    )
-    const b = queue.shift(),
-      m = { start: performance.now() + 3500 },
-      seed = Math.floor(Math.random() * 1e6)
-    for (const s of [a, b]) {
-      s.other = s === a ? b : a
-      s.player = duelPlayer(seed)
-      s.match = m
-      send(s, { protocol: 2, seed, delay: 3500, rival: s.other.rating })
-    }
-    m.timer = setTimeout(() => {
-      m.done = true
-      for (const s of [a, b])
-        send(s, {
-          end: true,
-          mine: s.player.score,
-          theirs: s.other.player.score,
-        })
-    }, 3500 + DUEL.duration + DUEL.grace)
-  }
-}, 500)
-setInterval(() => {
-  for (const ws of wss.clients) {
-    if (!ws.alive) ws.terminate()
-    else {
-      ws.alive = false
-      ws.ping()
-    }
-  }
-}, 15000)
-server.listen(process.env.PORT || 3000, '0.0.0.0')
+wss.on('connection',(socket,req)=>{
+ const address=req.socket.remoteAddress
+ socket.on('error',()=>socket.terminate())
+ let audio
+ socket.on('message',async (raw,binary)=>{
+  try{
+   if(audio)return audio(raw,binary)
+   if(binary)return socket.close(1008)
+   const body=JSON.parse(raw)
+   const error=admit(body,address)
+   if(body?.op==='voice'){
+    if(error)return socket.close(1008)
+    audio=voice.attach(socket,body)
+    return
+   }
+   const data=error||await handle(store,body)
+   if(socket.readyState===1)socket.send(JSON.stringify(data))
+  }catch{socket.close()}
+ })
+})
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0')

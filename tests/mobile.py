@@ -6,7 +6,7 @@ with sync_playwright() as p:
  errors=[]
  t.on('pageerror',lambda e:errors.append(str(e)))
  t.set_default_timeout(5500)
- t.goto('http://localhost:3000')
+ t.goto('http://localhost:3000/?mode=arcade')
  t.wait_for_timeout(650)
  t.screenshot(path=f'{gettempdir()}/mini.jpg')
  t.click('[data-a=settings]')

@@ -1,54 +1,75 @@
-"""Measure natural Chromium animation-frame spacing and the actual render workload."""
+"""Instrument a real match on the locally built game. This is not a phone benchmark."""
 import argparse
 import json
+import shutil
+import statistics
 from pathlib import Path
-from shutil import which
-from statistics import median
 from playwright.sync_api import sync_playwright
 
-
-def measure(browser, level):
-    errors = []
-    page = browser.new_page(viewport=dict(width=768, height=432))
-    page.on('pageerror', lambda e: errors.append(str(e)))
-    page.on('console', lambda e: errors.append(e.text[:500]) if e.type == 'error' and '404' not in e.text else None)
-    page.add_init_script(f'localStorage.bratatat=JSON.stringify({{sound:false,graphics:{level}}})')
-    page.goto('http://localhost:3000/?mode=tidebreak')
-    page.wait_for_function("document.querySelector('.tide canvas')?.dataset.draws", timeout=180000)
-    values = page.evaluate("""async () => {
-        const canvas = document.querySelector('.tide canvas')
-        const gl = canvas.getContext('webgl2')
-        const ext = gl.getExtension('WEBGL_debug_renderer_info')
-        const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)
-        const times = [], sizes = new Set()
-        for (let i=0; i<=36; i++) {
-          times.push(await new Promise(requestAnimationFrame))
-          sizes.add(canvas.width+'x'+canvas.height)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--url', default='http://127.0.0.1:3000/')
+    parser.add_argument('--output')
+    parser.add_argument('--seconds', default=9, type=int)
+    parser.add_argument('--preset')
+    parser.add_argument('--field',default='palma',choices=['palma','prism','bucana'])
+    parser.add_argument('--weather',default='local')
+    parser.add_argument('--gpu', action='store_true', help='Use the machine’s default renderer.')
+    parser.add_argument('--size', default='844x390')
+    args = parser.parse_args()
+    w, h = map(int, args.size.split('x'))
+    flags = [] if args.gpu else ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-gl=angle']
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=shutil.which('chromium'), args=flags)
+        page = browser.new_page(viewport={'width': w, 'height': h}, has_touch=True, service_workers='block')
+        errors = []
+        page.set_default_timeout(90000)
+        page.on('console', lambda m: errors.append(m.text[:500]) if m.type=='error' else None)
+        page.add_init_script('localStorage.setItem("bratatat",JSON.stringify('+json.dumps(dict(field=args.field,weather=args.weather,sound=False))+'))')
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        page.add_init_script("""window.framesLog=[]
+        window.addEventListener('benchmark', e=>window.framesLog.push(e.detail), true)""")
+        url = args.url + '?benchmark=1' + ('&quality=' + args.preset if args.preset else '')
+        page.goto(url)
+        for a in ('modes', 'mode:6', 'start'):
+            page.locator('[data-a="' + a + '"]').first.click()
+        page.wait_for_function('window.framesLog.length > 3')
+        page.keyboard.down('Space')
+        page.keyboard.press('q')
+        page.wait_for_function('window.framesLog.at(-1).time > 2400', timeout=150000)
+        start = page.evaluate('window.framesLog.length')
+        page.wait_for_function('n=>window.framesLog.at(-1).time > n', arg=2400 + args.seconds*1000, timeout=240000)
+        page.keyboard.up('Space')
+        frames = page.evaluate('window.framesLog')
+        gfx = page.evaluate("""()=>{
+          const gl=document.querySelector('#game .scene3d').getContext('webgl2')
+          const ext=gl.getExtension('WEBGL_debug_renderer_info')
+          return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)
+        }""")
+        assert not errors, errors
+        f = frames[start:]
+        assert max(r['units'] for r in f) >= 3 and f[-1]['shots'] > 1, f[-1]
+        assert f[-1]['district']==args.field and f[-1]['weather']==args.weather
+        if args.field!='bucana':assert max(r['streamed'] for r in f)>=5
+        timings = [b['frame'] - a['frame'] for a,b in zip(f, f[1:])]
+        def stats(values):
+            return {'median':round(statistics.median(values), 2), 'p95':round(sorted(values)[int((len(values)-1)*.95)], 2), 'max':round(max(values), 2)}
+        report = {
+          'browser':'Chromium '+browser.version, 'renderer':gfx,
+          'physical_device':False,'scene':'Titan Hunt, sustained fire and drone input',
+          'district':args.field,'weather':args.weather,'layers':max(r['streamed'] for r in f),
+          'max_enemies':max(r['units'] for r in f),
+          'viewport':[w,h], 'render_start':[f[0]['width'],f[0]['height']], 'render_end':[f[-1]['width'],f[-1]['height']],
+          'quality':args.preset or 'default', 'samples':len(f), 'elapsed_ms':round(sum(timings),1),
+          'simulation_ms':round(f[-1]['time']-f[0]['time'],1), 'fps':round(1000/statistics.mean(timings),2),
+          'frame_ms':stats(timings), **{k:stats([r[k] for r in f]) for k in ['draws','triangles','geometries','textures','units']},
+          'shots':f[-1]['shots'], 'phase':f[-1]['phase']
         }
-        return {renderer, sizes:Array.from(sizes), draws:+canvas.dataset.draws,
-          triangles:+canvas.dataset.triangles, times, glError:gl.getError()}
-    }""")
-    assert not errors and not values.pop('glError'), errors
-    times = values.pop('times')
-    intervals = sorted(b-a for a,b in zip(times,times[1:]))
-    values.update(preset=level, browser=browser.version, viewport='768x432', intervals=len(intervals),
-                  fps=round(len(intervals)*1000/sum(intervals),2), median_ms=round(median(intervals),1),
-                  p95_ms=round(intervals[int(.95*len(intervals))],1))
-    page.close()
-    return values
-
+        print(json.dumps(report, indent=2))
+        if args.output:
+            Path(args.output).write_text(json.dumps(report, indent=2)+'\n')
+        browser.close()
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--levels', nargs='+', type=int, choices=range(6), default=[0,1])
-    parser.add_argument('--output', type=Path)
-    args = parser.parse_args()
-    with sync_playwright() as api:
-        browser = api.chromium.launch(executable_path=which('chromium'))
-        results = []
-        for preset in args.levels:
-            results.append(measure(browser, preset))
-            print(json.dumps(results[-1]), flush=True)
-            if args.output:
-                args.output.write_text(json.dumps(results, indent=2)+'\n')
-        browser.close()
+    main()
+

@@ -44,7 +44,7 @@ async def main():
         await a.route_web_socket('**/duel', route)
         for page in (a, b):
             page.on('pageerror', lambda error: errors.append(str(error)))
-            await page.goto(f'http://localhost:{port}')
+            await page.goto(f'http://localhost:{port}/?mode=arcade')
             await page.click('.selector')
             await page.click('[data-a="mode:1"]')
             await page.click('.start')
@@ -77,7 +77,7 @@ async def main():
         await a.get_by_text('Your rival left.', exact=False).wait_for(timeout=6000)
         assert 'rating is unchanged' in await a.locator('dialog').inner_text()
         for page in (a, b):
-            assert await page.evaluate("JSON.parse(localStorage.bratatat || '{}').rating ?? 1000") == 1000
+            assert await page.evaluate("JSON.parse(localStorage.bratatatArcade || '{}').rating ?? 1000") == 1000
         assert not errors, errors
         print('Disconnect before settlement left both ratings unchanged')
         await browser.close()

@@ -1,6 +1,8 @@
 # BRATATAT third-party notices
 
-Inventory reviewed 14 December 2026 UTC. The [npm lockfile](package-lock.json) records six direct packages and 41 additional entries, including 29 optional packages for different platforms. The software evaluated in the [open source review](docs/research/OPEN_SOURCE_INTELLIGENCE.md) has a separate status. A research citation does not add that software or its artwork to the project.
+This inventory covers the Arcade branch before integration. Its [original npm lockfile](https://github.com/nasrinaiv0/bratatat/blob/19c18b6da65cfdba7fc198fc8f9e176ec8231a6b/package-lock.json) records six direct packages and 41 additional entries, including 29 optional packages for different platforms. The software evaluated in the [open source review](docs/research/OPEN_SOURCE_INTELLIGENCE.md) has a separate status. A research citation does not add that software or its artwork to the project.
+
+The [integrated lockfile](package-lock.json) uses Three.js 0.187.0 under the MIT license. Its updated 2010–2026 copyright notice is included in [the game credits](public/credits.txt). The integrated version also includes the city, camera and native dependencies listed in [package.json](package.json).
 
 ## Browser distribution
 

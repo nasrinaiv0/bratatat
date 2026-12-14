@@ -1,0 +1,6 @@
+@font-face {
+  font-family: Nunito;
+  src: url('@fontsource-variable/nunito-sans/files/nunito-sans-latin-wght-normal.woff2');
+  font-weight: 200 1000;
+  font-display: swap;
+}

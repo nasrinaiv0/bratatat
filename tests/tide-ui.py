@@ -19,7 +19,7 @@ with sync_playwright() as api:
         p.on('console', lambda m: errors.append(m.text[:350]) if m.type=='error' and '404' not in m.text else None)
         return p
     p = make(390,844,True)
-    p.goto(base)
+    p.goto(base+'?mode=arcade')
     p.click('[data-a=settings]')
     p.select_option('.graphics select','0')
     p.click('.pilot summary')
@@ -27,7 +27,7 @@ with sync_playwright() as api:
     p.fill('[data-option=sensitivity]','115')
     p.select_option('[data-option=bindings][data-slot="1"]','KeyV')
     p.select_option('[data-option=emotes][data-slot="0"]','Victory')
-    settings = p.evaluate('JSON.parse(localStorage.bratatat)')
+    settings = p.evaluate('JSON.parse(localStorage.bratatatArcade)')
     assert settings['bindings'][2] == 'KeyF' and settings['emotes'][5] == 'Wave'
     assert [settings['fov'], settings['sensitivity']] == [62,115]
     p.goto(base+'?mode=tidebreak')
@@ -54,8 +54,8 @@ with sync_playwright() as api:
     print('Touch, remapping, settings persistence and exit passed',flush=True)
     p.close()
     p = make(1200,675,False)
-    p.add_init_script('localStorage.bratatat=JSON.stringify({graphics:2,sound:false})')
-    p.goto(base)
+    p.add_init_script('localStorage.bratatatArcade=JSON.stringify({graphics:2,sound:false})')
+    p.goto(base+'?mode=arcade')
     p.click('[data-a=explore]')
     p.wait_for_function("document.querySelector('.tide .readout b')?.textContent==='idle'")
     p.evaluate("() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))")

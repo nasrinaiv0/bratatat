@@ -14,7 +14,7 @@ npm start
 Use a second shell for browser tests. Keep the duel queue empty before either duel test and run those two tests separately. Use a fresh directory for recordings.
 
 ```sh
-npm test
+python tests/arcade-play.py
 python tests/movement.py
 python tests/mobile.py
 python tests/rotation.py
@@ -26,7 +26,7 @@ python tests/tide-ui.py
 python tests/tidebreak.py --record /tmp/tidebreak-frames
 python tests/tidebreak.py --offline
 python tests/tidebreak.py --offline --mission --record /tmp/mission-frames
-python tests/benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
+python tests/tide-benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
 ```
 
 ## Results

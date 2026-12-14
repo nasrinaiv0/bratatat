@@ -9,11 +9,11 @@ with sync_playwright() as p:
     page = browser.new_page(viewport=dict(width=1280,height=780))
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.set_default_timeout(5500)
-    page.goto('http://localhost:3000')
+    page.goto('http://localhost:3000/?mode=arcade')
     page.click('[data-a=settings]')
     page.locator('.volume input').fill('35')
     page.reload()
-    assert page.evaluate('JSON.parse(localStorage.bratatat).volume') == 35
+    assert page.evaluate('JSON.parse(localStorage.bratatatArcade).volume') == 35
     page.wait_for_function('navigator.serviceWorker.controller !== null')
     page.context.set_offline(True)
     page.reload()

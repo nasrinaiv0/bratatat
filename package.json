@@ -1,9 +1,10 @@
 {
   "name": "bratatat",
-  "version": "1.0.0",
-  "description": "Bratatat arcade drone rounds, online duels and the Tidebreak 3D mission.",
+  "version": "1.1.0",
+  "description": "A first-person arcade drone game with offline play and live duels.",
   "scripts": {
     "test": "python tests/play.py",
+    "test:world": "node --test --test-isolation=none tests/world/*.test.js",
     "build": "vite build && node cache.js && node offline.js",
     "start": "node server.js",
     "dev": "npm run build && node server.js",
@@ -14,11 +15,33 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@fontsource-variable/nunito-sans": "5.3.1",
-    "@fontsource/exo-2": "5.3.1",
-    "lucide": "1.91.0",
-    "three": "0.182.0",
-    "vite": "8.4.2",
-    "ws": "8.23.2"
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/network": "^9.0.2",
+    "@capacitor/push-notifications": "^9.0.2",
+    "@capacitor/screen-orientation": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@fontsource-variable/nunito-sans": "^5.3.1",
+    "@fontsource/exo-2": "^5.3.1",
+    "fflate": "^0.8.4",
+    "jsqr": "^1.4.0",
+    "lucide": "^1.91.0",
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0",
+    "vite": "^8.4.2",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "meshoptimizer": "^1.3.0",
+    "sharp": "^0.35.6"
   }
 }

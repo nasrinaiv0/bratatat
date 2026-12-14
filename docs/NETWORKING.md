@@ -4,7 +4,7 @@ A single Node process serves the hosted game and matches two browsers on `/duel`
 
 ## Match rules
 
-1. Version 2 clients send their locally stored rating to the queue. Every half second the server pairs the longest waiting player with the closest available rating. An older cached client must reload before joining.
+1. Version 2 clients request a signed session from `/api/transport` and send it with their locally stored rating to the queue. Every half second the server pairs the longest waiting player with the closest available rating. An older cached client must reload before joining.
 2. Both players receive the same random flight seed, a 3.5-second countdown and 45 seconds of gameplay. The server starts a monotonic match clock and maintains a separate set of 60 targets for each player.
 3. Browsers send timed input coordinates, viewport dimensions and camera offsets, including misses. Only game actions travel over the wire. The server checks bounds, clock, cooldown, capacity and recharge, reconstructs the projected active targets using the shared functions in `duel.js`, then resolves the nearest eligible target once. Each is worth 100 points. It never accepts a client score or a target number as proof of a hit.
 4. The local HUD predicts points. Each acknowledgement includes the input timestamp and current server score. The HUD retires the acknowledged predictions and keeps any newer ones. Opponents see the updated total only when it changes. WebSocket provides ordered, reliable delivery.
