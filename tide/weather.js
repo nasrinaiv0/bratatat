@@ -126,17 +126,17 @@ export function createWeather(scene, renderer, level) {
   scene.add(rainField)
   const night = new Color(0x172441), noon = new Color(0xc4e4f5)
   const dusk = new Color(0xffbd94), storm = new Color(0x8196ad)
-  let altitude = 0.55
+  let altitude = 0.72
   const pale = new Color(0xfff2d6)
   const weather = {
     sun, mode: 0, daylight: 1, rain: 0, wet: 0, underwater: false,
     update(dt, time, camera, target) {
       // Auto follows a six minute solar cycle. Manual presets transition
       // continuously and can be used to inspect the same route in a storm.
-      const angle = 0.57 - time * Math.PI / 180
+      const angle = 0.80 - time * Math.PI / 180
       const elevation = this.mode === 0 ? Math.sin(angle) : this.mode === 3 ? -0.62 : 0.66
       altitude = damp(altitude, elevation, 1.6, dt)
-      sun.set(-0.5, altitude, -0.73).normalize()
+      sun.set(.57, altitude, -.69).normalize()
       const light = this.daylight = smoothstep(sun.y, -0.27, 0.27)
       const targetRain = this.mode === 0 ? smoothstep(Math.sin(time * 0.044 - 1.5), 0.52, 0.98)
         : this.mode === 2 ? 1 : 0

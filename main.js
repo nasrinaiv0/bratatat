@@ -6,6 +6,7 @@ import '@fontsource/exo-2/latin-900-italic.css'
 import '@fontsource/exo-2/latin-800.css'
 import './style.css'
 import './tide/game.css'
+import { changeControl, controlOptions, restoreControls } from './tide/settings.js'
 import {
   createElement,
   Gamepad2,
@@ -67,6 +68,7 @@ const state = {
   camera: false,
   ...readSave(),
 }
+restoreControls(state)
 if (!roster.includes(state.character)) state.character = roster[0]
 if (!Number.isInteger(state.graphics) || !presets[state.graphics])
   state.graphics = matchMedia('(pointer: coarse)').matches ? 1 : 2
@@ -407,10 +409,15 @@ function settings() {
       )
       .join('') +
       `<label class="graphics">Tidebreak graphics<select aria-label="Tidebreak graphics">${presets.map((label, i) => `<option value="${i}" ${state.graphics === i ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
-      <label class="volume">Volume<input type="range" min="0" max="100" value="${state.volume}"><span>${state.volume}%</span></label><p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
+      <label class="volume">Volume<input type="range" min="0" max="100" value="${state.volume}"><span>${state.volume}%</span></label>${controlOptions(state)}<p>Camera mode overlays drones on your surroundings. Video stays on this device. Play seated with a clear view.</p>${document.fullscreenEnabled ? `<button class="secondary wide" data-a="fullscreen">${icon(document.fullscreenElement ? Minimize : Maximize)} Toggle fullscreen</button>` : ''}<button class="secondary wide" data-a="help">${icon(Info)} How to play</button>`,
   )
 }
 dialog.addEventListener('input', (e) => {
+  if (e.target.dataset.option) {
+    changeControl(e.target,state)
+    save()
+    return
+  }
   if (e.target.type !== 'range') return
   state.volume = Number(e.target.value)
   e.target.nextElementSibling.textContent = state.volume + '%'

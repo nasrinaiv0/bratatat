@@ -1,6 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
 
-export const emotes = ['Wave', 'Salute', 'Point', 'Clap', 'Taunt', 'Victory', 'Dance', 'Laugh']
 const { clamp, lerp } = MathUtils
 
 // Return a wrist target relative to each shoulder. The same IK layer runs

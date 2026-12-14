@@ -1,6 +1,6 @@
 import { Box3, MathUtils, Ray, Vector3 } from 'three'
 
-import { emotes } from './gestures.js'
+import { emotes, remap } from './settings.js'
 
 const keys = new Set([
   'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
@@ -10,7 +10,8 @@ const keys = new Set([
 
 // Keyboard, analog stick and orbit pointers have separate lifetimes so that
 // a second finger can jump or look around without taking over movement.
-export function controls(root, canvas, signal) {
+export function controls(root, canvas, signal, state) {
+  const sensitivity = state.sensitivity / 100
   const held = new Set()
   const stick = root.querySelector('.pad')
   const cursor = stick.firstElementChild
@@ -18,7 +19,7 @@ export function controls(root, canvas, signal) {
   const buttons = new Map()
   let stickId, cameraId, center, prevX, prevY, dx = 0, dz = 0
   const input = {
-    x: 0, z: 0, yaw: Math.PI, pitch: 0.21, range: 3.55,
+    fov: state.fov, x: 0, z: 0, yaw: Math.PI, pitch: 0.21, range: 3.55,
     prone: false, aim: false, trigger: false, equip: false, emote: '', reload: false,
     jump: false, interact: false, pulse: false, strafe: false,
   }
@@ -30,7 +31,7 @@ export function controls(root, canvas, signal) {
     if (code === 'KeyR') input.reload = true
     if (code === 'KeyG') wheel.hidden = !wheel.hidden
     if (code.startsWith('Digit')) {
-      input.emote = emotes[Number(code.slice(-1))-1]
+      input.emote = state.emotes[Number(code.slice(-1))-1]
       wheel.hidden = true
     }
   }
@@ -52,10 +53,11 @@ export function controls(root, canvas, signal) {
   window.addEventListener('keydown', e => {
     if (!keys.has(e.code) || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
     e.preventDefault()
-    if (!e.repeat) press(e.code)
-    held.add(e.code)
+    const code = remap(e.code,state)
+    if (!e.repeat) press(code)
+    held.add(code)
   }, { signal })
-  window.addEventListener('keyup', e => held.delete(e.code), { signal })
+  window.addEventListener('keyup', e => held.delete(remap(e.code,state)), { signal })
   for (const button of root.querySelectorAll('[data-key]')) {
     button.onpointerdown = e => {
       button.setPointerCapture(e.pointerId)
@@ -92,14 +94,15 @@ export function controls(root, canvas, signal) {
     cameraId = e.pointerId
     canvas.setPointerCapture(cameraId)
     aiming = e.button === 2
-    firing = e.button === 0 && e.pointerType === 'mouse'
+    firing = e.button === 0 && e.pointerType === 'mouse' &&
+      root.querySelector('[data-key=KeyF]').getAttribute('aria-pressed') === 'true'
     if (firing) tap = true
     prevX = e.clientX
     prevY = e.clientY
   }
   canvas.onpointermove = e => {
     if (e.pointerId !== cameraId) return
-    const scale = (e.pointerType === 'touch' ? 5 : 3.5) / Math.min(innerWidth, innerHeight)
+    const scale = sensitivity * (e.pointerType === 'touch' ? 5 : 3.5) / Math.min(innerWidth, innerHeight)
     input.yaw -= (e.clientX - prevX) * scale
     input.pitch = MathUtils.clamp(input.pitch + (e.clientY - prevY) * scale, -0.44, 1.08)
     prevX = e.clientX
@@ -120,8 +123,8 @@ export function controls(root, canvas, signal) {
     if (pad?.mapping === 'standard') {
       px = axis(pad.axes[0])
       pz = -axis(pad.axes[1])
-      input.yaw -= axis(pad.axes[2])*dt*3
-      input.pitch = MathUtils.clamp(input.pitch+axis(pad.axes[3])*dt*2, -.44, 1.08)
+      input.yaw -= axis(pad.axes[2])*dt*3*sensitivity
+      input.pitch = MathUtils.clamp(input.pitch+axis(pad.axes[3])*dt*2*sensitivity, -.44, 1.08)
       pad.buttons.forEach((b,i) => { if (b.pressed) mask |= 1 << i })
       padActions.forEach((action,i) => {
         if (mask & ~padMask & (1 << i)) press(action)
@@ -184,7 +187,7 @@ export function follow(camera, ground, boxes) {
       target.x = sx
       target.z = sz
     }
-    const fov = MathUtils.damp(camera.fov,focus ? 40 : 53,14,dt)
+    const fov = MathUtils.damp(camera.fov,focus ? (view.fov ?? 53)*.75 : (view.fov ?? 53),14,dt)
     if (Math.abs(camera.fov-fov) > .01) {
       camera.fov = fov
       camera.updateProjectionMatrix()

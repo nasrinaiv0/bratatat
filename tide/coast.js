@@ -2,7 +2,7 @@ import {
   BoxGeometry, Color, CylinderGeometry, DataTexture, IcosahedronGeometry,
   Float32BufferAttribute, Group, InstancedMesh, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry,
-  RepeatWrapping,
+  RepeatWrapping, Vector3,
 } from 'three'
 import { vegetation } from './vegetation.js'
 
@@ -57,13 +57,15 @@ function grain(random) {
   return texture
 }
 
-function surface(grit, damp, kind) {
+function surface(grit, damp, kind, feet) {
   const material = new MeshStandardMaterial({ vertexColors: kind === 'BEACH' || kind === 'CLIFF', roughness: 0.95 })
   // Use a projected noise field for continuous strata across neighbouring
   // rock meshes. On sand, its lower frequencies define rain puddles.
   material.defines = { [kind]: 1 }
+  if (feet) material.defines.FOOT_CONTACT = 1
   material.userData.seconds = { value: 0 }
   material.onBeforeCompile = shader => {
+    if (feet) shader.uniforms.soles = { value: feet }
     shader.uniforms.shoreTime = material.userData.seconds
     shader.uniforms.grit = { value: grit }
     shader.uniforms.damp = damp
@@ -76,7 +78,7 @@ function surface(grit, damp, kind) {
         vCoast = (modelMatrix * coastPoint).xyz;
         grainUV = uv;
         #include <project_vertex>`)
-    shader.fragmentShader = 'varying vec3 vCoast; varying vec2 grainUV; uniform sampler2D grit; uniform float damp, shoreTime;\n' +
+    shader.fragmentShader = 'varying vec3 vCoast; varying vec2 grainUV; uniform sampler2D grit; uniform float damp, shoreTime; uniform vec3 soles[2];\n' +
       shader.fragmentShader.replace('#include <color_fragment>', `
         #include <color_fragment>
         #ifdef BEACH
@@ -132,6 +134,15 @@ function surface(grit, damp, kind) {
           diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.028,.084,.025),canopy);
           diffuseColor.rgb *= (.06 + .58*coarse.r + .43*grains.r + .85*marks.g) * (1.-.46*wet);
           float relief = .88;
+        #endif
+        #ifdef FOOT_CONTACT
+          // Continuous world-space contact on sloping sand and uneven planks.
+          // Fade each footprint as its own leg lifts clear of the surface.
+          vec3 d0 = vCoast-soles[0], d1 = vCoast-soles[1];
+          d0.y *= 1.65;
+          d1.y *= 1.65;
+          float r2 = min(dot(d0,d0),dot(d1,d1));
+          diffuseColor.rgb *= 1. - .56*exp(-r2*34.) - .23*exp(-r2*5.);
         #endif
       `).replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
@@ -334,7 +345,8 @@ export function createCoast(scene, level) {
     boxes.push({ minX: x - w/2, minY: y, minZ: z - d/2, maxX: x + w/2, maxY: y+h, maxZ: z+d/2 })
   }
   const grit = grain(random), damp = { value: 0 }
-  const sand = surface(grit,damp,'BEACH'), cliff = surface(grit,damp,'CLIFF')
+  const feet = [new Vector3(0,-100,0), new Vector3(0,-100,0)]
+  const sand = surface(grit,damp,'BEACH',feet), cliff = surface(grit,damp,'CLIFF')
   const canopy = surface(grit,damp,'TREETOPS')
   sand.addEventListener('dispose', () => grit.dispose())
   beach(island,level,sand)
@@ -342,13 +354,17 @@ export function createCoast(scene, level) {
   karsts(island,level,cliff,crown,random)
   crown.build()
   seed = 888
-  infrastructure(island,level,obstacle,random,surface(grit,damp,'TIMBER'))
+  infrastructure(island,level,obstacle,random,surface(grit,damp,'TIMBER',feet))
   seed = 23897
   // Extreme and Cinematic both use the most detailed palm and ground cover meshes.
   const wind = vegetation(island,Math.min(level,4),ground,obstacle,batch,random,canopy)
   return {
     ground, boxes,
-    update(dt,time,rain) {
+    update(dt,time,rain,player) {
+      for (let i=0;i<2;i++) {
+        if (player?.grounded) feet[i].copy(player.feet[i])
+        else feet[i].y = -100
+      }
       sand.userData.seconds.value = time
       const drying = rain > damp.value ? .48 : .12
       damp.value += (rain - damp.value) * (1 - Math.exp(-drying * dt))

@@ -1,6 +1,6 @@
 # Bratatat · Firegun play
 
-A first-person arcade drone game for touch and desktop. Seven original loadouts each have 42 finishes, including the original finish. All 294 combinations are searchable by model and finish, with five rarity tiers. Unlocks cost in-game coins only.
+A touch and desktop arcade game with first-person drone rounds and a third-person coastal mission. Seven original loadouts each have 42 finishes, including the original finish. All 294 combinations are searchable by model and finish, with five rarity tiers. Unlocks cost in-game coins only.
 
 ## Play
 
@@ -10,13 +10,38 @@ A first-person arcade drone game for touch and desktop. Seven original loadouts 
 - Camera background is opt-in through Settings. It uses local video only, with screen-space targets. It does not map or track physical objects. No audio or camera stream is sent to the server.
 - Every 100 XP earns one star. Every five stars advance your rank until General. Destroyed drones give 5 XP, a cleared wave adds 10 and a duel win adds 50. Each XP gives two coins. Progress lives in this browser's local storage and is separate between the standalone file and the hosted version.
 
+## Tidebreak · Project Titan
+
+[![Volt at the lagoon on High](art/validation/Tidebreak-high.jpg)](art/validation/)
+
+Choose **Tidebreak** on the mode card, use **Tidebreak 3D** in the desktop lobby, or open [the local mission](http://localhost:3000/?mode=tidebreak) after starting the server. This solo vertical slice loads Volt's skinned GLB on demand. The other experiences remain playable from the mode picker.
+
+**Link three relays** in order. Approach the gold ring on the beach, follow the pier to its far end, then dive to the relay under the lagoon. The arrow and distance track the current relay. The red skimmer is moored beside the pier. Approach it to board and interact again to get off. The two Recon drones respond to signals. A depleted shield sends Volt back to shore.
+
+| Default controls | Action |
+| --- | --- |
+| WASD or arrows, Ctrl, Shift | Move, walk, sprint |
+| Drag, scroll | Orbit, adjust follow distance |
+| Space | Jump or traverse a low crate or ledge while moving towards it |
+| C, Z | Crouch or dive, go prone or crawl. Press C during a sprint to slide |
+| E, Q | Interact, send a survey pulse |
+| F, X or right mouse, V or left mouse, R | Toggle the pulse prop, focus, tag a drone, recharge |
+| G or 1–8 | Open the emote wheel or perform a gesture while idle |
+| Escape, weather button | Pause, cycle through Auto, Clear, Rain and Night |
+
+On touchscreens, drag the left pad to move, drag the view to look around, and use the action buttons. The largest stick deflections sprint. **Settings → Tidebreak controls** adjusts sensitivity, field of view, action keys and gestures. Assigning an occupied slot swaps the two entries. Six presets range from Low to Cinematic. Choose a preset before entering the mission. The 3D scene needs WebGL 2. The original modes remain available if 3D cannot start.
+
+[Gameplay capture](art/validation/Tidebreak.mp4) · [Editable Volt master](art/Volt.blend) · [Game asset](public/volt.glb) · [Blender build](tools/blender/README.md) · [Project status](docs/MASTER_ROADMAP.md) · [Checks](docs/TEST_RESULTS.md) · [Measurements](docs/PERFORMANCE_REPORT.md) · [Limitations](docs/KNOWN_LIMITATIONS.md)
+
+The capture plays actual browser frames at a fixed simulation rate of eight frames per second. Wall-clock performance is measured separately.
+
 ## Character lobby
 
 New players start with **Bratatat**, a human hero with realistic proportions, red and white armor and a glowing orange chest core. Select the name under the model to open the 21-character roster. Bratatat has a separate entry above the original ten operators, five robots and mechs, and five drones. The game saves your choice by name, so returning players keep their selected character.
 
 Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.
 
-Character selection is cosmetic, saves on this device and applies to the lobby. Matches remain first person. The operators share a two-handed pose and a stylized blaster. Its default colors match each suit and other loadouts tint it. Robots, mechs and drones have their own equipment. The 3D viewer requires WebGL 2. Browsers without it retain the swipeable weapon artwork.
+Character selection is cosmetic, saves on this device and applies to the lobby. Drone Rush, Practice and Online Duel remain first person. Tidebreak currently uses Volt. The operators share a two-handed pose and a stylized blaster. Its default colors match each suit and other loadouts tint it. Robots, mechs and drones have their own equipment. The 3D viewer requires WebGL 2. Browsers without it retain the swipeable weapon artwork.
 
 The models in `characters/` are procedural reconstructions of the supplied concept sheets. They use generated face textures and a local thumbnail sheet in `public/`. The hosted and standalone builds include all of these assets. The viewer builds only the selected model, batches parts by material and redraws on changes.
 
@@ -28,9 +53,11 @@ The build also writes Bratatat.html. Open it in a modern desktop browser for sta
 
 ## Scope
 
-This is a casual multiplayer implementation. The server coordinates match timing, unique target IDs, scoring and results. Client-reported hits and locally stored MMR are trusted. There is no account service, cross-device synchronization, anti-cheat or public hosting included. The first-person view shares a stylized blaster with per-loadout color and size changes. The armory contains seven distinct side-view designs.
+This is a casual multiplayer implementation. The server reconstructs the active targets from timed inputs, bounds the camera projection and resolves scores. The client reconciles its predicted HUD with acknowledgements. MMR lives on the device. See [networking](docs/NETWORKING.md). There is no account service, cross-device synchronization, anti-cheat or public hosting included. The first-person view shares a stylized blaster with per-loadout color and size changes. The armory contains seven distinct side-view designs.
 
 ## Checks
+
+Run `npm run test:logic` for the local controller, animation, patrol and duel rules. Run `python tests/tidebreak.py`, `python tests/tidebreak.py --offline` and `python tests/tide-ui.py` for the browser route, offline copy, controls, phone layout and High preset. The [test report](docs/TEST_RESULTS.md) covers capture and profiling commands. The [license inventory](THIRD_PARTY_NOTICES.md) covers direct and transitive dependencies.
 
 With the server running on port 3000, Python Playwright and Chromium installed, run `npm test` for offline loading, unlocking, persistence, pause, waves, boss and results. Run `python tests/duel.py` against an empty queue for a real-time two-browser duel. The browser tests use local Chromium. Third-party notices for Three.js and the included fonts and icons are in public/credits.txt.
 

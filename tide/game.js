@@ -1,11 +1,10 @@
 import {
-  Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, MathUtils,
+  PerspectiveCamera, Scene, WebGLRenderer, MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { ArrowUp, ChevronUp, CloudSun, Pause, Radio, Scan, Waves, Smile, Zap, Crosshair, RotateCw, Shield, ArrowDown } from 'lucide'
 import { asset } from '../assets.js'
 import { createArcade } from './arcade.js'
-import { emotes } from './gestures.js'
 import { createCoast } from './coast.js'
 import { controls, follow } from './controls.js'
 import { expedition } from './expedition.js'
@@ -18,7 +17,8 @@ const conditions = ['Auto', 'Clear', 'Rain', 'Night']
 const step = 1 / 60
 const set = (el, value) => { if (el.textContent !== value) el.textContent = value }
 
-function display(root, icon, pause) {
+function display(root, icon, pause, options) {
+  const { emotes, bindings } = options
   root.className = 'tide'
   root.innerHTML = `<canvas aria-label="Tidebreak • drag to look around"></canvas>
     <div class="mission">
@@ -36,8 +36,8 @@ function display(root, icon, pause) {
       <button data-key="Space" aria-label="Jump or climb">${icon(ChevronUp, 30)}</button>
     </div>
     <div class="pulse-tools">
-      <button data-key="KeyG" aria-label="Emotes" title="Emotes (G)">${icon(Smile,20)}<kbd>G</kbd></button>
-      <button data-key="KeyF" aria-label="Toggle pulse" title="Toggle pulse (F)">${icon(Zap,20)}<kbd>F</kbd></button>
+      <button data-key="KeyG" aria-label="Emotes" title="Emotes (G)">${icon(Smile,20)}<kbd>${bindings[5].slice(-1)}</kbd></button>
+      <button data-key="KeyF" aria-label="Toggle pulse" title="Toggle pulse (F)">${icon(Zap,20)}<kbd>${bindings[1].slice(-1)}</kbd></button>
       <button data-key="KeyR" aria-label="Reload" title="Reload (R)" hidden>${icon(RotateCw,17)}<span></span></button>
     </div>
     <div class="triggers" hidden>
@@ -51,7 +51,7 @@ function display(root, icon, pause) {
       <button aria-label="Close emotes" data-key="KeyG">${icon(Smile,24)}</button>
     </div>
     <div class="guide"></div>
-    <button class="link" data-key="KeyE" hidden>${icon(Radio,20)}<kbd>E</kbd><span></span></button>`
+    <button class="link" data-key="KeyE" hidden>${icon(Radio,20)}<kbd>${bindings[0].slice(-1)}</kbd><span></span></button>`
   const get = s => root.querySelector(s)
   get('.square').onclick = pause
   const label = get('.mission strong'), count = get('.mission small span')
@@ -89,7 +89,9 @@ function display(root, icon, pause) {
       if (task.index === 1) text = touch ? 'Reach the end of the pier' : 'Reach the pier • Jump at an edge to climb'
       if (task.index === 2) text = touch ? 'Swim to the relay • Hold ≋ to dive' : 'Swim to the relay • Hold C to dive'
       if (task.riding) text = touch ? 'Steer with the left pad' : 'WASD steer   ·   Q survey pulse'
-      if (!touch && game.visible) text = game.charge ? 'Hold X to focus   ·   V to tag   ·   R to reload' : 'R to recharge'
+      if (!touch && game.visible) text = game.charge
+        ? `Hold ${bindings[4].slice(-1)} to focus   ·   ${bindings[2].slice(-1)} to tag   ·   ${bindings[3].slice(-1)} to reload`
+        : bindings[3].slice(-1) + ' to recharge'
       if (game.down) text = 'Shield depleted • Rebooting'
       set(guide, task.prompt ? '' : text)
     },
@@ -134,43 +136,19 @@ function equipment(model, level) {
   }
 }
 
-// A terrain-aligned contact patch for the sand, including on Low.
-function contact(scene, ground) {
-  const patch = new Mesh(new PlaneGeometry(1.3, 1.04), new MeshBasicMaterial({
-    color: 0x171621, transparent: true, depthWrite: false,
-  }))
-  patch.material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      diffuseColor.a *= pow(max(0., 1. - length(vUv-.5)*2.), 1.8);
-      #include <opaque_fragment>`)
-  }
-  patch.material.defines = { USE_UV: '' }
-  scene.add(patch)
-  const normal = new Vector3()
-  return player => {
-    const {x, y, z} = player.position, floor = ground(x,z)
-    patch.visible = floor >= -0.05 && y - floor < 0.6
-    if (!patch.visible) return
-    patch.position.set(x,floor + 0.022,z)
-    normal.set(ground(x-.12,z) - ground(x+.12,z), .24, ground(x,z-.12) - ground(x,z+.12))
-    patch.lookAt(normal.add(patch.position))
-    patch.material.opacity = 0.7 * Math.max(0, 1 - (y - floor) / 0.6)
-  }
-}
-
 export async function loadVolt() {
   return (await new GLTFLoader().loadAsync(asset('volt','glb'))).scene
 }
 
 export function startTide({ root, model, state, icon, pause, finish, cue }) {
   const level = state.graphics
-  const hud = display(root, icon, pause)
+  const hud = display(root, icon, pause, state)
   const { canvas } = hud
   const renderer = new WebGLRenderer({ canvas, antialias: level === 1, powerPreference: 'high-performance' })
   renderer.info.autoReset = false
   const controller = new AbortController()
   const scene = new Scene()
-  const camera = new PerspectiveCamera(53, 1, 0.065, 260)
+  const camera = new PerspectiveCamera(state.fov, 1, 0.065, 260)
   const weather = createWeather(scene, renderer, level)
   const output = pipeline(renderer, camera, level)
   const coast = createCoast(scene, level)
@@ -178,10 +156,9 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
   const game = createArcade(scene,model,camera,coast,water,cue)
   const player = createPlayer(model, coast.ground, coast.boxes)
   const suit = equipment(model, level)
-  const shadow = contact(scene, coast.ground)
   const followPlayer = follow(camera, coast.ground, coast.boxes)
   const task = expedition(scene, water, coast, cue)
-  const keys = controls(root, canvas, controller.signal)
+  const keys = controls(root, canvas, controller.signal, state)
   scene.add(model)
   hud.condition.onclick = () => {
     weather.mode = (weather.mode + 1) % conditions.length
@@ -199,10 +176,14 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
   }
   function sample(delta) {
     duration += delta
-    if (++count < 18 || duration < 0.6) return
+    // React early when even six frames take over half a second. Keep the
+    // longer window for normal play to avoid oscillating after a single stall.
+    count++
+    const overloaded = count >= 6 && duration / count > .1
+    if (!overloaded && (count < 18 || duration < .6)) return
     const fps = count / duration
     const target = level < 2 ? 30 : 60
-    const adjusted = MathUtils.clamp(scale + (fps < target * .84 ? -.11 : fps > target * .96 ? .035 : 0), .58, 1)
+    const adjusted = MathUtils.clamp(scale + (overloaded ? -.21 : fps < target * .84 ? -.11 : fps > target * .96 ? .035 : 0), .58, 1)
     canvas.dataset.fps = fps.toFixed(1)
     canvas.dataset.draws = renderer.info.render.calls
     canvas.dataset.triangles = renderer.info.render.triangles
@@ -234,8 +215,7 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
     renderer.info.reset()
     followPlayer(player, input, dt, task.riding)
     weather.update(dt, time, camera, player.position)
-    coast.update(dt, time, weather.rain, weather.daylight)
-    shadow(player)
+    coast.update(dt, time, weather.rain, player)
     suit(player, camera, weather, dt)
     water.update(dt, time, player, weather.rain, weather.sun, weather.daylight)
     output.render(scene, time, weather.underwater)
