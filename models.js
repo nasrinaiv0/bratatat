@@ -355,7 +355,17 @@ export function droneModel(tier=0,kind='scout',ally=false){
   r(-22,56,0,44,10,40,main)
   t(0,65,0,10,15,light,'y')
  }
- return finishRig(done(),0,false,false)
+ const rig=finishRig(done(),0,false,kind==='wing')
+ if(kind==='wing'){
+   const blade=new T.BoxGeometry(46,1.4,4)
+   const finish=new T.MeshStandardMaterial({metalness:.62,roughness:.35,color:main})
+   for(const side of [-1,1]){
+     const rotor=new T.Mesh(blade,finish)
+     rotor.name='rotor';rotor.position.set(side*55,46,-4)
+     rig.add(rotor)
+   }
+ }
+ return rig
 }
 
 // Volt Cat's articulated support gauntlet in first-person view.
@@ -382,4 +392,3 @@ export function gauntlet(gun,plasma){
  r(-198,-58,0,65,4,17,neon,.5)
  return finishRig(done(),0,false,true)
 }
-

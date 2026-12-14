@@ -2,6 +2,12 @@
 
 A mobile-first Three.js game with offline modes, WebSocket rooms and fictional Philippine city battlefields. The WebGL 2 renderer shares its game logic with the PWA, Capacitor clients and Node server. The armory keeps seven original models with 43 finish slots each, including unpainted options. Unlocks use earned coins.
 
+## Camera play
+
+Open **Online → Camera Party** for 2–6 players. Choose **Create room** to show the invite QR, **Scan QR** on a friend's phone to join, or **Public room** to find nearby players without a code. These games need no printed tags. They use the live rear camera, floating virtual rings, and an approved venue. **Camera Rush** is solo. **Play a tag duel** keeps the optional paired-marker game.
+
+See the [camera guide](docs/camera.md) for multiplayer setup, privacy, tests and native release instructions, and the [implementation report](docs/camera-report.md) for results and limitations.
+
 ## Explore a battlefield
 
 - Open **Battlefields** and choose **Palma Market** in Davao or **Ninth Grove** in BGC. Use **City Patrol** for free exploration, **Drone Rush** for waves or **Titan Hunt** for the Colossus encounter. **Bucana Bridge** has an open crossing and animated coastal water.
@@ -17,7 +23,7 @@ The build also writes Bratatat.html. Open it in a modern desktop browser for sta
 
 ## Progress and connectivity
 
-The room server advances the shared simulation from player inputs. Local progress, MMR and cosmetics remain client-side and can differ between a standalone file and the hosted game. This build does not provide a production identity service or cross-device inventory reconciliation. The native projects bundle the game. Public multiplayer requires a reachable configured server. Camera use is optional and local.
+The Node room server advances a shared simulation in 25 ms steps and validates player input. Local progress, MMR and cosmetics remain client-side and can differ between a standalone file and the hosted game. This build does not provide a production identity service or cross-device inventory reconciliation. The native projects bundle the game. Public multiplayer requires a reachable configured server. Camera video stays local. Physical venue matches send temporary location fixes to the service for eligibility checks.
 
 ## Checks
 

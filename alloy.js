@@ -57,6 +57,26 @@ function shade(shader){
 
 // Merge the casing and light channels independently. Project UVs in model
 // space so grain scale stays consistent on panels, curves and bevels.
+const packed=new Map()
+function fieldTexture(name){
+ if(packed.has(name))return packed.get(name)
+ const t=new T.TextureLoader().load(window.brAssets?.[name]||'/'+name+'.webp')
+ t.wrapS=t.wrapT=T.RepeatWrapping
+ t.userData.managedByDistrict=true
+ packed.set(name,t)
+ return t
+}
+export function surfaceDetail(model){
+ for(const {material:m} of model.children){
+  if(!m?.isMeshStandardMaterial)continue
+  m.normalMap=fieldTexture('grain')
+  m.normalScale.set(.55,.55)
+  m.aoMap=m.roughnessMap=m.metalnessMap=fieldTexture('alloy')
+  m.roughness=.71
+  m.metalness=.81
+  m.needsUpdate=true
+ }
+}
 export function finishRig(model,finish=0,monochrome=false,physical=true) {
  const sorted=[[],[]]
  let sort=0

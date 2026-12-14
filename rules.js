@@ -1,4 +1,6 @@
-import {entry,at} from './src/physics/reticle.js'
+import {at} from './src/physics/reticle.js'
+import {contact,absorb} from './src/physics/combat.js'
+import {setupDeck,objectives} from './src/missions/objectives.js'
 import {assemblyPoint,formTeams,largeSquad} from './src/missions/formation.js'
 import {initialize,stageFor,changeStage} from './src/missions/scenario.js'
 import {stepTraffic} from './src/traffic/flow.js'
@@ -10,17 +12,19 @@ import {districtId,destination,mapOf,blocked,spawnAt,blockFraction,hiddenByBlock
 // Shared simulation. Time is measured in milliseconds from the start of the round.
 export const clip=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 export const asId=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max?v:0
+export const roles=['Combat','Scout','Guardian','Medic','Support','Titan']
 export const droneBay=[
  {name:'Pip',color:'#9cd9ff',cost:0},
  {name:'Ripple',color:'#39d9fe',cost:200},
  {name:'Echo',color:'#c694ff',cost:450},
  {name:'Sol',color:'#ffbf3a',cost:750},
  {name:'Vega',color:'#ff538d',cost:1100},
+ {name:'Atlas',color:'#ffd595',cost:2400},
 ]
 export const maxGun=300
-export const dronePower=tier=>8+asId(tier,4)
+export const dronePower=tier=>[10,6,0,0,0,19][asId(tier,5)]
 export const scanLength=5000, fadeLength=850, flyLength=9500, cooldown=26000
-export const limit=16, durations={duel:60000,squad:90000,raid:180000,free:120000,teams:120000}
+export const limit=16, durations={camera:90000,party:90000,capture:120000,domination:120000,duel:60000,squad:90000,raid:180000,free:120000,teams:120000}
 export function tierOf(id){
  const base=id%7,finish=Math.floor(id/7)
  return finish===42?0:finish?(finish+base*2)%5:[2,4,3,1,4,3,1][base]
@@ -44,6 +48,7 @@ export function swap(g,p){
  if(!Number.isInteger(p.reserve))assignKit(p)
  const {gun,mods,ammo}=p
  p.gun=p.reserve;p.mods=p.reserveMods;p.ammo=p.stowed
+ p.capacity=stats(p.gun).capacity
  p.reserve=gun;p.reserveMods=mods;p.stowed=ammo
  p.nextShot=Math.max(p.nextShot,g.t+295)
  p.switchAt=g.t+380;p.charge=0
@@ -63,10 +68,15 @@ export function createPilot(id,team,gun=0,drone=0,name='Player',bot=false,style)
  const look=lookOf(style)
  const side=team?-1:1
  const x=(id<2?-4:4)*side
- return {...posture(),id,team,look,skillUntil:0,skillReady:0,gun:asId(gun,maxGun),drone:asId(drone,4),name,bot,x,z:-9*side,y:0,yaw:Math.atan2(-x,9*side),pitch:0,hp:healthOf(look),max:healthOf(look),score:0,kills:0,streak:0,best:0,lastHit:-9000,shield:0,revive:0,ammo:stats(asId(gun,maxGun)).capacity,nextShot:0,charge:0,flight:0,ready:0,nextZap:0,input:readyInput(),mods:0}
+ return {...posture(),id,team,look,skillUntil:0,skillReady:0,gun:asId(gun,maxGun),drone:asId(drone,5),name,bot,x,z:-9*side,y:0,yaw:Math.atan2(-x,9*side),pitch:0,hp:healthOf(look),max:healthOf(look),score:0,kills:0,streak:0,best:0,lastHit:-9000,shield:0,revive:0,ammo:stats(asId(gun,maxGun)).capacity,nextShot:0,charge:0,flight:0,ready:0,nextZap:0,input:readyInput(),mods:0}
 }
 export function createGame(type='solo',players=[createPilot(0,0)],district='',options={}){
- const solo=!durations[type]
+ const solo=!Object.hasOwn(durations,type)
+ if(!solo)for(const p of players){
+   p.hp=p.max=options.health??100
+   p.armor=p.maxArmor=options.armor??100
+   p.capacity=stats(p.gun).capacity
+ }
  for(const p of players)if(p.reserve===undefined)assignKit(p,undefined,p.mods)
  if(solo)Object.assign(players[0],{x:0,z:-6,yaw:0,hp:5,max:5})
  const game={type,titan:type==='hunt'||type==='raid',district:districtId(district),flightReady:0,t:0,length:durations[type]||0,players,drones:[],bolts:[],serial:0,scan:[0,0],scores:[0,0],seq:0,events:[],wave:1,spawned:0,goal:6,nextSpawn:150,count:0,over:false}
@@ -81,6 +91,15 @@ export function createGame(type='solo',players=[createPilot(0,0)],district='',op
     if(type==='free')p.team=i
   })
  }
+ if(type==='camera'){
+  game.scan=players.map(()=>0);game.scores=players.map(()=>0)
+  players.forEach((p,i)=>{
+   Object.assign(p,{team:i,yaw:0,pitch:0,size:1,ring:true})
+   placeRing(game,p)
+  })
+ }
+ if(type==='party')for(const p of players)Object.assign(p,{x:0,y:0,z:12,yaw:Math.PI,tag:true})
+ setupDeck(game)
  game.density=asId(options.density??2,3)
  initialize(game,mapOf(game),options)
  formTeams(game)
@@ -136,9 +155,9 @@ function land(g){
 export function deploy(g,p){
  if(!living(p)||p.ready>g.t||g.over||inTransit(g))return false
  p.flight=g.t+flyLength;p.ready=g.t+linkOf(p.look);p.nextZap=g.t+380
- const max=g.length&&!g.titan?64:54+p.drone*5
- p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
- g.scan[p.team]=g.t+scanLength;event(g,'deploy',{from:p.id,team:p.team})
+ const max=150
+ p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,battery:100,ammo:p.drone===5?8:10,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
+ g.scan[p.team]=g.t+scanLength*(p.drone===1?1.8:1);event(g,'deploy',{from:p.id,team:p.team})
  return true
 }
 export function reload(g,p){
@@ -146,16 +165,21 @@ export function reload(g,p){
  p.charge=g.t+rechargeOf(p)
  event(g,'reload',{from:p.id})
 }
-function hit(g,p,obj,dmg,auto,contact,shot){
+function hit(g,p,obj,dmg,auto,part,point,shot){
+ if(part==='shield'){
+   event(g,'block',{from:p.id,to:obj.id,contact:point,shot,x:obj.x,y:obj.y,z:obj.z})
+   return
+ }
  const online=!!g.length&&!g.titan
  if(!living(obj)||obj.shield>g.t)return
  if(obj.kind==='titan'){
   if(obj.action==='intro')return
   if(obj.exposed>g.t)dmg=Math.round(dmg*1.65)
  }
- obj.hp=Math.max(0,obj.hp-dmg)
+ if(!auto)dmg=Math.round(dmg*(part==='head'?1.5:part==='limb'?.72:1))
+ const absorbed=absorb(obj,dmg,g.t)
  p.hits=(p.hits||0)+(auto?0:1)
- const effect={from:p.id,to:obj.id,contact,shot,x:obj.x,z:obj.z,y:obj.y,dmg,auto,team:p.team}
+ const effect={from:p.id,to:obj.id,contact:point,shot,x:obj.x,z:obj.z,y:obj.y,dmg,auto,part,absorbed,team:p.team}
  if(obj.hp>0){event(g,'hit',effect);return}
  if(obj.kind==='wing'){
    g.players[obj.id-50].flight=0
@@ -166,7 +190,7 @@ function hit(g,p,obj,dmg,auto,contact,shot){
  p.streak=g.t-p.lastHit<1900?Math.min(5,p.streak+1):1
  p.lastHit=g.t;p.best=Math.max(p.best,p.streak)
  const points=obj.kind==='titan'?3500:online?100:100*(obj.kind==='boss'?10:1)*p.streak
- p.score+=points;g.scores[p.team]+=points
+ p.score+=points;if(!g.hill&&!g.flags)g.scores[p.team]+=points
  if(!online&&obj.kind==='medic')p.hp=Math.min(p.max,p.hp+(g.length?35:1))
  if(obj.kind==='titan'){g.over=true;g.victory=true}
  if(online){stopDriving(g,obj);obj.revive=g.t+2300;obj.flight=0;obj.charge=0;obj.input=readyInput()}
@@ -189,7 +213,13 @@ export function fire(g,p){
  const def=stats(p.gun)
  p.nextShot=g.t+def.interval;p.ammo--;p.shots=(p.shots||0)+1
  const yaw=p.yaw+p.input.off,pitch=p.pitch+p.input.up
- pulse(g,p,p.id,yaw,pitch,speedOf(p.gun),def.damage,def.radius,'pulse',p.team)
+ const party=g.type==='party'
+ const source=g.type==='camera'?{x:0,y:0,z:0}:party?{x:p.input.rayX,y:p.input.rayY,z:0}:p
+ pulse(g,source,p.id,party?0:yaw,party?0:pitch,speedOf(p.gun),def.damage,def.radius,'pulse',p.team)
+ if(p.input.catchup){
+   g.bolts.at(-1).catchup=p.input.catchup
+   p.input.catchup=0
+ }
  if(!p.ammo)reload(g,p)
  return true
 }
@@ -218,18 +248,19 @@ function impacts(g,dt){
  for(const shot of g.bolts){
    const incoming=shot.type==='enemy'
    const candidates=incoming?pilots:targets
-   let struck=null,nearest=Infinity
-   const dx=shot.vx*dt,dy=shot.vy*dt,dz=shot.vz*dt
+   let struck=null,nearest=Infinity,part
+   const travel=dt+(shot.catchup||0)
+   if(shot.catchup)delete shot.catchup
+   const dx=shot.vx*travel,dy=shot.vy*travel,dz=shot.vz*travel
    for(const obj of candidates){
-    if(!incoming&&obj.team===shot.team||obj.hp<=0||obj.shield>g.t)continue
+    if(!incoming&&obj.team===shot.team||obj.hp<=0||incoming&&obj.shield>g.t)continue
     if(obj.kind)dodge(obj,g,shot)
-    const r=(obj.size||(incoming?.68:1.04))+shot.radius
-    const progress=entry(shot,dx,dy,dz,obj,r)
-    if(progress>=nearest)continue
+    const impact=contact(obj,shot,dx,dy,dz,g.t)
+    if(impact.f>=nearest)continue
     // A large contact volume may protrude through cover even while the
     // renderer has hidden its owner. Never score on that invisible volume.
     if(g.district&&hiddenByBlock(mapOf(g),shot,obj))continue
-    struck=obj;nearest=progress
+    struck=obj;nearest=impact.f;part=impact.part
    }
    const next=at(shot,dx,dy,dz,1)
    // A target and a wall can enter the same tick. Stop at the nearer one.
@@ -243,12 +274,12 @@ function impacts(g,dt){
    if(struck){
     if(incoming){
      if(g.type!=='practice'&&struck.shield<=g.t){
-      struck.hp=Math.max(0,struck.hp-shot.damage)
+      absorb(struck,shot.damage,g.t)
       struck.shield=g.t+710
       if(!struck.hp){if(!g.length)g.over=true;else struck.revive=g.t+4600}
      }
      event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage})
-    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',at(shot,dx,dy,dz,nearest),shot.id)
+    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',part,at(shot,dx,dy,dz,nearest),shot.id)
    }else{
     shot.x+=dx;shot.y+=dy;shot.z+=dz
     if(g.t-shot.born<(incoming?3800:1200)&&Math.abs(shot.x-(mapOf(g)?.x||0))<(g.district?75:36)&&Math.abs(shot.z-(mapOf(g)?.z||0))<(g.district?75:36)&&Math.abs(shot.y)<28){
@@ -268,12 +299,21 @@ function evade(o,now){
 function follow(p,g,dt){
  const wing=p.wing,k=evade(wing,g.t)
  const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw)
- const side=-2.55+(wing.dx||0)*k
- const front=4.25+(wing.dz||0)*k
+ wing.battery=Math.ceil(100*(p.flight-g.t)/flyLength)
+ const returning=wing.battery<=15||!wing.ammo
+ const side=returning?0:g.type==='party'?(p.team?3:-3):-2.55+(wing.dx||0)*k
+ const front=returning?0:4.25+(wing.dz||0)*k
  const smooth=1-Math.exp(-dt/(wing.evade?49:150))
- wing.x+=(p.x+cos*side+sin*front-wing.x)*smooth
- wing.z+=(p.z-sin*side+cos*front-wing.z)*smooth
- wing.y+=(1.14+.18*Math.sin(g.t/325)+Math.sin(p.pitch)*3.8-wing.y)*smooth
+ const offset=g.type==='party'?.9:1
+ const x=wing.x+((p.x+(cos*side+sin*front)*offset)-wing.x)*smooth
+ const z=wing.z+((p.z+(-sin*side+cos*front)*offset)-wing.z)*smooth
+ const city=mapOf(g)
+ if(!blocked(city,x,z,.4,wing.y)&&!hiddenByBlock(city,p,{x,z,y:wing.y})){
+   wing.x=x;wing.z=z
+ }else{
+   wing.x+=(p.x-wing.x)*smooth;wing.z+=(p.z-wing.z)*smooth
+ }
+ wing.y+=(p.y+(returning?.19:1.14+.18*Math.sin(g.t/325)+Math.sin(p.pitch)*3.8)-wing.y)*smooth
 }
 function summon(g,p){
  const id=g.count++,wave=g.wave,practice=g.type==='practice'
@@ -300,28 +340,44 @@ function autopilot(g,p){
  const list=enemies(g,p).sort((a,b)=>distance(p,a)-distance(p,b))
  const rival=list[0]
  if(!rival)return
- const a=angle(p,rival)
+ const flag=g.flags?.[1-p.team]
+ const goal=g.hill||(flag?.owner===p.id?g.flags[p.team]:flag)
+ const objective=goal&&distance(p,goal)>1.2
+ const a=angle(p,objective?goal:rival)
  p.yaw=wrap(a+.096*Math.sin(g.t*.003+p.id))
  p.pitch=Math.atan2(rival.y-p.y,distance(p,rival))
  p.input.jump=(g.t+p.id*570)%6480<25
  p.input.side=.48*Math.sin(g.t*.0015+p.id*22)
- p.input.fwd=distance(p,rival)>11?.5:distance(p,rival)<5?-.42:0
+ p.input.fwd=objective?.8:distance(p,rival)>11?.5:distance(p,rival)<5?-.42:0
  p.input.fire=(g.t+p.id*541)%2480<950
  p.input.run=!p.input.fire
+ if(g.hill&&!objective)p.input.side=p.input.fwd=0
  if(g.t>4600+p.id*1100&&p.skillReady<=g.t)ability(g,p)
  if(g.t>6500+p.id*2700&&p.ready<=g.t)deploy(g,p)
 }
+// One virtual ring per occupied seat. Shared coordinates and motion are
+// functions of match time alone, with no input from a person's appearance.
+function placeRing(g,p){
+ const phase=g.t*.001+p.id*2.4
+ p.x=(p.id-(g.players.length-1)*.5)*3.25+.49*Math.sin(phase*1.33)
+ p.y=.42+1.32*Math.sin(phase)
+ p.z=12
+}
 function updatePilot(g,p,dt){
+ if(p.left)return
+ if(p.ring)placeRing(g,p)
  const online=!!g.length
  if(!living(p)){
   if(online&&p.revive&&g.t>=p.revive){
-   const original=largeSquad(g)?assemblyPoint(g,p,g.players):spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
+   const fixed=p.ring||g.type==='party'||g.type==='free'||g.titan
+   const original=fixed?p:largeSquad(g)?assemblyPoint(g,p,g.players):spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
    if(!original){p.revive=g.t+250;return}
-   Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,ammo:stats(p.gun).capacity,revive:0,shield:g.t+1400})
+   Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,armor:p.maxArmor,ammo:stats(p.gun).capacity,revive:0,shield:g.t+1400})
    event(g,'respawn',{from:p.id})
   }
   return
  }
+ if(online&&p.armor<p.maxArmor&&g.t-p.damagedAt>6500&&g.t>=(p.repairAt||0)){p.armor++;p.repairAt=g.t+180}
  if(p.bot)autopilot(g,p)
  const input=p.input
  if(input.ride){ride(g,p);input.ride=false}
@@ -332,18 +388,35 @@ function updatePilot(g,p,dt){
  if(input.jump)jump(p)
  if(input.crouch)crouch(p,g.t)
  input.jump=input.crouch=false
- move(p,input,dt,mapOf(g),g.t,g)
+ if(!p.ring&&g.type!=='party')move(p,input,dt,mapOf(g),g.t,g)
  }
  if(p.charge&&g.t>=p.charge){
   p.ammo=stats(p.gun).capacity;p.charge=0;event(g,'loaded',{from:p.id})
  }
  if(p.vehicle<0&&(input.fire||input.tap)){fire(g,p);input.tap=false}
  if(g.t<p.flight)follow(p,g,dt)
- if(g.t<p.flight&&g.t>=p.nextZap){
-  const target=enemies(g,p).filter(o=>!hiddenByBlock(mapOf(g),p.wing,o)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
+ if(g.t<p.flight&&g.t>=p.nextZap&&p.wing.battery>15&&p.wing.ammo){
+  const w=p.wing
+  if(p.drone>=2&&p.drone<=4){
+   const allies=g.players.filter(a=>a.team===p.team&&distance(p,a)<15&&!hiddenByBlock(mapOf(g),p,a))
+   const down=allies.find(a=>!a.hp&&a.revive>g.t+260)
+   if(p.drone===3&&down)down.revive=g.t+250
+   else for(const a of allies.filter(living)){
+    if(p.drone===2)a.shield=Math.max(a.shield,g.t+625)
+    if(p.drone===3)a.hp=Math.min(a.max,a.hp+(online?18:1))
+    if(p.drone===4){a.ammo=Math.min(stats(a.gun).capacity,a.ammo+5);if(a.ammo===stats(a.gun).capacity)a.charge=0}
+   }
+   p.nextZap=g.t+1500;w.ammo--
+   event(g,'assist',{from:p.id,team:p.team,role:p.drone})
+   return
+  }
+  // Camera companions may intercept virtual drones, never auto-fire at a player tag.
+  const candidates=p.ring||g.type==='party'?enemies(g,p).filter(o=>o.flight>g.t&&o.wing?.hp).map(o=>o.wing):enemies(g,p)
+  const target=candidates.filter(o=>!hiddenByBlock(mapOf(g),p.wing,o)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
   if(target&&distance(p,target)<32){
    const w=p.wing,d=distance(w,target)
-   const grade=g.length&&!g.titan?2:p.drone
+   const grade=p.drone
+   w.ammo--
    pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(grade),.23,'wing',p.team)
    p.nextZap=g.t+860+grade*46
   }
@@ -389,6 +462,7 @@ function advance(g,dt){
  }
  for(const p of g.players)updatePilot(g,p,dt)
  impacts(g,dt)
+ objectives(g,event)
  if(!g.length||g.titan){
   g.drones=g.drones.filter(living)
   if(g.type==='solo'&&!g.over&&g.spawned===g.goal&&!g.drones.length){

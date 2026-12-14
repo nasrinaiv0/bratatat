@@ -1,3 +1,4 @@
+import {absorb} from './src/physics/combat.js'
 import {fracture} from './src/missions/scenario.js'
 import {mapOf,blocked,spawnAt} from './districts.js'
 const alive=o=>o.hp>0
@@ -26,7 +27,7 @@ export function stomp(g,boss,event){
  for(const p of alive){
    if(Math.hypot(boss.x-p.x,boss.z-p.z)>23||p.shield>g.t||p.lift>.36)continue
    const dmg=g.length?26:1
-   p.hp=Math.max(0,p.hp-dmg);p.shield=g.t+650
+   absorb(p,dmg,g.t);p.shield=g.t+650
    event(g,'wound',{to:p.id,dmg,from:boss.id})
    if(!p.hp){if(!g.length)g.over=true;else p.revive=g.t+4600}
  }
@@ -92,4 +93,3 @@ export function titanStep(g,dt,pulse,event){
    boss.warning='';act('stalk',(vulnerable?4040:3150)-phase*440)
  }
 }
-

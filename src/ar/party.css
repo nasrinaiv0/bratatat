@@ -1,0 +1,44 @@
+dialog:has(.cam-menu,.cam-lobby,.cam-reader){
+ width:min(690px,93vmax);max-height:94vmin;padding:clamp(14px,4vmin,26px) clamp(16px,4.9vmin,32px);
+ background:linear-gradient(135deg,#222344f7,#14152bf7);border:1px solid #ffffff24;
+}
+dialog:has(.cam-menu,.cam-lobby,.cam-reader) h2{font-size:clamp(20px,6vmin,32px);margin:0 40px 10px 0}
+:is(.cam-menu,.cam-lobby,.cam-reader) p{color:#d9d9ec;font-size:clamp(13px,3.35vmin,16px);line-height:1.36;margin:7px 0 12px}
+.cam-options{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.cam-options button{
+ display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:clamp(10px,3.6vmin,22px);
+ background:#ffffff0e;border:1px solid #ffffff25;border-radius:18px;text-align:left;color:white
+}
+.cam-options button:hover,.cam-options button:focus-visible{border-color:var(--lime);background:#ffffff1a}
+.cam-options button:first-child{background:var(--lime);color:#15172b}
+.cam-options button:last-child svg,.cam-seats>strong,.cam-signal svg{color:#77efff}
+.cam-options strong{font-size:clamp(15px,4.3vmin,21px)}
+.cam-options small,.cam-signal small{font-size:clamp(12px,3vmin,15px);opacity:.85;font-weight:700}
+.cam-alternates,.cam-seats>strong,.cam-roster span,.cam-signal,.cam-invite{display:flex;align-items:center;gap:8px}
+.cam-alternates{justify-content:center;margin-top:9px;color:#e8e9f9}
+.cam-alternates button{font-size:14px;padding:10px 12px;color:inherit;background:transparent}
+.cam-menu .join-line input{flex:1;min-width:0;text-align:center;letter-spacing:.3em;font-size:20px}
+.cam-lobby,.cam-reader{display:grid;grid-template-columns:40% 1fr;gap:4vmin;align-items:center}
+.cam-invite,.cam-signal{flex-direction:column;justify-content:center}
+.cam-invite canvas{width:min(100%,49vmin,215px);aspect-ratio:1;height:auto;background:white;border-radius:12px;image-rendering:pixelated}
+.cam-invite .copy-code{justify-content:center;color:white;gap:8px;padding:7px;font-size:13px;min-height:38px}
+.cam-invite .copy-code strong{font-size:clamp(16px,4.4vmin,22px)}
+.cam-signal{background:#6befff0b;min-height:42vmin;border-radius:18px;text-align:center}
+.cam-signal strong{margin-top:5px;font-size:17px}
+.cam-seats{min-width:0}
+.cam-seats>strong{font-size:16px}
+.cam-roster{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:9px 0}
+.cam-roster span{background:#ffffff0e;border-radius:9px;padding:8px;gap:4px;font-size:13px;white-space:nowrap}
+.cam-roster span.is-ready{background:#baff481a;color:var(--lime)}
+.cam-roster b{overflow:hidden;text-overflow:ellipsis}
+.cam-roster svg{flex-shrink:0}
+.cam-seats button{margin:0;min-height:41px;padding:8px;gap:8px;font-size:16px}
+.cam-seats button:disabled{opacity:.4}
+.cam-reader video{background:#050515;width:100%;height:min(55vmin,245px);object-fit:cover;border:2px solid #9dfcaa;border-radius:18px}
+@media(max-height:360px),(max-width:360px){
+ .cam-invite canvas{width:45vmin}
+ .cam-options{gap:6px}
+ .cam-options button{padding:10px}
+ .cam-seats p{font-size:12px}
+ .cam-roster span{padding:5px}
+}

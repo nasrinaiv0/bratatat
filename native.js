@@ -20,7 +20,28 @@ const playtest=(()=>{
  }catch{}
  return ''
 })()
-export const publicOrigin=native||location.protocol==='file:'?playtest:location.origin
+// Only operator-supplied HTTPS origins can receive session data. Never use
+// an invite, query parameter or arbitrary saved URL as a network destination.
+function regions(){
+ let config
+ try{config=JSON.parse(import.meta.env.VITE_GAME_REGIONS||'{}')}catch{return []}
+ return Object.entries(config||{}).flatMap(([name,value])=>{
+  try{
+    const url=new URL(value)
+    return /^[a-zA-Z0-9 -]{1,28}$/.test(name)&&url.protocol==='https:'&&!url.username&&!url.password?[{name,origin:url.origin}]:[]
+  }catch{return []}
+ })
+}
+export const servers=regions()
+const saved=()=>{try{return localStorage.getItem('bratatat-region')}catch{return ''}}
+export let publicOrigin=native||location.protocol==='file:'?servers.find(r=>r.name===saved())?.origin||playtest:location.origin
+export function selectServer(name){
+ const entry=servers.find(r=>r.name===name)
+ if(!entry)return
+ if(!native){location.assign(entry.origin);return}
+ publicOrigin=entry.origin
+ try{localStorage.setItem('bratatat-region',name)}catch{}
+}
 export function endpoint(path){
  if(!publicOrigin)throw new Error('Set a secure game server for this build.')
  return new URL(path,publicOrigin).href

@@ -17,6 +17,12 @@ export function graphicsPanel(dialog,state,save,pop){
  <section><h3>Frame rate limit</h3><div class="settings-grid">${choices('fps',target,fpsOptions)}</div>
  <p>Actual FPS depends on your screen, performance and temperature.</p>
  ${toggle('adaptive','Adaptive graphics',state.adaptive!==false,'Reduce scene detail during heavy effects.')}
+ <h3>Resolution</h3><div class="settings-grid">${[.65,.8,1].map(n=>`<button data-tune="resolution" data-value="${n}" aria-pressed="${(state.resolution||1)===n}">${n*100}%</button>`).join('')}</div>
+ ${toggle('texture','Detailed alloy textures',state.texture!==false)}
+ ${toggle('shadows','Dynamic shadows',state.shadows!==false)}
+ ${toggle('reflections','Planar reflections',state.reflections!==false)}
+ ${toggle('particles','Combat particles',state.particles!==false)}
+ ${toggle('aa','Anti-aliasing on High and above',state.aa!==false)}
  ${toggle('showFps','FPS counter',state.showFps)}
  </section></div>
  <button class="primary wide" data-a="settings">Done</button>`)
@@ -24,7 +30,7 @@ export function graphicsPanel(dialog,state,save,pop){
    btn.onclick=()=>{
      const k=btn.dataset.tune
      if(k){
-      state[k]=k==='fps'?Number(btn.dataset.value):btn.dataset.value
+      state[k]=['fps','resolution'].includes(k)?Number(btn.dataset.value):btn.dataset.value
       for(const el of btn.parentElement.children)el.setAttribute('aria-pressed',el===btn)
      }else{
       const newValue=btn.getAttribute('aria-pressed')!=='true'

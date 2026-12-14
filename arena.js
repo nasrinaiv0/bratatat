@@ -1,4 +1,6 @@
 import {chaseRay} from './src/physics/chase.js'
+import {voicePanel} from './src/ar/voice.js'
+import {lightMeter} from './src/ar/light.js'
 import {initialize,cityTitle} from './src/missions/scenario.js'
 import {nearbyTerminal,checkVisit,supplies,stations,patrolReward} from './src/shops/patrol.js'
 import {graphics} from './graphics.js'
@@ -15,7 +17,7 @@ import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,d
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
-export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,district,look,getGun,loadout,cue,tone,finish,pause,openShop,stamp}){
+export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,roomCamera,location,district,look,getGun,loadout,cue,tone,finish,pause,openShop,stamp}){
  const root=document.getElementById('game')
  root.hidden=false
  const params=new URLSearchParams(window.location.search)
@@ -25,6 +27,8 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage})
  const mine=()=>g.players[seat]
  let p=online?{...mine()}:mine()
+ let nextMotor=0
+ let latency=info.latency||0,spring=0,velocity=0,lastImpulse=-1
  let W,H,raf,paused=false,leaving=false,stopped=false
  let last=performance.now(),sync=last,reported=g.t,count=info.countdown||0
  let lastShot=-1000,phase=0,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
@@ -60,18 +64,28 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   },
   doDeploy(){
     if(!p.hp||paused)return
+    if(p.flight>g.t){
+      if(online)queued.deploy=true
+      else p.flight=Math.min(p.flight,g.t+850)
+      return hint('Drone returning',740)
+    }
     if(p.ready>g.t)return hint('Drone ready in '+Math.ceil((p.ready-g.t)/1000)+'s',940)
     if(online)queued.deploy=true
     else deploy(g,p)
   }})
+ const voice=online&&auth?voicePanel(root,info,auth):null
  const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint,ui.gyroScale):null
+ if(tracker)root.querySelector('#center').hidden=true
  if(sensor)root.querySelector('#center').onclick=()=>{sensor.center(p);cue('tap')}
+ if(tracker)root.querySelector('video').replaceWith(tracker.video)
  const scene=root.querySelector('.scenery'),video=root.querySelector('video')
  scene.style.backgroundImage='url("'+asset(location[0])+'")'
  if(stream){
-  video.srcObject=stream
+  if(roomCamera)roomCamera.attach(video)
+  else if(!tracker)video.srcObject=stream
   video.play().then(()=>{scene.hidden=true}).catch(()=>{video.hidden=true})
  }else video.hidden=true
+ const meter=stream&&lightMeter(video)
  const surface=stream?video:scene
  const fallback=root.querySelector('.no-gl')
  const diagnostics=document.createElement('span')
@@ -138,6 +152,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
 
  function receive(msg){
    if(stopped||!msg.game)return
+   latency=Math.round(latency*.8+msg.latency*.2)
    sync=performance.now();g=msg.game;count=msg.countdown||0;reported=g.t
    const server=mine()
    if(g.district!==previousDistrict||server.vehicle>=0||p.vehicle>=0||!p.hp||!server.hp||Math.hypot(server.x-p.x,server.z-p.z)>2.3){
@@ -153,8 +168,8 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
    if(g.over)complete()
  }
  function packet(){
-   if(leaving||!p.hp||!ready)return {...readyInput(),yaw:p.yaw,pitch:p.pitch}
-   const packet={...latest,yaw:p.yaw,pitch:p.pitch,...queued}
+   if(leaving||!p.hp||!ready||g.suspended||roomCamera&&!roomCamera.locked()||tracker&&!tracker.locked())return {...readyInput(),yaw:p.yaw,pitch:p.pitch}
+   const packet={...latest,stamp:reported,yaw:p.yaw,pitch:p.pitch,...queued}
    queued={}
    return packet
  }
@@ -173,7 +188,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
    for(const r of g.players){
      if(!r.hp)continue
      const ally=r.team===p.team
-     if(r.id!==seat)add({...r,key:'pilot'+r.id,kind:'pilot',tier:r.drone,size:1.04,ally})
+     if(!tracker&&!r.ring&&r.id!==seat)add({...r,key:'pilot'+r.id,kind:'pilot',tier:r.drone,size:1.04,ally})
      if(r.flight>g.t&&r.wing?.hp)add({...r.wing,key:'wing'+r.id,ally,companion:true,name:ally?droneBay[r.drone].name:'Drone'})
    }
    return list
@@ -184,6 +199,10 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   lens.event(e)
   const me=e.from===seat
   switch(e.type){
+    case 'block':if(me||e.to===seat)tone(840,.24,1480,'triangle',.12);break
+    case 'assist':if(me)tone(600,.12,860);break
+    case 'pickup':if(me){hint(e.kind==='ammo'?'Ammo restored':'Health restored');cue('scan')}break
+    case 'capture':hint(e.team===p.team?'Flag captured':'Rival captured flag');cue('scan');break
     case 'foot':ui.buzz(36);tone(88,.2,38,'triangle',.14);break
     case 'danger':tone(330,.49,210,'triangle',.19);break
     case 'quake':cue('boom');ui.buzz(82);break
@@ -195,12 +214,12 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
      break
     case 'fire':
      if(me){lastShot=g.t;cue(mods.silencer?'quiet':'shot',gun.base);ui.buzz(14)}
-     else if(e.team!==p.team)cue('flyby')
+     else if(e.team!==p.team)cue('flyby',Math.sin(Math.atan2(e.x-p.x,e.z-p.z)-p.yaw))
      break
     case 'reload':if(me)cue('reload');break
     case 'loaded':if(me)tone(670,.08,866);break
     case 'escape':cue('shock');ui.buzz(60);hint('Drone escaped  −1',820);break
-    case 'wound':cue('shock');ui.buzz(52);hint(mode===2?'Incoming fire':'Hit  −1',700);break
+    case 'wound':if(e.to===seat){cue('shock');ui.buzz(52);hint(mode===2?'Incoming fire':'Hit  −'+e.dmg,700)}break
     case 'hit':
      if(me)cue('hit')
      if(e.to===seat){cue('shock');ui.buzz(45)}
@@ -229,7 +248,7 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
    if(stopped)return
    const final=mine()
    finish({victory:g.victory,shots:final.shots||0,hits:final.hits||0,wave:g.wave,kills:final.kills,score:final.score,peakCombo:final.best,cleared:g.wave-1,
-    mine:g.scores[final.team],theirs:g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==final.team)):g.scores[1-final.team],rival:info.roster?.find(o=>o.id!==seat)?.rating??1000})
+    mine:g.scores[final.team],theirs:final.ring||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==final.team)):g.scores[1-final.team],rival:info.roster?.find(o=>o.id!==seat)?.rating??1000})
  }
  function tick(now){
   if(stopped)return
@@ -254,9 +273,19 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   }
   const dt=clip(now-last,0,110);last=now
   const countdown=online?Math.max(0,count-(now-sync)):0
-  if(online)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
+  if(online&&!g.suspended)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
   if(!ready&&!countdown){ready=true;if(online)cue('start')}
-  const sway=sensor?.step(p,dt)
+  const sway=sensor?.step(tracker?{yaw:0,pitch:0}:p,dt)
+  if(tracker)tracker.heading(sensor?.heading)
+  if(roomCamera)roomCamera.motion(!sensor?.stale)
+  const lost=stream&&(roomCamera&&(!roomCamera.locked()||g.suspended||now-sync>1200)||video.paused||video.readyState<2||!stream.active||stream.getVideoTracks()[0]?.muted||
+   (tracker?!tracker.locked()||g.suspended||now-sync>1200:sensor?.stale))
+  if(stream)root.classList.toggle('lost-lock',!!lost)
+  if(lost){
+   ui.clear();queued={};latest=readyInput()
+   ui.update(g,p,[],roomCamera&&roomCamera.locked()?'Paused • Waiting for players or connection':tracker?(tracker.locked()?'Paused • Waiting for rival or connection':'Paused • Find the other player’s tag'):'Paused • Check camera and motion',null,null,latency)
+   return
+  }
   const aim=ui.read(p,leaving||!ready||!p.hp?0:dt,g)
   const input=ready&&p.hp&&!leaving?aim.input:readyInput()
   if(world&&thirdView&&!aim.sniper&&!g.trip&&p.vehicle<0&&(input.fire||input.tap)){
@@ -267,7 +296,11 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   if(online){
     latest={...input}
     for(const flag of ['tap','jump','crouch','ride','swap'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
-    if(ready&&p.hp&&p.vehicle<0&&!g.trip){
+    if(tracker){
+     const ray=tracker.ray()
+     latest.rayX=ray.x;latest.rayY=ray.y
+    }
+    if(!tracker&&!roomCamera&&ready&&p.hp&&p.vehicle<0&&!g.trip){
      move(p,input,dt,mapOf(g),g.t,g)
      const actual=mine()
      const forecast={...actual,yaw:p.yaw}
@@ -282,18 +315,29 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   }
   syncGear()
   const all=collect(dt)
+  if(p.flight>g.t&&g.t>=nextMotor){
+    cue('motor',Math.sin(Math.atan2(p.wing.x-p.x,p.wing.z-p.z)-p.yaw))
+    nextMotor=g.t+245
+  }
   const city=mapOf(g)
   const units=city?all.filter(u=>!hiddenByBlock(city,p,u)):all
   if(g.trip||p.vehicle>=0){aim.sniper=false;aim.mag=1;aim.laser=false}
   const third=!!world&&(p.vehicle>=0||thirdView&&!aim.sniper)
-  const eye=chasePose(p,city,third)
+  const eye=roomCamera?{x:0,y:0,z:0,yaw:p.yaw,pitch:p.pitch}:tracker?tracker.eye():chasePose(p,city,third)
   root.dataset.view=p.vehicle>=0?'drive':third?'third':aim.sniper?'scope':'first'
   const events=online?pending:g.events
   if(events.some(e=>e.n>cursor&&e.type==='fire'&&e.from===seat))lastShot=g.t
-  const recoil=state.motion?Math.max(0,1-(g.t-lastShot)/121)**2:0
+  if(lastShot!==lastImpulse&&lastShot>=0){
+    lastImpulse=lastShot
+    velocity+=[75,54,85,125,112,68,102][gun.base]
+  }
+  // Closed-form critically damped recoil. The view ray never kicks.
+  const time=dt*.001,rate=gun.base===3?24:35,a=velocity+rate*spring,decay=Math.exp(-rate*time)
+  spring=(spring+a*time)*decay;velocity=(velocity-rate*a*time)*decay
+  const recoil=state.motion?clip(spring,0,1.3):0
   const dip=p.switchAt>g.t?Math.sin(Math.PI*(p.switchAt-g.t)/380):p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
   if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
-  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'
@@ -305,9 +349,9 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   for(const e of events)feedback(e)
   if(online)pending=[]
   if(!g.trip)lens.paint(g,units,!!world)
-  const text=countdown?'Ready  •  '+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
+  const text=countdown?(roomCamera?'Turn or swipe to aim at rings  •  ':'Ready  •  ')+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
   const shop=!online&&!g.titan&&!g.trip&&nearbyTerminal(city,p)
-  ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null)
+  ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null,latency)
   if(world?.metrics){
    const pulse=g.bolts.findLast(b=>b.from===p.id&&b.type==='pulse')
    const sample={x:aim.x,y:aim.y,origin:tip,zoom:aim.mag,scope:aim.sniper,laser:aim.laser,pulse:pulse&&lens.project(pulse)}
@@ -317,12 +361,11 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
  raf=requestAnimationFrame(tick)
  return {
   receive,packet,complete,zone:()=>mapOf(g),boss:g.titan,climate(){if(!online)initialize(g,mapOf(g),state)},
-  pause(){ui.clear();queued={};leaving=online;paused=!online},
+  pause(){voice?.stop();ui.clear();queued={};leaving=online;paused=!online},
   resume(){quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
   destroy(){
    stopped=true;cancelAnimationFrame(raf);root.className='';watch.disconnect();world?.destroy()
-   sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
+   voice?.destroy();sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
   },
  }
 }
-

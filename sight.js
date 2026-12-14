@@ -11,7 +11,7 @@ drone.src=asset('drone')
 // The HUD and pulse effects share the perspective camera's 55° field of view.
 export function optics(canvas,gun,mods,motion,quality){
  const c=canvas.getContext('2d')
- const fx=effects(c,motion,quality),floating=[],sparks=[]
+ const fx=effects(c,motion,quality),floating=[],sparks=[],cells=[]
  const launches=new Map()
  let lastContact
  let energy=gun.tier?plasma(gun):'#ffca7d'
@@ -83,8 +83,12 @@ export function optics(canvas,gun,mods,motion,quality){
    if(e.type==='fire'&&e.from===p.id){
      shotAt=t;flash=e.n
      if(!control.sniper)launches.set(e.shot,{x:origin.x,y:origin.y,t})
+     if(motion&&!control.sniper&&quality.current.particles>.3){
+       if(cells.length>=8)cells.shift()
+       cells.push({t,x:W*.66,y:H*.76,spin:13+e.n%7})
+     }
    }
-   if(e.type==='miss'||e.type==='hit'||e.type==='burst'){
+   if(e.type==='block'||e.type==='miss'||e.type==='hit'||e.type==='burst'){
      const start=launches.get(e.shot)
      // A nearby impact can be resolved before the next rendered frame.
      if(start&&t-start.t<90&&!control.sniper){
@@ -93,7 +97,11 @@ export function optics(canvas,gun,mods,motion,quality){
      }
      launches.delete(e.shot)
    }
-   if(e.type==='escape'||e.type==='wound'||((e.type==='burst'||e.type==='hit')&&e.to===p.id)){
+   if(e.type==='block'&&e.from===p.id){
+    const v=project(e.contact||e)
+    if(v.visible)floating.push({x:v.x,y:v.y,t,text:'SHIELD',color:blue})
+   }
+   if((e.type==='escape'||e.type==='wound')&&e.to===p.id||((e.type==='burst'||e.type==='hit')&&e.to===p.id)){
      damageAt=t;return
    }
    if(e.type==='burst'||e.type==='hit'){
@@ -193,8 +201,43 @@ export function optics(canvas,gun,mods,motion,quality){
     if(towards&&b.type==='enemy')arc(v.x,v.y,r*1.67,'#ff8668',1.4*scale)
    }
  }
+ function objective(u,name,color){
+   const v=project(u)
+   const dx=wrap(angle(p,u)-p.yaw)
+   const x=v.visible?v.x:dx>0?W*.91:W*.09
+   const y=v.visible?clip(v.y-1.35*v.r,H*.22,H*.74):H*.45
+   label((v.visible?'':dx>0?'› ':'‹ ')+name+'  '+Math.round(distance(p,u))+'m',x,y,14,color)
+   if(v.visible)line({x,y:y+10*scale},v,color,2*scale)
+ }
+ function playerRing(u){
+   const {x,y,r,visible}=project(u)
+   if(!visible){
+    const a=wrap(angle(view,u)-view.yaw)
+    label(a>0?'›':'‹',W*(a>0?.9:.1),H*.43,33,blue)
+    return
+   }
+   const tint=u.shield>t?blue:['#ff8665','#93f8ff','#ffcf54','#d7a1ff','#62ffbc','#ff92cf'][u.id]
+   const width=Math.max(2,r*.085)
+   fill(x,y,r,'#10103455')
+   arc(x,y,r,'#121428aa',width*2)
+   arc(x,y,r,tint,width)
+   arc(x,y,r*.8,'#101428bb',width*1.2)
+   arc(x,y,r*.8,'#fff',width,-tau/4,tau*(u.hp+u.armor)/(u.max+u.maxArmor)-tau/4)
+   for(let i=0;i<4;i++)arc(x,y,r*1.14,tint,width*.55,i*tau/4-.15,i*tau/4+.15)
+   label(u.name+'  ·  '+(u.shield>t?'SHIELD':u.hp+u.armor),x,y-r*1.25-9*scale,15)
+ }
  function paint(g,units,gl){
    for(const [id,start] of launches)if(t-start.t>110)launches.delete(id)
+   if(g.type==='camera')for(const rival of g.players){
+    if(rival.id!==p.id&&rival.hp>0)playerRing(rival)
+   }
+   if(g.flags)for(const f of g.flags){
+     const home=f.team===p.team
+     if(f.owner===p.id)label('RETURN TO BASE',W*.5,H*.24,16,green)
+     else objective(f,home?(f.owner!=null?'RECOVER':'BASE'):'FLAG',home?blue:red)
+   }
+   if(g.hill)objective(g.hill,g.hill.team===null?'CONTROL':g.hill.team===p.team?'DEFEND':'CONTEST',gold)
+   for(const box of g.pickups||[])if(box.ready<=g.t&&project(box).visible)objective(box,box.kind==='health'?'+ HP':'AMMO',green)
    for(const u of units)unit(u,gl)
    for(const b of g.bolts)bullet(b)
    const {x,y,sniper,laser}=control
@@ -204,6 +247,19 @@ export function optics(canvas,gun,mods,motion,quality){
    }
    if(!sniper)fx.flash(origin.x,origin.y,control,clip(1-(t-shotAt)/84,0,1),scale*(mods.silencer?.25:.86),flash)
    fx.render(t)
+   while(cells.length&&t-cells[0].t>460)cells.shift()
+   if(!sniper)for(const cell of cells){
+    const age=(t-cell.t)/1000
+    c.save()
+    c.translate(cell.x+H*age*.93,cell.y+H*age*(3.4*age-.89))
+    c.rotate(age*cell.spin)
+    c.scale(scale,scale)
+    c.fillStyle='#9b561f';c.fillRect(-9,-4,18,8)
+    c.fillStyle='#ffd489';c.fillRect(-8,-3,16,3)
+    c.fillStyle=energy;c.fillRect(5,-4,2,8)
+    c.restore()
+    glow(origin.x+H*age*.1,origin.y-H*age*.24,H*(.035+.12*age),'#cad2de',.12*(1-age/.46))
+   }
    for(let i=sparks.length-1;i>=0;i--){
      const a=sparks[i],age=t-a.t
      if(age>a.life){sparks.splice(i,1);continue}
@@ -218,7 +274,13 @@ export function optics(canvas,gun,mods,motion,quality){
      c.restore()
    }
    if(p.vehicle>=0)return
-   if(sniper){
+   if(control.live){
+    // The lens stays clear in both camera poses.
+    const r=(sniper?5:7)*scale
+    if(sniper)arc(x,y,r+5*scale,'#fff9',1.15)
+    if(t-shotAt<100)arc(x,y,r+3*scale,'#fff6',1)
+    if(p.charge||p.ammo<=3)label(p.charge?'RELOADING':'LOW AMMO',W*.5,H*.64,13,gold)
+   }else if(sniper){
     const radius=H*.436
     c.fillStyle='rgba(4,6,12,.87)'
     c.beginPath();c.rect(0,0,W,H);c.arc(x,y,radius,0,tau,true);c.fill('evenodd')
@@ -233,7 +295,7 @@ export function optics(canvas,gun,mods,motion,quality){
      }
      c.restore()
     }
-    label(control.mag+'×',x,y+radius*.67,16)
+    label(+control.mag.toFixed(1)+'×',x,y+radius*.67,16)
    }else{
     const r=(9+3*clip(1-(t-shotAt)/100,0,1))*scale
     for(let i=0;i<4;i++){
@@ -244,6 +306,7 @@ export function optics(canvas,gun,mods,motion,quality){
     }
    }
    if(laser){glow(x,y,13*scale,red,.82);fill(x,y,4*scale,'#ff264b')}
+   if(control.live)fill(x,y,3*scale,'#0009')
    fill(x,y,1.66*scale,laser?'#fff':sniper?red:'#faffeb')
    if(t-hitAt<142&&lastContact){
     const {x,y,visible}=project(lastContact)
@@ -261,4 +324,3 @@ export function optics(canvas,gun,mods,motion,quality){
  }
  return {resize,setup,event,paint,project,equip(next,data){launches.clear();gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
 }
-

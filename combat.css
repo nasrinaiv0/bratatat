@@ -197,3 +197,62 @@ canvas.overlay{cursor:none;touch-action:none}
 #game #shoot2 svg{height:54%;width:54%}
 #game.riding :is(#shoot2,#sprint,#skill),#game.flying :is(#shoot2,#sprint){display:none!important}
 #game .tip{font-size:clamp(11px,1.86vmin,16px);max-width:60vmax;text-overflow:ellipsis;overflow:hidden;z-index:1}
+
+.marker-preview{width:100%;height:37vmin;object-fit:contain;background:#0c1020;border-radius:16px}
+#game.camera-play :is(.stick,.radar-unit,.motion-tools,#shoot2,#sprint,#zoom,#laser,.map-name){display:none!important}
+#game.camera-play :is(#shoot,#scope){display:flex;align-items:center;justify-content:center}
+#game .utilities,.tool-drawer,.ping{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:var(--pad);border-radius:24px;display:flex;align-items:center;gap:8px}
+#game .utilities{font-size:12px;height:36px;padding:0 16px;color:#d7ff8d}
+#game .tool-drawer{display:none;bottom:calc(var(--pad) + 43px);padding:8px;background:#11152de8;border:1px solid #ffffff36}
+#game.tools-open .tool-drawer{display:flex}
+#game .tool-drawer button.layout-unit{position:static!important;width:clamp(48px,12vmin,70px)!important;height:clamp(48px,12vmin,70px)!important;padding:0;font-size:10px}
+#game .tool-drawer #center{display:flex;flex-direction:column;border-radius:50%}
+#game .ping{bottom:auto;top:var(--below-status,14%);background:#0e1324b3;font-size:10px;color:#caff85;pointer-events:none;padding:2px 7px}
+#game:has(.ping) .tip{margin-top:16px}
+#game.camera-play.lost-lock :is(.scene3d,.overlay,#shoot,#scope,.utilities,.tool-drawer,.no-gl){visibility:hidden}
+#game.camera-play.lost-lock .tip{top:42%;background:#070e21ed;color:#fff;white-space:normal;text-align:center}
+#game .health.online div,#game .health.online svg{display:none}
+#game .health.online{justify-content:center;color:#beedff;font-size:clamp(10px,calc(.32 * var(--btn-h)),14px)}
+#game .voice{position:absolute;top:var(--pad);right:24%;z-index:6;color:white}
+#game .voice button{font:800 11px 'Exo 2';border-radius:12px;padding:8px;margin:2px;background:#171c35e8}
+#game .voice section{position:absolute;right:0;width: min(300px,55vw);max-height:58vmin;overflow:auto;touch-action:pan-y;padding:10px;background:#101226ed;border-radius:14px;font-size:12px}
+#game .voice section span{display:block}
+#game .voice section button{background:#4b5168}
+#game .voice section button:disabled{opacity:.6}
+
+/* Full-bleed camera. Keep the two thumb circles and the two narrow meters
+   clear of the center of the feed, with high-contrast edges on light scenes. */
+#game.camera-play{--glass:rgba(9,13,20,.19);--ink:0 1px 3px #111,0 0 6px #1117}
+#game.camera-play .shade{background:linear-gradient(90deg,#090f1b35,transparent 21%,transparent 79%,#090f1b35)}
+#game.camera-play :is(#scope,#shoot,#pause){
+ background:var(--glass);border:1.4px solid #ffffffaa;border-radius:50%;
+ box-shadow:0 1px 3px #090b1159,inset 0 0 8px #0002;color:white;
+ backdrop-filter:none;-webkit-backdrop-filter:none;text-shadow:var(--ink)
+}
+#game.camera-play :is(#scope,#shoot) svg{display:none}
+#game.camera-play :is(#scope,#shoot) small{font:700 clamp(10px,2.4vmin,17px) 'Exo 2';letter-spacing:.045em}
+#game.camera-play #shoot:active,#game.camera-play #scope[aria-pressed=true]{background:#fff4;border-color:white;outline:none}
+#game.camera-play .layout-unit:is(.ammo,.health){
+ display:flex;flex-direction:column;align-items:center;gap:6px;color:#fff;padding:0;justify-content:flex-start;
+ background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+ text-shadow:var(--ink);font:800 clamp(10px,2.8vmin,15px) 'Exo 2'
+}
+#game.camera-play :is(.ammo,.health) svg{display:none}
+#game.camera-play :is(.ammo .charge,.health div){
+ width:clamp(5px,1.65vmin,10px);min-width:0;height:auto;flex:1;display:flex;align-items:end;
+ background:#10141a59;border:1px solid #0004;box-shadow:0 0 3px #0003
+}
+#game.camera-play .ammo .charge{width:clamp(7px,2.4vmin,14px);border-radius:2px}
+#game.camera-play .health i,#game.camera-play .charge i{width:100%;background:#fcfcf9d9}
+#game.camera-play .charge i{border-radius:1px;mask-image:repeating-linear-gradient(0deg,#000 0 78%,transparent 78% 100%);mask-size:100% var(--segment,6%);mask-position:bottom}
+#game.camera-play .low .charge i{background:#ffc576}
+#game.camera-play .status,#game.camera-play .ping,#game.camera-play .utilities{
+ background:#070b1040;color:#fff;box-shadow:none;text-shadow:var(--ink);backdrop-filter:none;-webkit-backdrop-filter:none
+}
+#game.camera-play .status{height:24px!important;font-size:11px}
+#game.camera-play .ping{top:calc(var(--pad) + 29px)}
+#game.camera-play .utilities{left:14.6%;height:30px;bottom:max(3vmin,env(safe-area-inset-bottom));background:#090e1759}
+#game.camera-play.southpaw .utilities{left:85.4%}
+#game.camera-play .tool-drawer{bottom:var(--pad)}
+#game.camera-play .status #wave{color:white}
+#game.camera-play .tip:empty{display:none}
