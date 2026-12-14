@@ -27,4 +27,8 @@ for (const region of regions){
 if(coverage.includes(0))throw Error('Incomplete frame')
 const dest=dir.replace(/-regions\/?$/,'')
 await sharp(new Uint16Array(pixels.buffer,pixels.byteOffset,pixels.length/2),{raw:{width,height,channels:3}}).toColourspace('rgb16').png().toFile(dest+'.png')
+// Verify every 16-bit channel after encoding. In particular, a three-channel
+// sRGB conversion with 8-bit intermediates can silently lose precision.
+const decoded=await sharp(dest+'.png',{ignoreIcc:true}).toColourspace('rgb16').raw({depth:'ushort'}).toBuffer()
+if(!decoded.equals(pixels))throw Error('Assembled PNG differs from the source samples')
 await writeFile(dest+'.json',JSON.stringify(meta,null,2)+'\n')

@@ -24,7 +24,7 @@ function props(zone,stage){
  }
  for(const k of [-1,1]){
    item('beacon',k*(w+1.26),k*15.3,.88,.88,1.69)
-   item('crate',k*29.85,-k*(h+1.21),1.74,1.33,1.45)
+   item('crate',k*25.6,-k*(h+1.21),1.74,1.33,1.45)
  }
  if(stage==='evacuation')return boundary
  for(const k of [-1,1]){

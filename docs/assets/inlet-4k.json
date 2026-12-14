@@ -1,0 +1,234 @@
+{
+  "blender": "5.3.1",
+  "cycles": true,
+  "backends_in_build": [
+    "CUDA",
+    "OPTIX",
+    "HIP",
+    "ONEAPI"
+  ],
+  "nvidia_smi": [],
+  "cuda": {
+    "available": false,
+    "reason": "The CUDA driver library is unavailable"
+  },
+  "cycles_devices": [
+    {
+      "name": "AMD EPYC 9V74 80-Core Processor",
+      "backend": "CPU"
+    }
+  ],
+  "gpu_node": false,
+  "requested_order": [
+    "RTX PRO 6000 Blackwell",
+    "RTX 5090",
+    "RTX 5080",
+    "RTX 5070 Ti"
+  ],
+  "backend": "CPU",
+  "device": "AMD EPYC 9V74 80-Core Processor",
+  "render_device": "CPU",
+  "seconds": 10886.75,
+  "size": [
+    3840,
+    2160
+  ],
+  "frame": 1,
+  "denoiser": "OPENIMAGEDENOISE",
+  "color": "AgX",
+  "samples": 500,
+  "adaptive_threshold": 0.004999999888241291,
+  "use_adaptive_sampling": true,
+  "max_bounces": 16,
+  "diffuse_bounces": 8,
+  "glossy_bounces": 12,
+  "transmission_bounces": 12,
+  "transparent_max_bounces": 16,
+  "volume_bounces": 4,
+  "caustics_reflective": true,
+  "caustics_refractive": true,
+  "regions": [
+    {
+      "file": "1_1.png",
+      "x": 960,
+      "y": 720,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        928,
+        688,
+        1952,
+        1472
+      ]
+    },
+    {
+      "file": "2_1.png",
+      "x": 1920,
+      "y": 720,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        1888,
+        688,
+        2912,
+        1472
+      ]
+    },
+    {
+      "file": "1_0.png",
+      "x": 960,
+      "y": 1440,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        928,
+        0,
+        1952,
+        752
+      ]
+    },
+    {
+      "file": "2_0.png",
+      "x": 1920,
+      "y": 1440,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        1888,
+        0,
+        2912,
+        752
+      ]
+    },
+    {
+      "file": "1_2.png",
+      "x": 960,
+      "y": 0,
+      "left": 32,
+      "top": 0,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        928,
+        1408,
+        1952,
+        2160
+      ]
+    },
+    {
+      "file": "2_2.png",
+      "x": 1920,
+      "y": 0,
+      "left": 32,
+      "top": 0,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        1888,
+        1408,
+        2912,
+        2160
+      ]
+    },
+    {
+      "file": "0_1.png",
+      "x": 0,
+      "y": 720,
+      "left": 0,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        0,
+        688,
+        992,
+        1472
+      ]
+    },
+    {
+      "file": "3_1.png",
+      "x": 2880,
+      "y": 720,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        2848,
+        688,
+        3840,
+        1472
+      ]
+    },
+    {
+      "file": "0_0.png",
+      "x": 0,
+      "y": 1440,
+      "left": 0,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        0,
+        0,
+        992,
+        752
+      ]
+    },
+    {
+      "file": "3_0.png",
+      "x": 2880,
+      "y": 1440,
+      "left": 32,
+      "top": 32,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        2848,
+        0,
+        3840,
+        752
+      ]
+    },
+    {
+      "file": "0_2.png",
+      "x": 0,
+      "y": 0,
+      "left": 0,
+      "top": 0,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        0,
+        1408,
+        992,
+        2160
+      ]
+    },
+    {
+      "file": "3_2.png",
+      "x": 2880,
+      "y": 0,
+      "left": 32,
+      "top": 0,
+      "width": 960,
+      "height": 720,
+      "bounds": [
+        2848,
+        1408,
+        3840,
+        2160
+      ]
+    }
+  ],
+  "width": 3840,
+  "height": 2160
+}

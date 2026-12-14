@@ -15,6 +15,23 @@ export function park(g){
  for(const p of g.players){
   p.vehicle=-1
   if(!city)continue
+  if(g.type==='squad'&&g.players.length>4){
+    // Shared parking behind each formation. Reserve a full turning circle,
+    // including on the narrow bridge and on imported street footprints.
+    if(g.vehicles.filter(v=>v.id%2===p.team).length>=2)continue
+    const yaw=city.yaw+p.team*Math.PI
+    for(let j=0;j<36;j++){
+      const d=(city.urban?29:22)+Math.floor(j/4)*3.2
+      const side=[-3.14,3.14,-7.9,7.9][j%4]
+      const x=city.x-d*Math.sin(yaw)+side*Math.cos(yaw)
+      const z=city.z-d*Math.cos(yaw)-side*Math.sin(yaw)
+      if(blocked(city,x,z,2.48)||g.vehicles.some(v=>Math.hypot(x-v.x,z-v.z)<5.24))continue
+      if(g.players.some(q=>Math.hypot(x-q.x,z-q.z)<2.73))continue
+      g.vehicles.push({id:p.id,type:p.look.vehicle,x,z,yaw,driver:-1,speed:0})
+      break
+    }
+    continue
+  }
   const side=p.id<2?-1:1
   const angle=p.yaw
   const x=p.x+Math.cos(angle)*side*(city.urban?4.48:3.56)+Math.sin(angle)*1.8

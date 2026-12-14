@@ -1,5 +1,5 @@
 {
-  "blender": "4.5.17 LTS",
+  "blender": "5.3.1",
   "cycles": true,
   "backends_in_build": [
     "CUDA",
@@ -28,7 +28,7 @@
   "backend": "CPU",
   "device": "AMD EPYC 9V74 80-Core Processor",
   "render_device": "CPU",
-  "seconds": 38.18,
+  "seconds": 89.269,
   "samples": 24,
   "denoised": true,
   "size": [
@@ -42,6 +42,6 @@
     "file": "public/world/davao/day.webp",
     "width": 1024,
     "height": 512,
-    "bytes": 56042
+    "bytes": 61768
   }
 }

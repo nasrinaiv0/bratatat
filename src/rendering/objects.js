@@ -18,14 +18,14 @@ export function objectSkin(lighting,quality,type,probe=null){
  const material=rich?new T.MeshStandardMaterial({roughness:.75}):new T.MeshLambertMaterial()
  material.vertexColors=true
  material.side=T.DoubleSide
- material.customProgramCacheKey=()=>type+(rich?'-rich':'-mobile')
+ material.customProgramCacheKey=()=>type+(rich?'-rich':'-mobile')+(reflected?'-probe':'')
  material.onBeforeCompile=s=>{
    Object.assign(s.uniforms,{moist:u.wet,dusk:u.night,wearNoise:u.mist,solarDir:u.sun,solarTint:u.beam,
        skyTint:u.top,horizonTint:u.horizon,seconds:u.time,nightAmount:u.night,...probe?.uniforms})
-   const vary='varying float kind;varying vec3 zonePosition,localPt;varying float variance;\n'
+   const vary='varying vec2 bladeUV;varying float kind;varying vec3 zonePosition,localPt;varying float variance;\n'
    s.vertexShader=vary+'attribute float finishID;\n'+s.vertexShader.replace('#include <project_vertex>',`
      #include <project_vertex>
-     kind=finishID;
+     kind=finishID;bladeUV=uv;
      localPt=position;
      zonePosition=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
      variance=fract(sin(dot(instanceMatrix[3].xz,vec2(.331,7.113))+3.7)*462.8);`)
@@ -54,8 +54,23 @@ export function objectSkin(lighting,quality,type,probe=null){
         float splatter=smoothstep(.63,.792,grain2*.62+grit*.38);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.111,.071,.04),grime*splatter*.65);
         diffuseColor.rgb*=1.-.077*tire*grain;
-        diffuseColor.rgb*=1.-glass*.61;
+        diffuseColor.rgb*=1.-glass*.78;
+        float panelShine=clamp(localPt.y*1.48-.33,0.,1.);
+        diffuseColor.rgb*=1.-paint*(1.-panelShine)*.255;
+        // Fine metallic flakes fade under minification.
+        float flake=smoothstep(.73,.88,grain2)*smoothstep(.63,.82,grain);
+        diffuseColor.rgb+=vec3(.062)*flake*paint*panelShine;
       `:`
+        ${rich?`
+        if(green>.5&&bladeUV.x>5.){
+          vec2 q=vec2(abs(fract(bladeUV.x)-.5),bladeUV.y);
+          float aa=min(1.,length(fwidth(q)));
+          float rib=1.-smoothstep(.004,.018+aa,q.x);
+          float secondary=1.-smoothstep(.008,.073+aa,abs(fract(8.41*q.y-q.x*2.81)-.5));
+          float veins=(rib+.49*secondary)*(1.-smoothstep(.02,.24,aa));
+          diffuseColor.rgb*=.69+.42*q.y+.36*veins;
+          diffuseColor.rgb+=vec3(.024,.038,.006)*veins;
+        }`:''}
         float bark=texture2D(wearNoise,face*vec2(2.18,.128)).r;
         float striation=texture2D(wearNoise,face*vec2(4.762,.46)+grain*.037).r;
         float cork=smoothstep(.26,.84,striation*.44+bark*.27+grain2*.29);
@@ -99,7 +114,12 @@ export function objectSkin(lighting,quality,type,probe=null){
       ${car?`
         // Clear coat retains a sharp highlight over the base paint.
         float coat=pow(max(dot(r,solarDir),0.),772.)*(1.-dusk);
-        outgoingLight+=solarTint*coat*paint*(.28+moist*.47);
+        outgoingLight+=solarTint*coat*paint*(.39+moist*.52);
+        vec3 clear=world*(.057+.236*rim)*paint;
+        outgoingLight+=clear*panelShine*(.91+.53*moist);
+        outgoingLight*=1.-glass*(1.-rim)*.19;
+        outgoingLight+=trim*vec3(.063,.068,.076)*pow(1.-abs(n.y),5.);
+        outgoingLight+=led*diffuseColor.rgb*(.37+dusk*.56);
         outgoingLight+=lens*diffuseColor.rgb*(.25+dusk*.44);
       `:`
         float through=pow(max(0.,dot(eyeRay,solarDir)),3.);

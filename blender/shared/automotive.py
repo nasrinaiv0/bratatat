@@ -26,10 +26,23 @@ def wheel_kit():
         m.tube((-w/2,0,0),(w/2,0,0),r,c,'Metal',n)
     for s in (-1,1):
         m.box(s*.379,-.363,.062,.014,.115,.303,'a75330','Enamel')
+        # Swept, split-spoke forged wheel with recessed rotor and lug seats.
         for k in range(7):
             a=k*2*pi/7
-            m.box(.391*s,.339*sin(a),.339*cos(a),.049,.116,.52,ALLOY,'Metal',pitch=-a)
+            for d in (-1,1):
+                def spoke(depth,r,phase):
+                    return (s*depth,r*sin(a+phase),r*cos(a+phase))
+                m.face([spoke(.419,.135,-.24),spoke(.417,.135,.24),
+                        spoke(.382,.607,.058+d*.155),spoke(.395,.607,-.037+d*.155)],ALLOY,'Metal')
+                m.face([spoke(.385,.15,-.23),spoke(.419,.135,-.24),
+                        spoke(.395,.607,-.037+d*.155),spoke(.372,.607,-.04+d*.155)],'484a52','Metal')
             m.tube((s*.396,.118*sin(a),.118*cos(a)),(s*.43,.118*sin(a),.118*cos(a)),.031,BLACK,'Metal',5)
+    # Dark sidewall lip, recessed channels and a brushed rim locking ring.
+    for s in (-1,1):
+        for rr,width,colour,kind in [(.618,.028,'a6aaa5','Metal'),(.719,.013,'17191d','Rubber'),(.832,.012,'151718','Rubber')]:
+            for j in range(26):
+                def edge(k,d):return (s*.378,d*sin(k*pi/13),d*cos(k*pi/13))
+                m.face([edge(j,rr),edge(j+1,rr),edge(j+1,rr+width),edge(j,rr+width)],colour,kind)
     m.produce()
 
 def motorbike(m,paint,r):
@@ -65,26 +78,31 @@ def motorbike(m,paint,r):
 def passenger(m,idx,L,W,H,paint,r):
     half=W/2
     pickup=idx==5
-    sill=H*(.61 if not pickup else .565)
+    sill=H*(.599 if idx==0 else .554)
     # Longitudinal loft with the sill trimmed to the rolling tyre envelope.
     axle=.329*L
     clearance=r+.044
     stations=[-L*.5,-L*.48,-L*.435,-.19*L,0,.15*L,.452*L,.472*L,.492*L,-.452*L,-.472*L,-.492*L,.421*L,.483*L,.5*L]
     for s in (-1,1):
         stations.extend(s*axle+clearance*cos(i*pi/10) for i in range(11))
+    stations.extend(L*(i/100) for i in range(31,50,2))
     prev=None
     for y in sorted(set(stations)):
         contour=max(0,(abs(y)/L-.404)/.096)**2
-        w=half*(1-.15*contour)
-        h=sill-.114*contour
+        shoulder=max(0,(y/L-.302)/.198)
+        w=half*(1-.19*contour+.011*sin(pi*shoulder))
+        swell=.024*max(0,1-((abs(y)-axle)/.68)**2)
+        h=sill-.063*contour-.076*shoulder**1.55
         floor=.231
         diff=abs(abs(y)-axle)
         if diff<clearance+.0001:floor=r+sqrt(max(0,clearance*clearance-diff*diff))
         floor+=.059*contour
-        profile=[(.83,floor),(.976,floor),(1,floor+.047),
-                 (.997,max(floor+.049,h-.127)),(.969,h-.044),(.918,h-.009),(.639,h+.009)]
+        profile=[(.83,floor),(.976,floor),(.983,floor+.042),(1,max(floor+.045,h*.648)),
+                 (.998,max(floor+.054,h-.121)),(.983,h-.068+swell),
+                 (.938,h-.016+swell),(.843,h+.006+swell),(.706,h+.014+swell*.47),
+                 (.531,h+.018),(.31,h+.021)]
         if abs(y)>L*.4 and (y>0 or not pickup):
-            profile=[(x,z-.111*contour**.68 if z>h-.115 else z) for x,z in profile]
+            profile=[(x,z-.038*contour**.68 if z>h-.115 else z) for x,z in profile]
         ring=[(s*w*x,y,z) for s,items in [(-1,profile),(1,profile[::-1])] for x,z in items]
         if prev:
             for j in range(len(ring)):
@@ -95,11 +113,11 @@ def passenger(m,idx,L,W,H,paint,r):
     m.face(prev,paint,'Paint')
     m.box(0,0,.321,W*.714,L*.899,.214,BLACK,'Rubber')
     start=-L*(.148 if pickup else .446 if idx==1 else .342)
-    back=start+(.063 if pickup or idx==1 else .133*L)
-    end=L*.278
-    front=L*.088
+    back=start+(.087 if pickup else .071*L if idx==1 else .133*L)
+    end=L*.304
+    front=L*.072
     def window(x,y,z):
-        return (x*half*(.917-.181*z),y,sill+z*(H-sill-.052))
+        return (x*half*(.923-.187*z+.026*sin(pi*z)),y,sill+z*(H-sill-.052))
     for s in (-1,1):
         # Separate side panes and a real B-pillar.
         for k in range(2):
@@ -108,20 +126,35 @@ def passenger(m,idx,L,W,H,paint,r):
                 a=start*(1-t)+back*t
                 b=end*(1-t)+front*t
                 return window(s,a+(b-a)*u,t)
-            m.face([side(u0,0),side(u1,0),side(u1,.995),side(u0,.995)],GLASS,'AutoGlass')
-            for u in (u0,u1):
-                m.tube(side(u,0),side(u,1),.033,BLACK,'Rubber',6)
+            for j in range(4):
+                lo,hi=j/4,(j+1)/4
+                m.face([side(u0,lo),side(u1,lo),side(u1,hi),side(u0,hi)],GLASS,'AutoGlass')
+                for u in (u0,u1):
+                    m.tube(side(u,lo),side(u,hi),.034,BLACK,'Rubber',6)
+                if not k:m.face([side(.478,lo),side(.522,lo),side(.522,hi),side(.478,hi)],BLACK,'Rubber')
             y=start+(end-start)*u0
             y=max(y,-.246*L)
             m.box(s*half,y,(sill+.25)*.5,.01,.012,sill-.327,BLACK,'Rubber')
             m.box(s*half,y+.122,sill-.149,.038,.168,.038,ALLOY,'Metal')
+        # Kick plates, deep door returns and a pressed shoulder seam.
+        m.tube((s*half,-.21*L,sill-.196),(s*half,.219*L,sill-.196),.009,'555960','Metal',5)
+        m.box(s*half,.007,.297,.044,.446*L,.073,'272e33','Rubber')
+        m.box(s*(half+.023),.007,.322,.007,.412*L,.014,ALLOY,'Metal')
+        m.box(s*half,.217*L,(sill+.25)*.5,.01,.011,sill-.31,BLACK,'Rubber')
         m.tube(window(s,start,0),window(s,end,0),.021,ALLOY,'Metal',6)
         for y0,y1 in [(start,back),(end,front)]:
-            m.tube(window(s,y0,0),window(s,y1,1),.052,paint,'Paint',8)
+            for k in range(4):
+                def pillar(i):return window(s,y0+(y1-y0)*i/4,i/4)
+                m.tube(pillar(k),pillar(k+1),.049,paint,'Paint',7)
         m.tube(window(s,back,1),window(s,front,1),.055,paint,'Paint',8)
         m.tube(window(s,end-.199,.07),(s*(half+.075),end-.154,sill+.16),.032,BLACK,'Rubber')
-        m.box(s*(half+.069),end-.134,sill+.168,.234,.138,.108,paint,'Paint',rot=-s*.32)
-        m.box(s*(half+.069),end-.201,sill+.173,.191,.012,.078,'9eaebe','Metal',rot=-s*.32)
+        def mirror(j,d,r):
+            a=j*pi/6
+            return (s*(half+.072+.124*cos(a)*r),end-.204+d-.031*cos(a),sill+.174+.064*sin(a)*r)
+        for j in range(12):
+            for d,e,v,b in [(0,.077,1,1.031),(.077,.131,1.031,.653),(.131,.151,.653,.031)]:
+                m.face([mirror(j,d,v),mirror(j+1,d,v),mirror(j+1,e,b),mirror(j,e,b)],paint,'Paint')
+        m.face([mirror(j,0,.93) for j in range(12)],ALLOY,'Metal')
         for a in (-1,1):
             prev=None
             for i in range(13):
@@ -133,11 +166,32 @@ def passenger(m,idx,L,W,H,paint,r):
         if pickup:
             m.box(s*half*.84,-L*.33,sill+.054,.061,L*.305,.131,BLACK,'Rubber')
         elif idx==1:
-            m.tube((s*half*.611,back,H+.067),(s*half*.611,front,H+.067),.031,'777e83','Metal')
+            for k in (back+.115,front-.093):
+                m.box(s*half*.611,k,H+.007,.082,.231,.122,'272b31','Rubber')
+            m.tube((s*half*.611,back+.047,H+.067),(s*half*.611,front-.032,H+.067),.031,'777e83','Metal')
+            m.box(0,back-.124,H-.069,1.48,.278,.074,paint,'Paint',pitch=.094)
         m.box(.349*s,.002,sill-.027,.434,.36,.487,'343431','Rubber',pitch=-.159)
         m.box(.349*s,-.045,sill+.278,.255,.149,.197,'242629','Rubber')
     for y0,y1 in [(start,back),(end,front)]:
-        m.face([window(-1,y0,0),window(1,y0,0),window(1,y1,1),window(-1,y1,1)],GLASS,'AutoGlass')
+        direction=1 if y0>0 else -1
+        def glass_point(i,j):
+            u=i/5
+            v=j/4
+            X,Y,Z=window(u,y0+(y1-y0)*v,v)
+            return (X,Y+direction*(1-u*u)*(.056*(1-v)+.04*sin(v*pi)),Z+.059*(1-u*u)*v)
+        for i in range(-5,5):
+            for j in range(4):
+                m.face([glass_point(i,j),glass_point(i+1,j),glass_point(i+1,j+1),glass_point(i,j+1)],GLASS,'AutoGlass')
+            m.tube(glass_point(i,0),glass_point(i+1,0),.019,BLACK,'Rubber',5)
+    for k in (-1,1):
+        # Stamped bonnet shut lines run down the crown into the LED strip.
+        for j in range(11):
+            def shut(n):
+                y=L*(.313+.178*n/11)
+                curve=max(0,(y/L-.404)/.096)**2
+                return (k*half*(.694-.139*(n/11)**2),y,
+                        sill+.0235-.063*curve-.076*((y/L-.302)/.198)**1.55-.038*curve**.68)
+            m.tube(shut(j),shut(j+1),.0062,'151e25','Rubber',5)
     # Crown the roof transversely and longitudinally.
     def roof(i,j):
         u=i/5
@@ -197,44 +251,65 @@ def utility(m,idx,L,W,H,paint):
         m.box(0,0,H+.076,W*.69,L*.479,.161,'7e8590','Metal')
         for k in range(11):m.box(0,.093*k,H+.166,1.13,.055,.025,BLACK,'Rubber')
 
-def fascia(m,W,end,paint):
-    # Rolled bumper piers, inset radiator opening and curved wing lamps.
+def fascia(m,W,end,paint,sill):
+    # Continuous wraparound optic belt with dark smoked backing,
+    # distinct marker, segmented LED and return running around the corner.
     for side in (-1,1):
-        def bumper(u,h):
-            y=end+.071-.203*abs(u)**5
-            return (u*W*.5,y*side,h+.071*u*u)
-        def panel(points,c,finish):
-            m.face([bumper(x,z) for x,z in points],c,finish)
-        for j in range(-10,10):
-            u=j*.098;v=u+.098
-            for low,high,c,surface in [(.208,.27,'242c30','Rubber'),(.27,.393,paint,'Paint'),(.396,.495,'242a30' if abs(u)<.51 else paint,'Rubber' if abs(u)<.51 else 'Paint')]:
-                panel([(u,low),(v,low),(v,high),(u,high)],c,surface)
+        def contour(u,h,out=0):
+            return (u*W*.5,side*(end+.076+out-.67*max(0,abs(u)-.65)**1.58),
+                    h+.093*abs(u)**3)
+        for i in range(-16,16):
+            u,v=i*.06,(i+1)*.06
+            def band(lo,hi,c,mat,out=0):
+                m.face([contour(u,lo,out),contour(v,lo,out),contour(v,hi,out),contour(u,hi,out)],c,mat)
+            band(.209,.262,'10151a','Rubber')
+            band(.262,.343,paint,'Paint')
+            band(.343,.482,'171c22','Rubber')
+            band(.482,.548,paint,'Paint')
+            band(.548,.716,'131923' if side>0 else '3a101d','Lens')
+            band(.716,.764,paint,'Paint')
+            band(.665,.682,'cffcff' if side>0 else 'f43648','Light',.007)
+            band(.282,.295,'585c60','Metal',.006)
+            if abs(i+.5)>8:
+                band(.582,.644,'4a5e69' if side>0 else '951d29','Lens',.006)
+            if abs(i+.5)<9:
+                for line in range(3):
+                    z=.36+.049*line
+                    band(z,z+.009,'586067','Metal',.009)
         for t in (-1,1):
-            # Tapered optical recess around two projectors and marker strip.
-            def optic(u,h,offset=.0):
-                return (t*u*W*.5,side*(end+.061+offset-.49*max(0.,u-.65)**1.34),.65+h+.16*(u-.68))
-            for scale,c,surface,o in [(1.09,'141a1f','Rubber',0),(1.,'547184' if side>0 else '87231e','Lens',.009)]:
-                def q(u,h):return optic(.692+(u-.692)*scale,h*scale,o)
-                m.face([q(.419,-.054),q(.495,-.109),q(.82,-.081),q(.951,.081),q(.923,.126),q(.482,.089)],c,surface)
-            for j,u in enumerate((.554,.712)):
-                a=optic(u,0,.014)
-                b=optic(u,0,.038)
-                m.tube(a,b,.076 if j==0 else .061,'252d37' if side>0 else 'a12f26','Rubber',14)
-                m.tube(b,optic(u,0,.049),.054 if j==0 else .046,'d3e2e6' if side>0 else 'de3825','Lens',14)
-                m.tube(optic(u,0,.049),optic(u,0,.055),.026,'8ea7ab' if side>0 else 'bd3027','Lens',11)
-            for j in range(6):
-                u=.464+.071*j
-                m.tube(optic(u,.065,.043),optic(u+.072,.065,.043),.009,'f7f7d5' if side>0 else 'de4239','Lens',6)
-            m.tube(optic(.823,.038,.034),optic(.882,.086,.033),.024,'e19946','Lens',8)
-            m.box(t*.352*W,side*(end+.033),.376,.119*W,.043,.071,BLACK,'Rubber',rot=-side*t*.17)
-            if side>0:
-                m.tube((t*.353*W,end+.053,.377),(t*.353*W,end+.072,.377),.027,'ece8da','Lens',12)
-    m.box(0,end+.027,.631,W*.434,.086,.272,'12181a','Rubber')
-    for j in range(-8,9):
-        m.box(j*W*.024,end+.076,.646,.013,.016,.204,'394046','Metal')
+            for i in range(5):
+                u=.514+.069*i
+                m.face([contour(t*x,z,.014) for x,z in
+                        [(u,.586),(u+.035,.586),(u+.055,.639),(u+.021,.639)]],
+                       'a4e4ff' if side>0 else 'ec2430','Light')
+            for u in (.86,.89):
+                m.tube(contour(t*u,.654,.013),contour(t*(u+.026),.625,.014),.011,'ff8b22','Lens',6)
+            for i in range(4):
+                u=t*(.619+i*.049)
+                m.tube(contour(u,.363,.012),contour(u+t*.045,.464,.014),.014,'485659','Metal',5)
+            m.tube(contour(t*.529,.337,.011),contour(t*.78,.335,.011),.009,ALLOY,'Metal',7)
+        m.box(0,side*(end+.099),.635,.102,.023,.102,'1a2536','Rubber',roll=.785)
+        m.box(0,side*(end+.114),.635,.065,.012,.065,'c5deed','Metal',roll=.785)
+        # Return panel to the bonnet/rear deck. No open gap under the hatch.
+        for k in range(-10,10):
+            def edge(j,h):return contour(j*.078,h)
+            H=sill-(.176 if side>0 else .081)
+            m.face([edge(k,.762),edge(k+1,.762),((k+1)*.078*W*.5,side*(end-.06),H),
+                    (k*.078*W*.5,side*(end-.06),H)],paint,'Paint')
+
+def plates(m,end):
+    # Numbered fictional fleet insert, seven-segment debossed lettering.
+    table=['abcdef','bc','abged','abcgd','fgbc','afgcd','afgcde','abc','abcdefg','abcdfg']
+    segs=[(0,1,1,0),(1,.5,0,1),(1,-.5,0,1),(0,-1,1,0),(-1,-.5,0,1),(-1,.5,0,1),(0,0,1,0)]
     for s in (-1,1):
-        m.box(0,end+.078,.641+s*.116,W*.436,.027,.019,ALLOY,'Metal')
-    m.box(0,end+.103,.667,.087,.02,.087,ALLOY,'Metal',roll=.785)
+        m.box(0,s*(end+.095),.421,.491,.031,.147,BLACK,'Rubber')
+        m.box(0,s*(end+.112),.421,.462,.009,.127,PLATE,'Enamel')
+        m.box(-s*.204,s*(end+.119),.421,.043,.004,.13,'214a7c','Enamel')
+        for j,n in enumerate([0,9,3,8,1,6]):
+            for i,(x,y,w,h) in enumerate(segs):
+                if 'abcdefg'[i] in table[n]:
+                    m.box(s*((j-2.5)*.055+.021+x*.016),s*(end+.119),.421+y*.036,
+                          .008+w*.028,.005,.008+h*.031,BLACK,'Enamel')
 
 def body(idx,name,L,W,H,paint,axles):
     m=Mesh(name,'vehicles')
@@ -245,16 +320,19 @@ def body(idx,name,L,W,H,paint,axles):
     else:utility(m,idx,L,W,H,paint)
     end=L/2
     small=idx in (0,1,5)
-    if small:fascia(m,W,end,paint)
+    if small:fascia(m,W,end,paint,H*(.599 if idx==0 else .554))
+    plates(m,end)
     for s in (-1,1):
         if not small:m.box(0,s*end,.365,W*.892,.081,.188,'2b3038','Rubber')
-        m.box(0,s*(end+.093),.421,.514,.039,.157,PLATE,'Enamel')
-        for j in range(6):m.box((j-2.5)*.067,s*(end+.117),.421,.035,.007,.072 if j!=2 else .046,BLACK,'Metal')
         if small:continue
         for t in (-1,1):
             m.box(t*.34*W,s*(end-.003),.66,.235*W,.111,.154,'c2d4dc' if s>0 else 'ab241d','Lens')
             m.box(t*.34*W,s*(end+.055),.633,.223*W,.015,.018,'f9edcd' if s>0 else 'e04327','Lens')
-    for i in range(5):m.box(0,end+.029,.55+i*.047,W*.419,.053,.029,'25282d','Rubber')
+    if not small:
+        for i in range(5):m.box(0,end+.029,.55+i*.047,W*.419,.053,.029,'25282d','Rubber')
+        m.box(0,end+.075,.736,W*.91,.027,.021,'e2f6ff','Light')
+        for side in (-1,1):
+            m.box(side*.432*W,-end-.046,H*.688,.068,.032,H*.36,'e82637','Light')
     if name=='Taxi':
         m.box(0,0,H+.1,.479,.18,.192,'eadfc3','Lens')
         for j in range(-2,3):m.box(j*.074,.094,H+.1,.031,.019,.097,'132739','Enamel')

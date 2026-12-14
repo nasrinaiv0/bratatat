@@ -1,4 +1,5 @@
 from geometry import *
+from pavement import Carriageway
 import math, json, random
 
 class Town:
@@ -75,56 +76,47 @@ def streets(t):
             half=(w,h)[axis] if not centre else 3.75
             r=t.mesh('Main carriageway' if centre==0 else 'Access road','streets',
                 (0,centre,0) if axis else (centre,0,0),pi*.5 if axis else 0)
-            e=-.006+.006*axis
-            r.box(0,0,e-.07,half*2,207,.14,'545966' if t.city=='bgc' else '615f60','Asphalt')
+            roadbed=Carriageway(r,half,'51545a' if t.city=='bgc' else '595858',axis,S,w)
+            band=roadbed.band
             for side in (-1,1):
-                for j,offset in enumerate((-S,0,S)):
+                for offset in (-S,0,S):
                     across=3.75 if offset else (h,w)[axis]
                     start=offset+side*(across+4.95)
-                    if abs(start)>S+18:continue
-                    # Broad zebra stripes and limit line before the crossing.
-                    length=half*2
-                    for band in range(int(length/.83)):
-                        r.slab(.5+band*.83-half,offset+side*(across+2.06),.021,.43,2.11,'e5e2d6')
-                    r.slab(-side*half*.48,start,.023,half-.46,.34,'f9f1dc')
-                    r.slab(-side*.09,start+side*2.2,.022,.092,4.6,'e5bf61')
-                    if abs(start)<S-9:
-                        x0=-side*(min(half*.56,2.22))
-                        y0=start+side*4.21
-                        r.slab(x0,y0,.022,.235,2.55,'f4eee0')
-                        for arrow in (-1,1):
-                            r.slab(x0+arrow*.34,y0-side*.89,.023,.235,1.08,'f4eee0',rot=arrow*side*-.67)
+                    n=int((half*2-.86)/.86)
+                    for k in range(n):
+                        band((k-(n-1)/2)*.86,offset+side*(across+2.14),.448,2.42,'d5d4c9')
+                    band(-side*(half-.24)*.5,start,half-.68,.366,'e5e2d6')
+                    roadbed.arrow(-side*half*(.239 if half>5.8 else .45),start+side*3.69,side)
             for a,b in zip([-102,-S,0,S],[-S,0,S,102]):
                 begin=a+(3.75 if a else (h,w)[axis])
                 end=b-(3.75 if b else (h,w)[axis])
                 size=end-begin
                 mid=(begin+end)*.5
                 for side in (-1,1):
-                    r.slab(side*(half-.36),mid,.016,.102,size,'e2decf')
-                    # Tiled drain channels, seams and recessed iron grates.
-                    r.slab(side*(half-.119),mid,.017,.203,size,'393837')
+                    band(side*(half-.415),mid,.117,size-7.28,'d4d2c4')
+                    band(side*(half-.119),mid,.203,size,'393837',priority=5)
                     for k in range(3):
                         at=begin+3+k*size*.33
-                        r.slab(side*(half-.18),at,.018,.32,1.21,'252732')
+                        band(side*(half-.18),at,.32,1.21,'252732',priority=6)
                         for a1 in range(8):
-                            r.slab(side*(half-.18),at-.49+a1*.14,.019,.3,.042,'979491')
+                            band(side*(half-.18),at-.49+a1*.14,.3,.042,'979491',priority=7)
                     for y in range(int(begin+7),int(end-6),5):
-                        if half>5.78:r.slab(side*half*.5,y,.018,.094,2.3,'efe9d9')
+                        if half>5.78:band(side*half*.471,y,.121,2.36,'e0ded3')
                         if t.rng.random()>.64:
-                            r.slab(side*1.1,y,.019,1.3,.075,'383437',rot=t.rng.uniform(-.5,.5))
-                    r.slab(side*.105,mid,.019,.097,size-10,'efc364')
-                # Worn patchwork between junctions.
+                            band(side*1.1,y,1.3,.058,'383437',t.rng.uniform(-.5,.5),2)
+                    band(side*.118,mid,.108,size-9.8,'edbb4f')
                 for j in range(7 if t.city=='davao' else 3):
                     u=t.rng.uniform(-half+.9,half-.9);v=t.rng.uniform(begin+1,end-1)
-                    r.slab(u,v,.009,t.rng.uniform(.5,1.35),t.rng.uniform(.65,2.5),t.rng.choice(['4c5056','59575a','4d5054']),'Asphalt',t.rng.uniform(-.06,.06))
+                    band(u,v,t.rng.uniform(.5,1.35),t.rng.uniform(.65,2.5),
+                         t.rng.choice(['46484c','59575a','4d5054']),t.rng.uniform(-.06,.06),1)
                     if j%2==0:
                         for k in range(4):
                             dx=t.rng.uniform(-.09,.09)
-                            r.slab(u+dx,v+.19*k,.014,.037,.26,'312f36','Stone',dx*4.8)
+                            band(u+dx,v+.19*k,.024,.26,'312f36',dx*4.8,2)
                     if j==5:
-                        r.tube((u,v,.01),(u,v,.014),.39,'413e3f','Stone',9,.34)
-                        r.slab(u,v,.0145,.29,.18,'455259','Water')
-            r.produce()
+                        roadbed.polygon([(u+.39*cos(k*2*pi/9),v+.39*sin(k*2*pi/9)) for k in range(9)],'39393a',2)
+                        band(u,v,.29,.18,'454955',priority=3)
+            roadbed.finish()
     bounds=(-96,-S,0,S,96)
     for ix,(a,b) in enumerate(zip(bounds,bounds[1:])):
         for iy,(c,d) in enumerate(zip(bounds,bounds[1:])):

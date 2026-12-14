@@ -10,7 +10,7 @@
     "path": "facade.glb",
     "meshes": 10,
     "triangles": 34860,
-    "bytes": 465408,
+    "bytes": 465404,
     "source": 2975032
   },
   {
@@ -31,7 +31,7 @@
     "path": "shops.glb",
     "meshes": 4,
     "triangles": 13968,
-    "bytes": 101708,
+    "bytes": 101712,
     "source": 1152340
   },
   {
@@ -44,8 +44,8 @@
   {
     "path": "streets.glb",
     "meshes": 20,
-    "triangles": 10624,
-    "bytes": 251888,
-    "source": 1287392
+    "triangles": 33168,
+    "bytes": 650284,
+    "source": 4383428
   }
 ]

@@ -4,8 +4,9 @@ import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asI
 
 const KEY=/^[a-zA-Z0-9-]{20,64}$/
 const CODE=/^[A-Z2-9]{5}$/
-const tags=['Volt','Nova','Echo','Flare']
-const order=[0,2,1,3]
+const tags='Volt Nova Echo Flare Blitz Pearl Luna Halo Ion Helix Surge Rain Azure Jet Slate Coral Pike Orbit Cove Gale'.split(' ')
+const size=r=>r.quick?1:r.teamSize===10?10:2
+const seats=r=>size(r)===2?[0,2,1,3]:Array.from({length:size(r)*2},(_,i)=>i)
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('')
 const num=(v,min,max)=>Number.isFinite(v)?clip(v,min,max):0
 const active=(p,now)=>p&&now-p.seen<=12500
@@ -16,7 +17,7 @@ function member(body,now,id){
 }
 function begin(r,now){
  const players=[]
- const n=r.quick?2:4
+ const n=size(r)*2
  for(let id=0;id<n;id++){
   const m=r.members.find(m=>m.id===id)
   const p=createPilot(id,id%2,m?.gun??id,m?.drone??0,m?.name??tags[id]+' CPU',!m,m?.look??{hero:id,dye:id+1,suit:id})
@@ -27,7 +28,7 @@ function begin(r,now){
  r.start=now+3300
 }
 function roomSnapshot(r,m,now,since=0){
- const snap={district:r.district,room:r.id,seat:m.id,owner:r.host===m.key,quick:r.quick,roster:r.members.map(publicSlot),version:r.v}
+ const snap={district:r.district,teamSize:size(r),room:r.id,seat:m.id,owner:r.host===m.key,quick:r.quick,roster:r.members.map(publicSlot),version:r.v}
  if(r.game){
    snap.countdown=Math.max(0,r.start-now)
    snap.game={...r.game,players:r.game.players.map(({input,...player})=>player),events:r.game.events.filter(e=>e.n>since)}
@@ -59,8 +60,8 @@ function operate(r,body,now){
   me=r.members.find(m=>m.key===body.key)
  }
  if(op==='join'&&!me){
-   if(r.game||r.members.length>=(r.quick?2:4))return {error:'Room is full or already playing'}
-   const id=(r.quick?[0,1]:order).find(id=>!r.members.some(x=>x.id===id))
+   if(r.game||r.members.length>=size(r)*2)return {error:'Room is full or already playing'}
+   const id=seats(r).find(id=>!r.members.some(x=>x.id===id))
    me=member(body,now,id);r.members.push(me)
    if(r.quick)begin(r,now)
  }
@@ -77,7 +78,7 @@ function operate(r,body,now){
  advanceRoom(r,now)
  me.seen=now
  if(op==='switch'&&!r.game&&!r.quick){
-  const id=order.find(id=>id%2!==me.id%2&&!r.members.some(x=>x.id===id))
+  const id=seats(r).find(id=>id%2!==me.id%2&&!r.members.some(x=>x.id===id))
   if(id!==undefined)me.id=id
  }
  if(op==='start'&&!r.game&&!r.quick&&r.host===me.key)begin(r,now)
@@ -107,7 +108,7 @@ export async function handle(store,body){
    if(quick)id=await store.find(now,rating)
    if(!quick||!id){
     for(let tries=0;tries<4;tries++){
-      const room={district:districtId(body.district),id:code(),host:body.key,v:1,quick,members:[member(body,now,0)],created:now}
+      const room={teamSize:!quick&&body.teamSize===10?10:2,district:districtId(body.district),id:code(),host:body.key,v:1,quick,members:[member(body,now,0)],created:now}
       if(await store.create(room))return roomSnapshot(room,room.members[0],now)
       if(quick&&!body.retry)return handle(store,{...body,retry:true})
     }
@@ -116,7 +117,7 @@ export async function handle(store,body){
    message={...body,op:'join'}
  }
  if(!CODE.test(id))return {error:'Use the five-character room code'}
- for(let attempt=0;attempt<8;attempt++){
+ for(let attempt=0;attempt<24;attempt++){
    const r=await store.read(id)
    if(!r||r.cancel||!r.members.length||Date.now()-r.created>1800000){
      if(quick&&!body.retry){return handle(store,{...body,op:'quick',retry:true})}

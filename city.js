@@ -1,3 +1,5 @@
+import {cityScreens} from './src/world/marquees.js'
+import {pavementMaterial} from './src/rendering/paint.js'
 import {vegetation} from './src/world/kit.js'
 import {streetTraffic} from './src/traffic/render.js'
 import {clad,headlands} from './src/rendering/coast.js'
@@ -17,13 +19,7 @@ function ocean(city,palette,quality,climate,mirror){
  world.add(water.mesh)
  const bridge=batch(({box,pipe,fin,ball})=>{
    box(0,floor-.39,0,12.86,.76,343,'#726b7c',0)
-   box(0,floor+.009,0,12.7,.025,343,'#4b4d67',0)
-   for(let i=-166;i<166;i+=4.25){
-    for(const s of [-1,1])box(s*2.65,floor+.034,i,.099,.021,2.2,'#eee4d7',0)
-   }
    for(const s of [-1,1]){
-     box(.11*s,floor+.041,0,.078,.018,342,'#ffe285',0)
-     box(4.99*s,floor+.041,0,.125,.018,342,'#fff4dd',0)
      box(5.57*s,floor+.084,0,1.01,.17,342,'#a59aa6',0)
      box(s*6.12,floor+.38,0,.29,.76,342,'#e9d9d5',0)
      for(let h=0;h<2;h++)box(s*6.12,floor+.83+h*.28,0,.09,.078,342,h?'!#ffc586':'#615683',0)
@@ -36,10 +32,6 @@ function ocean(city,palette,quality,climate,mirror){
     box(0,floor-4.34,z,3.8,7.76,1.86,'#646682',0)
     box(0,floor-.96,z,11.6,.67,2.48,'#8d8799',0)
     for(const s of [-1,1])box(3.14*s,floor-2.32,z,4.9,1.39,2.1,'#9b98af',0,s*.63)
-   }
-   for(let i=0;i<5;i++){
-     box(0,floor+.05,-23-i*.68,10.11,.02,.21,'#fff4cf',0)
-     box(0,floor+.05,23+i*.68,10.11,.02,.21,'#fff4cf',0)
    }
    // Box girders beneath the deck and algae at the high-water mark.
    for(const x of [-4.6,-2.13,2.13,4.6]){
@@ -57,6 +49,11 @@ function ocean(city,palette,quality,climate,mirror){
    }
  })
  bridge.rotation.y=-city.yaw
+ const deck=new T.Mesh(new T.PlaneGeometry(12.7,343),pavementMaterial(climate))
+ deck.rotation.x=-Math.PI/2
+ deck.position.y=floor
+ deck.receiveShadow=true
+ bridge.add(deck)
  world.add(bridge,headlands(economy))
  const coast=batch(({box,ball})=>{
    for(const s of [-1,1]){
@@ -153,10 +150,11 @@ export function cityModel(city,scene,quality,renderer,prefs){
    }
  }
  else{
-  terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical))
+  terrain.add(paintGround(city,palette,city.x,city.z,311,quality.economical,climate))
   terrain.add(blocks(city,palette,climate,quality))
   planting=decor(city)
  }
+ const screens=cityScreens(city,fixtures,quality,climate,prefs)
  const grove=vegetation(city,fixtures,quality,climate,prefs.motion,planting)
  const fleet=streetTraffic(city,fixtures,quality,climate)
  const frustum=new T.Frustum(),viewProjection=new T.Matrix4(),bounds=new T.Sphere()
@@ -172,13 +170,14 @@ export function cityModel(city,scene,quality,renderer,prefs){
    }
  })
  scene.add(terrain)
- return {terrain,climate,mirror,get hasRides(){return fleet.loaded},reflect(cam,t){if(sea)mirror.capture(cam,t,sea.water.mesh.position.y,[sea.water.mesh])},dispose(){
-    grove.dispose();fleet.dispose();mirror?.dispose();climate.destroy()
+ return {terrain,climate,mirror,screens,get hasRides(){return fleet.loaded},reflect(cam,t){if(sea)mirror.capture(cam,t,sea.water.mesh.position.y,[sea.water.mesh])},dispose(){
+    screens?.dispose();grove.dispose();fleet.dispose();mirror?.dispose();climate.destroy()
   },animate(p,t,g,camera){
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?initial:prefs.weather)
-  grove.update(p,g.t,onScreen,camera.rotation.y)
+  screens?.update(p,g.t)
+     grove.update(p,g.t,onScreen,camera.rotation.y)
   fleet.update(p,g,g.t,onScreen)
   traffic.update(t)
   sea?.animate(t)

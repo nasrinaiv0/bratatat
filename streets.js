@@ -1,3 +1,4 @@
+import {pavementMaterial} from './src/rendering/paint.js'
 import {clad} from './src/rendering/coast.js'
 import * as T from 'three'
 import {half,batch} from './shapes.js'
@@ -54,7 +55,7 @@ function path(ctx,pts){
  ctx.beginPath();ctx.moveTo(pts[0],-pts[1])
  for(let j=2;j<pts.length;j+=2)ctx.lineTo(pts[j],-pts[j+1])
 }
-export function paintGround(city,palette,centerX,centerZ,span,economy){
+export function paintGround(city,palette,centerX,centerZ,span,economy,climate){
  const rand=randomizer(800)
  const map=texture(economy?1024:2048,(c,n)=>{
    const scale=n/span
@@ -107,7 +108,7 @@ export function paintGround(city,palette,centerX,centerZ,span,economy){
      c.fillRect(n*rand(),n*rand(),rand()*6,rand()*2)
    }
  },false)
- const plane=new T.Mesh(new T.PlaneGeometry(span,span),new T.MeshLambertMaterial({map}))
+ const plane=new T.Mesh(new T.PlaneGeometry(span,span),climate?pavementMaterial(climate,map):new T.MeshLambertMaterial({map}))
  plane.receiveShadow=true
  plane.rotation.x=-half;plane.position.set(centerX,floor,-centerZ)
  return plane

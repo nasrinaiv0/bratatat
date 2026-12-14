@@ -1,0 +1,39 @@
+{
+  "files": 24,
+  "bytes": 8434274,
+  "destinations": [
+    "portable",
+    "precache",
+    "dist",
+    "ios/App/App/public",
+    "android/app/src/main/assets/public",
+    "android/app/build/outputs/apk/debug/app-debug.apk",
+    "android/app/build/outputs/bundle/release/app-release.aab"
+  ],
+  "assets": {
+    "bgc/avenue.mp4": "5ceb318b5fc2fe92200f04419f2fda363a0bc689f950dfe9c855772d865cc0c0",
+    "bgc/blocks.glb": "43549ed3ebc45f4ff30c94dba4477326f416104d44023d3b22561146966b0915",
+    "bgc/day.webp": "e99bb42e09aee929b1bc65ca105a6e45fb2cd8edb3abd3d2b542af726f804ed9",
+    "bgc/facade.glb": "cd4e8e1d557ccb2ab3358cf09fa8717776d6864a40384206b12c5dad37356f93",
+    "bgc/interiors.glb": "27941412fc13cdb9ed8708fea6b3e51455722ec39583726c6ba88c80e5840863",
+    "bgc/marquee.glb": "a93ac20dddd1a384f30306556d34abf7b8fb16061b25ec1e1212cdb235a5fca0",
+    "bgc/night.webp": "e13568040809948874444cd19b389b775762d5f26995e6e0d8f60d940e3bb0a5",
+    "bgc/plaza.glb": "2664351c80c9033a707b73346f7255825cc3be94880eb50532ec11434f9a097d",
+    "bgc/shops.glb": "418c3544d4ee2c3214007e059051f4eac25370101602d94b70e31a5a1af14b2f",
+    "bgc/skyline.glb": "9ddb1d078f3e6ee226d0ace12267afecc4b3ac9eaace6089f1674fe889384b3d",
+    "bgc/streets.glb": "58c2fe4ed8b55ca5b227c2443ecc03eb051826acbccdd29d18ba10fd3de322f5",
+    "davao/blocks.glb": "46c3cf02b28b49b4a5358750f61b5b39c1965d45230722f80f645a0f557fc404",
+    "davao/day.webp": "e072896bc04fab13efa6e6c650895070d93cd95869c4488e7ed9619660438c25",
+    "davao/facade.glb": "4da40333bbcec120d9e1c6100c99ce59fd99adf37959cd3f1e8f7f73118f5287",
+    "davao/interiors.glb": "24feb40821fc811b4da1e0d4019145e837210654d5e9ba25efdbca7f3de7c4c0",
+    "davao/night.webp": "d6a1f9f1329770057b8d77bca5fb2586297f96b5a4a963768f80e5e6a99ecd1a",
+    "davao/plaza.glb": "cc7039afd35fbbf87de188438c68b9ab0c71eca34b92929ce5d41bdeaee6a2a6",
+    "davao/shops.glb": "68552d395d996cfc102d5ac727ff7ae1020c9356a1c80515d1bf649ca6a96207",
+    "davao/skyline.glb": "e0b0f07aea0c37bc487e7e3833612248afe791726c0eccfb23b8c842efcd5500",
+    "davao/streets.glb": "a7473ce12f2fd26ccf197ba21bb0b0ffb642388cce366c0711cf3595758a409c",
+    "shared/incident.glb": "859a7789c2eed0fcb2ec8c36198c9a3f3cc0b7f11f25e3fa13028970186bde62",
+    "shared/plants.glb": "4497bca9394e45e7a4650fc10b2d865727ab1dc77d8c10419bbb818089130115",
+    "shared/surfaces.glb": "5d88b7b10190fb9ccfed51311febd3d2334edd84d44e71adc206bc6a2aa48b53",
+    "shared/vehicles.glb": "f566435de4427111becfb2552bd50c93d1d08d87eb250a1efc0e852567c74bf2"
+  }
+}

@@ -6,7 +6,7 @@ import { gameRequest } from './online-api.js'
 
 const store=memoryStore()
 setInterval(store.purge,15000).unref()
-const types={glb:'model/gltf-binary',json:'application/json',md:'text/plain',js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
+const types={mp4:'video/mp4',glb:'model/gltf-binary',json:'application/json',md:'text/plain',js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
 const server=http.createServer(async (req,res)=>{
  const path=req.url.split('?')[0]
  if(path==='/api/arena'){
@@ -22,7 +22,7 @@ const server=http.createServer(async (req,res)=>{
  res.writeHead(200,{'Content-Type':types[file.split('.').pop()]||'application/octet-stream','Cache-Control':'no-cache'})
  fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 })
-const wss=new WebSocketServer({server,path:'/arena',maxPayload:2048})
+const wss=new WebSocketServer({server,path:'/arena',maxPayload:2048,perMessageDeflate:{threshold:1536,serverNoContextTakeover:true,zlibDeflateOptions:{level:2}}})
 wss.on('connection',socket=>{
  socket.on('error',()=>socket.terminate())
  socket.on('message',async raw=>{

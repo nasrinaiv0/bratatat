@@ -72,7 +72,7 @@ export function connect(join,read,receive,lost){
      if(reply.game){playing=true;since=reply.game.seq}
      receive(reply)
      if(stopped||reply.game?.over)return
-     const interval=playing?(conn.fast()?38:105):540
+     const interval=playing?(reply.teamSize===10?(conn.fast()?60:150):conn.fast()?38:105):540
      plan(queue.length?0:Math.max(5,interval-(performance.now()-start)))
    }catch{
      busy=false

@@ -35,11 +35,37 @@ def blade(m,start,tip,w,rise,tilt,col,rng,detail=True):
     side=(side+Z*tilt).normalized()
     center=start+spine*rng.uniform(.39,.58)+Z*rise
     l,r=center-side*w,center+side*(w*rng.uniform(.78,1.14))
-    if detail:
+    # UV0 carries a blade's across coordinate, an integer phase bucket
+    # and its independent bending weight. The glTF exporter flips V.
+    offset=6+2*((len(m.faces)*13)%47)
+    def face(points,coords,tint):
+        m.face(points,shade(col,tint),'Leaves',[(offset+u,1-v) for u,v in coords])
+    base,apex,mid=(.5,0),(.5,1),(.5,.47)
+    left,right=(.033,.46),(.967,.46)
+    if m.name in ('RainTree','RainTreeB'):
+        # Taper both ends, keep an asymmetric curl to catch the sunlight
+        # and fold the larger lamina along the central vein.
+        collar=start.lerp(center,.432)+Z*w*.083
+        outer=center.lerp(tip,.532)+Z*w*.168
+        lp,rp=collar-side*w*.71,collar+side*w*.758
+        le,re=outer-side*w*.695,outer+side*w*.72
+        pts=[start,lp,l,le,tip,re,r,rp]
+        coords=[base,(.164,.21),left,(.175,.746),apex,(.839,.746),right,(.858,.21)]
+        if detail:
+            ridge=center+Z*w*.355
+            for i in range(8):
+                face([pts[i],pts[(i+1)%8],ridge],[coords[i],coords[(i+1)%8],mid],
+                     (.83,.93,.972,1.044,1.123,1.066,1.033,.965)[i])
+        else:
+            for j,ids in enumerate([(0,1,7),(7,1,2),(7,2,6),(6,2,3),(6,3,5),(3,4,5)]):
+                face([pts[i] for i in ids],[coords[i] for i in ids],.835+j*.052)
+    elif detail:
         ridge=center+Z*w*.37
-        for points,f in (([start,l,ridge],.87),([ridge,l,tip],1),([start,ridge,r],1),([r,ridge,tip],1.08)):
-            m.face(points,shade(col,f),'Leaves')
-    else:m.face([start,l,tip,r],col,'Leaves')
+        face([start,l,ridge],[base,left,mid],.87)
+        face([start,ridge,r],[base,mid,right],1)
+        face([ridge,l,tip],[mid,left,apex],1.02)
+        face([r,ridge,tip],[right,mid,apex],1.08)
+    else:face([start,l,tip,r],[base,left,apex,right],1)
 
 def cluster(m,rng,o,angle,size,col,count,fine=True):
     for i in range(count):
@@ -125,6 +151,9 @@ def raintree(variant=0,mid=False):
                 for i in range(3):
                     yaw=theta+i*2.39
                     q=p+axis(yaw)*.34+Z*rng.uniform(-.19,.22)
+                    # Never leave an unattached spray floating next to a twig.
+                    n=axis(yaw+pi*.5)*.007
+                    m.face([p-n,p+n,q+n*.39,q-n*.39],'766431','Bark')
                     cluster(m,rng,q,yaw,rng.uniform(.185,.37),shade(col,1.06),7)
     m.produce()
 

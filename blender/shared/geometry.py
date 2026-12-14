@@ -215,7 +215,7 @@ class Mesh:
         geo.color_attributes.active_color=colors
         geo.uv_layers.new(name="UVMap")
         geo.uv_layers.active.data.foreach_set('uv',np.array(self.uv,dtype=np.float32).ravel())
-        if self.layer in ('vehicles','plants') and not self.name.endswith('Low'):
+        if self.layer in ('vehicles','plants','marquee') and not self.name.endswith('Low'):
             # Weld coincident corners for continuous normals across the loft.
             # Keep material breaks and sharp panel edges, UVs and tint per loop.
             import bmesh

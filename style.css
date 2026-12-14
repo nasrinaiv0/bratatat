@@ -1659,3 +1659,8 @@ nav,.quick-tools .preview-tabs,.quick-tools .utility,.tools .wallet,.tools .squa
  .lobby .meta,.lobby .place strong,.tools .wallet,.quick-tools .utility,.quick-tools .preview-tabs button,header nav button{font-size:11px}
  .lobby .profile strong{font-size:12px}
 }
+
+.teams.large-squad{max-height:36dvh;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+.large-squad h3{margin:0;padding:6px;background:#0a1124ed;position:sticky;top:0;z-index:1}
+.large-squad .pilot{padding:6px 9px;margin-top:4px;font-size:12px;border-radius:8px}
+.large-squad .pilot.self{color:#cffc78;background:#aaff5021}

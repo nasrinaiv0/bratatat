@@ -1,3 +1,4 @@
+import {cityScreens} from './marquees.js'
 import {surfaceEvents} from '../rendering/spray.js'
 import {planar} from '../rendering/planar.js'
 import {waterBody} from '../rendering/hydro.js'
@@ -26,6 +27,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
  const materials=cityMaterials(climate,quality,city,mirror)
 
  const traffic=streetTraffic(city,origin,quality,climate,materials.lighting)
+ const screens=cityScreens(city,origin,quality,climate,prefs)
  const grove=vegetation(city,origin,quality,climate,prefs.motion)
  const effects=surfaceEvents(city,origin,climate,quality,renderer,prefs,grove.impact)
  const stream=zoneStream(city,origin,quality,materials.decorate)
@@ -39,7 +41,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
    return frustum.intersectsSphere(bounds)
  }
  return {
-   terrain,climate,stream,mirror,effects,
+   terrain,climate,stream,mirror,effects,screens,
    reflect(cam,t){
      const pt=pond.mesh.position
      const nearby=cam.position.distanceTo(pt)<24&&onScreen(pt.x,-pt.z,5.6)
@@ -56,6 +58,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
      pond.update()
      effects.update(p,g,events)
      stream.update(p,g.t)
+     screens?.update(p,g.t)
      grove.update(p,g.t,onScreen,camera.rotation.y,g.flow?.cars)
      damage.update(g)
      display(p)
@@ -66,7 +69,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
    dispose(){
      damage.dispose()
      stream.dispose()
-     grove.dispose()
+     screens?.dispose();grove.dispose()
      traffic.dispose()
      mirror.dispose()
      climate.destroy()

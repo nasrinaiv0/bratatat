@@ -1,3 +1,4 @@
+import {assemblyPoint,formTeams,largeSquad} from './src/missions/formation.js'
 import {initialize,stageFor,changeStage} from './src/missions/scenario.js'
 import {stepTraffic} from './src/traffic/flow.js'
 import {titanSpawn,titanStep} from './colossus.js'
@@ -81,6 +82,7 @@ export function createGame(type='solo',players=[createPilot(0,0)],district='',op
  }
  game.density=asId(options.density??2,3)
  initialize(game,mapOf(game),options)
+ formTeams(game)
  park(game)
  return game
 }
@@ -125,6 +127,7 @@ function land(g){
   Object.assign(p,posture(),spawn,{y:0,input:readyInput(),ammo:stats(p.gun).capacity,shield:g.t+1050})
  }
  g.flow=null;g.vehicles=[];initialize(g,mapOf(g),g)
+ formTeams(g)
  park(g)
  g.nextSpawn=g.t+470
  event(g,'land',{})
@@ -305,7 +308,8 @@ function updatePilot(g,p,dt){
  const online=!!g.length
  if(!living(p)){
   if(online&&p.revive&&g.t>=p.revive){
-   const original=spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
+   const original=largeSquad(g)?assemblyPoint(g,p,g.players):spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
+   if(!original){p.revive=g.t+250;return}
    Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,ammo:stats(p.gun).capacity,revive:0,shield:g.t+1400})
    event(g,'respawn',{from:p.id})
   }

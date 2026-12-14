@@ -109,6 +109,24 @@ def shower(scene,eye,strong):
     tree.links.new(haze.outputs[0],tree.nodes.get('Material Output').inputs['Volume'])
     box('Tropical air',(0,0,42),(196,196,102),fog)
 
+def garage_light(scene):
+    # The parking bay is shaded by the tower. Use broad rectangular sources
+    # for reflected skylight at the apron and overhead lighting at the curb.
+    for name,pos,aim,watts,width,height,colour in [
+        ('Open sky',(31.9,28.35,5.8),(37.5,31.,.79),1720,7.3,3.4,(.82,.91,1.)),
+        ('Canopy strip',(40.12,27.04,4.88),(37.6,31.,.88),1480,7.7,1.36,(1.,.92,.81)),
+        ('Store wash',(38.48,34.9,3.6),(37.6,31.,.88),820,7.2,.95,(.88,.95,1.))]:
+        data=bpy.data.lights.new(name,'AREA')
+        data.energy=watts
+        data.shape='RECTANGLE'
+        data.size=width
+        data.size_y=height
+        data.color=colour
+        o=bpy.data.objects.new(name,data)
+        scene.collection.objects.link(o)
+        o.location=pos
+        o.rotation_euler=(Vector(aim)-Vector(pos)).to_track_quat('-Z','Y').to_euler()
+
 def street(scene,name):
     city=DISTRICTS[name]
     wet=name in ('rain','after-rain','storm','crossing')
@@ -141,6 +159,9 @@ def street(scene,name):
         if key in ('Curtain','CityWall'):p.inputs['Emission Strength'].default_value=.029 if day else 1.03
     signs(scene,city,wet)
     scene.view_settings.exposure=.35 if day else .61
+    if name=='wheels':
+        garage_light(scene)
+        scene.view_settings.exposure=.41
     pos,target,lens={
       'botanical':((23.94,5.056,1.08),(27.991,11.12,2.13),29),
       'wheels':((33.41,26.51,1.03),(38.7,31.43,1.21),36),

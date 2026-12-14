@@ -279,7 +279,7 @@ let page = 'Play',
   requestId = 0
 let pilotPreview=false
 const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid','City Patrol']
-const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2V2 • Online','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online','Solo • Explore']
+const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2v2 / 10v10','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online','Solo • Explore']
 const online=()=>[1,3,5,7].includes(mode)
 let stopSpin=null,stopShop=null
 function openShop(visit){
@@ -577,7 +577,8 @@ function friends(code=''){
  pop('online','Play online',`<div class="network-form">
  <label class="alias">Pilot name <input id="pilot-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
  <button class="option" data-a="quick">${icon(Swords,27)}<div><strong>Online Duel</strong><small>Find a live rival • 60s ranked</small></div></button>
- <button class="option" data-a="create">${icon(UsersRound,27)}<div><strong>Create squad room</strong><small>Up to four pilots • 90s team match</small></div></button>
+ <button class="option" data-a="large-room">${icon(UsersRound,27)}<div><strong>10v10 battlefield</strong><small>20 seats • ${field()?.area||'Bucana Bridge'} • 90s</small></div></button>
+ <button class="option" data-a="create">${icon(UsersRound,27)}<div><strong>Create 2v2 room</strong><small>Up to four pilots • 90s team match</small></div></button>
  <div class="join-line"><input aria-label="Room code" id="join-code" maxlength="5" placeholder="ROOM CODE" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${code}"><button class="primary" data-a="join">Join</button></div>
  </div>`)
  $('#pilot-name').value=state.name
@@ -586,21 +587,21 @@ function friends(code=''){
 }
 let roomCode='',roomDetail=''
 function showRoom(data){
- const {room,owner,roster,seat}=data
+ const {room,owner,roster,seat,teamSize=2}=data
  const key=JSON.stringify([room,seat,owner,roster])
  if(modal==='room'&&key===roomDetail)return
  roomDetail=key;roomCode=room
- const team=(id,title)=>`<div><h3>${title}</h3>${[id,id+2].map(n=>{
+ const team=(id,title)=>`<div><h3>${title} · ${roster.filter(m=>m.team===id).length}/${teamSize}</h3>${Array.from({length:teamSize},(_,i)=>id+2*i).map(n=>{
   const member=roster.find(m=>m.id===n)
   return `<div class="pilot ${n===seat?'self':''}">${member?member.name+(n===seat?' • You':''):'Open seat'}</div>`
  }).join('')}</div>`
- const canSwitch=roster.filter(m=>m.team!==seat%2).length<2
- pop('room','Squad room',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
- <div class="teams">${team(0,'Cyan')+team(1,'Coral')}</div>
+ const canSwitch=roster.filter(m=>m.team!==seat%2).length<teamSize
+ pop('room',teamSize===10?'10v10 battlefield':'Squad room',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
+ <div class="teams ${teamSize===10?'large-squad':''}">${team(0,'Cyan')+team(1,'Coral')}</div>
  <p>${owner?'Start when ready. CPU pilots take open seats.':'Waiting for the host to start.'}</p>
  <div class="room-actions">${canSwitch?'<button class="secondary wide" data-a="switch">Switch team</button>':''}${owner?'<button class="primary wide" data-a="begin">Start match</button>':''}</div>`)
 }
-function beginMatch(op,room){
+function beginMatch(op,room,teamSize=2){
  if(!onlineAvailable())return
  const alias=$('#pilot-name')
  if(alias){
@@ -616,7 +617,7 @@ function beginMatch(op,room){
  <strong>${op==='quick'?'Online Duel • '+state.rating+' MMR':'Squad Battle'}</strong>
  <p>${op==='quick'?'Waiting for another player. Most eliminations in 60 seconds wins.':'Opening your squad room…'}</p><button class="secondary wide" data-a="close">Cancel</button>`,false)
  const mods=loadout(collection[state.gun])
- const payload={op,room,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
+ const payload={op,room,teamSize,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
  match=connect(payload,()=>round?.packet(),data=>{
   if(data.game){
     if(round)round.receive(data)
@@ -772,6 +773,7 @@ function act(action) {
       break
     }
     case 'friends':friends();break
+    case 'large-room':beginMatch('create',undefined,10);break
     case 'quick':
     case 'create':beginMatch(a);break
     case 'join':beginMatch('join',$('#join-code').value.trim().toUpperCase());break
@@ -919,7 +921,7 @@ function act(action) {
         'modes',
         'Game mode',
         '<div class="modes-grid">'+modes.map((name,i)=>
-         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 room with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
+         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 or 10v10 with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
       )
       break
     case 'mode':

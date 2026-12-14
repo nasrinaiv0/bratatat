@@ -7,8 +7,8 @@ from geometry import reset
 args=sys.argv[sys.argv.index('--')+1:]
 if not args:raise SystemExit('Supply one or more layout names.')
 for name in args:
-    if name not in ('davao','bgc','kit'):raise SystemExit('Unsupported layout '+name)
+    if name not in ('davao','bgc','kit','marquee'):raise SystemExit('Unsupported layout '+name)
     reset()
-    layout=importlib.import_module(name+'.layout' if name!='kit' else 'kit')
+    layout=importlib.import_module({'marquee':'bgc.marquee','kit':'kit'}.get(name,name+'.layout'))
     layout.build()
 

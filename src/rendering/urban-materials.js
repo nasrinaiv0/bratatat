@@ -1,3 +1,4 @@
+import {abrasion} from './paint.js'
 import {facadeGLSL,plasterFinish} from './facades.js'
 import {projectWater} from './planar.js'
 import {rainGLSL} from './hydro.js'
@@ -20,6 +21,7 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
    zonePosition=(modelMatrix*vec4(transformed,1.)).xyz;
   `)
   shader.fragmentShader=`
+   ${!glass&&!water?abrasion:''}
    varying vec3 zonePosition;
    uniform vec3 skyTop,skyLow,skySun,skyBeam;
    uniform sampler2D cloudMap;
@@ -28,7 +30,12 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
    uniform float wetAmount,nightAmount,urbanTime,rainfall;
    ${rich?rainGLSL+projectWater:''}
    ${glass?facadeGLSL:''}
-  `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+  `+shader.fragmentShader.replace('#include <color_fragment>',!glass&&!water?`
+    #include <color_fragment>
+    float stripe=smoothstep(.184,.326,vColor.g);
+    float pigment=coverage(zonePosition.xz,cloudMap);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.076,.081),stripe*(1.-pigment));
+   `:'#include <color_fragment>').replace('#include <opaque_fragment>',`
     vec3 v=normalize(zonePosition-cameraPosition);
     vec3 n=normalize(inverseTransformDirection(normal,viewMatrix));
     vec2 p=zonePosition.xz;

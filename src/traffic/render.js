@@ -99,7 +99,7 @@ export function streetTraffic(zone,root,quality,climate,probe){
  const emitters=new T.InstancedMesh(new T.BoxGeometry(1,1,1),light,352)
  emitters.frustumCulled=false;emitters.count=0
  root.add(emitters)
- const cones=halos(root,134)
+ const cones=halos(root,220)
  const parked=(zone.urban?.docks||[]).map(([x,z,yaw,model],i)=>({id:80+i,x,z,yaw,model,parked:true,roll:0}))
  const blended=new Map()
  let wheel,midWheel,simpleWheel,disposed=false,kit,previousTime=0
@@ -110,7 +110,8 @@ export function streetTraffic(zone,root,quality,climate,probe){
       const mesh=new T.InstancedMesh(kit[name],tires,capacity)
       mesh.count=0
       mesh.frustumCulled=false
-      mesh.castShadow=mesh.receiveShadow=true
+      mesh.receiveShadow=true
+      mesh.castShadow=!quality.economical||!name.endsWith("Low")
       root.add(mesh)
       return mesh
    }
@@ -141,7 +142,7 @@ export function streetTraffic(zone,root,quality,climate,probe){
     const ride=v.type!==undefined&&v.model===undefined
     const key=ride?'ride'+v.id:v.id
     const dist=Math.hypot(v.x-camera.x,v.z+camera.z)
-    if(dist>(quality.economical?61:107)||(dist>8&&!onScreen(v.x,v.z,5.5)))continue
+    if(dist>(quality.economical?61:107)||(dist>10&&!onScreen(v.x,v.z,6.3)))continue
     const conf=ride?rides[v.type]:fleet[v.model]
     const [dx,dz,r,dual]=conf.axles
     const p=blended.get(key)||{x:v.x,z:v.z,yaw:v.yaw}
@@ -168,6 +169,7 @@ export function streetTraffic(zone,root,quality,climate,probe){
     const hub=dist<near*.58&&tier>=2?wheel:dist<near*1.18?midWheel:simpleWheel
     for(const a of [-1,1])for(const b of dual?[-1,1]:[0]){
       const [x,z]=at(b*dx,a*dz)
+      if(dist<near&&tier>=2)cones.draw(x,y+.028,z,-p.yaw,r*2.1,r*2.69,0x080706)
       const steering=a===1&&v.turn?-.163*v.turn*speed:0
       instance(hub,hub.count++,x,y+r,z,-p.yaw+steering,dual?r:r*.58,r,r,ride?-p.spin:-v.roll)
     }
@@ -209,5 +211,5 @@ export function streetTraffic(zone,root,quality,climate,probe){
      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
    }
  }
- return {update,get loaded(){return !!kit},dispose(){disposed=true;if(kit)for(const g of Object.values(kit))g.dispose()}}
+ return {update,get loaded(){return !!kit},dispose(){disposed=true;if(!kit)tires.dispose();if(kit)for(const g of Object.values(kit))g.dispose()}}
 }

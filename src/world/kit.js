@@ -65,7 +65,7 @@ export function halos(root,n){
 }
 
 // Bend the upper canopy only. The shadow pass uses identical displacement.
-function canopyShader(material,lighting,pulse,slip){
+function canopyShader(material,lighting,pulse,slip,simple){
  const prepare=material.onBeforeCompile
  material.customProgramCacheKey=()=>'wind-and-impact-'+material.type
  material.onBeforeCompile=s=>{
@@ -77,19 +77,39 @@ function canopyShader(material,lighting,pulse,slip){
     float leaf=smoothstep(1.7,5.8,position.y);
     if(instanceMatrix[3].y>.01)leaf=.22*smoothstep(.0,.54,position.y);
     if(position.y<0.)leaf=.34*min(1.,-position.y);
-    float wave=treeTime*2.7+dot(at,vec2(.28,.17));
+    // Wind travels across blocks in world space. Delay the branch response
+    // by height and let crowns move together as a gust front passes.
+    float fetch=dot(at,vec2(.176,.095));
+    float wave=treeTime*1.79-fetch-position.y*.092;
+    float front=sin(.674*treeTime-.381*fetch)+.54*sin(1.43*wave+.365*fetch);
+    float strength=gust*(.73+.35*front);
+    vec3 branch=mat3(instanceMatrix)*position;
     vec2 radial=at-shock.xy;
     float dist=length(radial);
     float age=treeTime-shock.z-dist*.043;
     float shake=step(0.,age)*exp(-max(0.,age)*3.4)*sin(age*13.)*shock.w*(1.-smoothstep(0.,31.,dist));
-    vec2 push=vec2(.54+.23*sin(wave)+.092*sin(wave*2.3+position.x),.23*cos(wave))*.49*gust;
+    vec2 push=vec2(.42+.19*sin(wave)+.089*sin(wave*2.3+branch.x),.171+.131*cos(wave))*.68*strength;
+    float reach=clamp(length(branch.xz)*.36,0.,1.);
+    float bend=sin(wave*1.4+dot(branch.xz,vec2(-.72,.32)));
+    float wavelet=bend*.072*strength*reach;
+    push+=vec2(wavelet,wavelet*.713);
     push+=shake*radial/max(.25,dist);
     vec2 wake=at-slip.xy;
     push+=normalize(wake+vec2(.001))*(1.-smoothstep(1.,6.,length(wake)))*slip.z*.51;
     // Transform world-space wind back to local space, independent of planting yaw.
     mat2 toLocal=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz));
     transformed.xz+=leaf*toLocal*push/max(.23,dot(instanceMatrix[0].xz,instanceMatrix[0].xz));
-    transformed.y+=leaf*gust*.065*sin(wave+position.z);
+    transformed.y+=leaf*(wavelet-strength*.072*reach);
+    ${simple?'':`
+    if(uv.x>5.){
+      float phase=floor(uv.x)*2.399+fetch;
+      float tip=uv.y*uv.y;
+      float eddy=sin(treeTime*6.17+phase)*.62+sin(treeTime*9.31+phase*.73)*.38;
+      float flick=tip*eddy*(.01+.036*strength+.014*abs(shake))*min(1.,.34+abs(position.y));
+      transformed.y+=flick;
+      transformed.xz+=vec2(.73,.41)*flick;
+    }`}
+
     `)
  }
  return material
@@ -102,9 +122,9 @@ export function vegetation(city,root,quality,lighting,motion,urban=city.urban){
  const material=objectSkin(lighting,quality,'plant')
  const pulse={value:new T.Vector4(0,0,-30,0)}
  const slip={value:new T.Vector4()}
- const sway=motion!==false&&!quality.economical
- const leaves=sway?canopyShader(objectSkin(lighting,quality,'plant'),lighting,pulse,slip):material
- const depth=sway?canopyShader(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}),lighting,pulse,slip):null
+ const sway=motion!==false
+ const leaves=sway?canopyShader(objectSkin(lighting,quality,'plant'),lighting,pulse,slip,quality.economical):material
+ const depth=sway?canopyShader(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide}),lighting,pulse,slip,quality.economical):null
  prototypes('plants').then(kit=>{
   if(disposed){for(const geo of Object.values(kit))geo.dispose();return}
   memory=kit
@@ -114,7 +134,10 @@ export function vegetation(city,root,quality,lighting,motion,urban=city.urban){
     const mesh=new T.InstancedMesh(kit[id],fixed?material:leaves,sets.length)
     if(depth&&!fixed)mesh.customDepthMaterial=depth
     mesh.count=0
-    mesh.castShadow=mesh.receiveShadow=true
+    mesh.receiveShadow=true
+    // Skip the second pass for distant cards and for small ground cover on
+    // entry-level devices. The visible near silhouette still casts a shadow.
+    mesh.castShadow=lod!==2&&!(group==='signal'&&lod===1)&&!(group==='bed'&&quality.economical)
     mesh.frustumCulled=false
     root.add(mesh)
     list.push({id,sets,mesh,lod,group})
@@ -154,7 +177,7 @@ export function vegetation(city,root,quality,lighting,motion,urban=city.urban){
      }
    }
    if(!memory)return
-   if(t>=last&&t-last<270&&Math.abs(cx-p.x)+Math.abs(cz-p.z)<1&&oldDetail===quality.current.detail&&Math.abs(angle-yaw)<.22)return
+   if(t>=last&&t-last<219&&Math.abs(cx-p.x)+Math.abs(cz-p.z)<1&&oldDetail===quality.current.detail&&Math.abs(angle-yaw)<.108)return
    angle=yaw
    cx=p.x;cz=p.z;oldDetail=quality.current.detail
    last=t
@@ -169,11 +192,14 @@ export function vegetation(city,root,quality,lighting,motion,urban=city.urban){
         const dist=Math.hypot(p.x-x,p.z+z)
         const lamp=group==='lamp'
         if(group==='signal'){
-          if(lod===(dist<Math.max(11,near*1.36)?0:1))instance(mesh,i++,x,y,z,a)
+          // Cull only behind the viewing cone. Keep a generous margin for
+          // the cantilever, reflections and sub-frame camera motion.
+          if(lod===(dist<Math.max(11,near*1.36)?0:1)&&(dist<15||onScreen(x,z,12,4)))instance(mesh,i++,x,y,z,a)
           continue
         }
         if(dist>range||group==='tree'&&(dist<near?0:dist<mid?1:2)!==lod)continue
-        if(group==='bed'&&dist>mid*.81)continue
+        if(group==='bed'&&dist>mid*(quality.economical?.57:.81))continue
+        if(group==='bed'&&oldDetail===0&&dist>6&&s<.7)continue
         if(dist>13&&!onScreen(x,z,8,3.5))continue
         instance(mesh,i++,x,y,z,group==='tree'?x*.48:a,s)
         if(group==='bed')continue
@@ -217,5 +243,5 @@ export function vegetation(city,root,quality,lighting,motion,urban=city.urban){
  }
  return {update,impact(t,x,z,big){
    if(sway)pulse.value.set(x,-z,t*.001,big?.91:.43)
- },dispose(){disposed=true;depth?.dispose();if(memory)for(const g of Object.values(memory))g.dispose()}}
+ },dispose(){disposed=true;depth?.dispose();if(!memory){leaves.dispose();if(material!==leaves)material.dispose()}if(memory)for(const g of Object.values(memory))g.dispose()}}
 }
