@@ -6,8 +6,9 @@
 | --- | --- |
 | Repository | `nasrinaiv0/bratatat` is public, owned by a personal account, with default branch `main`. The connected GitHub app reports repository admin, maintain, push, triage and pull permissions. |
 | Runner access | GitHub CLI returned HTTP 401 for the runner inventory. The connector exposes repository metadata but no runner administration or billing API. No runner label, group, GPU quota, payment method or spending allowance could be verified. |
-| Local Linux x64 worker | AMD EPYC 7763, five logical CPUs visible, cgroup limit of four CPU equivalents and 16 GiB RAM. No `/dev/nvidia*`, `/dev/dri`, `nvidia-smi` or `nvcc`. GPU memory and driver metrics are unavailable. |
+| Original Linux x64 render worker | AMD EPYC 7763, five logical CPUs visible, cgroup limit of four CPU equivalents and 16 GiB RAM. No `/dev/nvidia*`, `/dev/dri`, `nvidia-smi` or `nvcc`. GPU memory and driver metrics are unavailable. |
 | Blender | Official 5.3.1 release, hash `6dba84d904e6`. The automatic one-sample probe ran on CPU with OpenImageDenoise. Strict GPU, CUDA and OptiX probes each exited with code 1 before the validation views. |
+| Fresh checkout | On an Intel Xeon Platinum 8573C, the checksum-verified 5.3.1 release again found no compatible Cycles GPU. Its CPU probe took 1.546 seconds. The production settings reported 500 maximum samples, 32 minimum, adaptive threshold 0.01 and CPU OpenImageDenoise. The five [validation views](../art/validation/Volt-renders.json) came from the original AMD worker. |
 | Actions | The workflow has not run. No resources were provisioned. There are no measured GPU benchmark results yet. |
 
 GitHub's [larger runner specifications](https://docs.github.com/en/actions/reference/runners/larger-runners)

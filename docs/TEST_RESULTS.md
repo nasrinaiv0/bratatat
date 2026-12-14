@@ -31,6 +31,8 @@ python tests/benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
 
 ## Results
 
+The fresh-checkout pass through `f361160` repeated the production build, five logic suites, offline mission, hosted movement script and `npm test`. The arcade smoke test reached Wave 6. Opening the committed `art/Volt.blend` with script auto-execution disabled in Blender 5.3.1 confirmed four meshes, 19 bones, five actions and 500 adaptive Cycles samples. The remaining results below describe earlier checks on the same draft.
+
 | Check | Result and coverage |
 | --- | --- |
 | Clean archive install, Vite build and standalone writer | Passed with the pinned npm versions, using ignored lifecycle scripts. Vite reports a main chunk size warning |
