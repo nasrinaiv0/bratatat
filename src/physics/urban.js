@@ -70,7 +70,8 @@ export function tryWalk(zone,p,x,z){
 }
 // Parametric segment against a box. Even thin glass and signs occlude a
 // high-speed game pulse. Doors remain holes, including at oblique angles.
-export function crosses(zone,a,b){
+export function wallFraction(zone,a,b){
+ let first=Infinity
  const dx=b.x-a.x,dz=b.z-a.z,dy=(b.y||0)-(a.y||0)
  const y=(a.y||0)+EYE
  const n=Math.max(1,Math.ceil(Math.max(Math.abs(dx),Math.abs(dz))/4))
@@ -82,7 +83,7 @@ export function crosses(zone,a,b){
   previous=group
   if(!group)continue
   for(const w of group){
-    let lo=.0001,hi=.9999
+    let lo=0,hi=Math.min(1,first)
     if(Math.abs(dx)<1e-7){
       if(a.x<w.x1||a.x>w.x2)continue
     }else {
@@ -97,10 +98,16 @@ export function crosses(zone,a,b){
       lo=Math.max(lo,Math.min(front,back));hi=Math.min(hi,Math.max(front,back))
       if(lo>hi)continue
     }
-    if(Math.max(y+dy*lo,y+dy*hi)>=w.bottom&&Math.min(y+dy*lo,y+dy*hi)<=w.top)return true
+    if(Math.abs(dy)<1e-7){
+      if(y<w.bottom||y>w.top)continue
+    }else{
+      const bottom=(w.bottom-y)/dy,top=(w.top-y)/dy
+      lo=Math.max(lo,Math.min(bottom,top));hi=Math.min(hi,Math.max(bottom,top))
+    }
+    if(lo<=hi&&hi>0)first=lo
   }
  }
- return false
+ return first
 }
 export function insideShop(zone,x,z,y=0){
  if(!zone?.urban||y>2.34)return

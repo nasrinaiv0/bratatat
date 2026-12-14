@@ -21,6 +21,6 @@ The room server advances the shared simulation from player inputs. Local progres
 
 ## Checks
 
-Run `npm run test:world` to check the world simulation and packed assets. With the server listening on port 3000, Python Playwright and Chromium installed, run `npm test` for the single-file and cached PWA paths. Run `python tests/world/touch.py` for the two district controls and `node tests/world/live-room.mjs` for a simulated 20-client room. These checks use cloud software rendering and simulated clients. Verify performance, thermal behavior and permissions on physical devices before distribution.
+Run `npm run test:world` to check the world simulation and packed assets. With the server listening on port 3000, Python Playwright and Chromium installed, run `npm test` for the single-file and cached PWA paths. Run `python tests/world/reticle.py` for pulse alignment in a rotated phone viewport and desktop view, `python tests/world/touch.py` for the two district controls and `node tests/world/live-room.mjs` for a simulated 20-client room. These checks use cloud software rendering and simulated clients. Verify performance, thermal behavior and permissions on physical devices before distribution.
 
 See [map licensing](maps/LICENSE.md) and [font and icon credits](public/credits.txt).

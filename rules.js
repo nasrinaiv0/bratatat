@@ -1,3 +1,4 @@
+import {entry,at} from './src/physics/reticle.js'
 import {assemblyPoint,formTeams,largeSquad} from './src/missions/formation.js'
 import {initialize,stageFor,changeStage} from './src/missions/scenario.js'
 import {stepTraffic} from './src/traffic/flow.js'
@@ -5,7 +6,7 @@ import {titanSpawn,titanStep} from './colossus.js'
 import {park,ride,drive,stopDriving} from './vehicles.js'
 import {posture,move,jump,crouch} from './movement.js'
 import {lookOf,pilotStats,healthOf,paceOf,focusOf,linkOf} from './pilots.js'
-import {districtId,destination,mapOf,blocked,spawnAt,hiddenByBlock,travelTime,inTransit} from './districts.js'
+import {districtId,destination,mapOf,blocked,spawnAt,blockFraction,hiddenByBlock,travelTime,inTransit} from './districts.js'
 // Shared simulation. Time is measured in milliseconds from the start of the round.
 export const clip=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 export const asId=(v,max)=>Number.isInteger(v)&&v>=0&&v<=max?v:0
@@ -145,7 +146,7 @@ export function reload(g,p){
  p.charge=g.t+rechargeOf(p)
  event(g,'reload',{from:p.id})
 }
-function hit(g,p,obj,dmg,auto){
+function hit(g,p,obj,dmg,auto,contact,shot){
  const online=!!g.length&&!g.titan
  if(!living(obj)||obj.shield>g.t)return
  if(obj.kind==='titan'){
@@ -154,7 +155,7 @@ function hit(g,p,obj,dmg,auto){
  }
  obj.hp=Math.max(0,obj.hp-dmg)
  p.hits=(p.hits||0)+(auto?0:1)
- const effect={from:p.id,to:obj.id,x:obj.x,z:obj.z,y:obj.y,dmg,auto,team:p.team}
+ const effect={from:p.id,to:obj.id,contact,shot,x:obj.x,z:obj.z,y:obj.y,dmg,auto,team:p.team}
  if(obj.hp>0){event(g,'hit',effect);return}
  if(obj.kind==='wing'){
    g.players[obj.id-50].flight=0
@@ -181,7 +182,7 @@ function pulse(g,source,from,yaw,pitch,speed,damage,radius,type,team){
  const vx=Math.sin(yaw)*horiz,vz=Math.cos(yaw)*horiz,vy=speed*Math.sin(pitch)
  const shot={id:++g.serial,born:g.t,from,team,type,x:source.x,z:source.z,y:source.y,vx,vy,vz,damage,radius}
  g.bolts.push(shot)
- event(g,type==='wing'?'zap':'fire',{from,x:source.x,y:source.y,z:source.z,yaw,pitch,team})
+ event(g,type==='wing'?'zap':'fire',{shot:shot.id,from,x:source.x,y:source.y,z:source.z,yaw,pitch,team})
 }
 export function fire(g,p){
  if(g.over||inTransit(g)||!living(p)||!p.ammo||p.charge||p.nextShot>g.t)return false
@@ -217,20 +218,26 @@ function impacts(g,dt){
  for(const shot of g.bolts){
    const incoming=shot.type==='enemy'
    const candidates=incoming?pilots:targets
-   let struck=null,nearest=2
+   let struck=null,nearest=Infinity
    const dx=shot.vx*dt,dy=shot.vy*dt,dz=shot.vz*dt
    for(const obj of candidates){
     if(!incoming&&obj.team===shot.team||obj.hp<=0||obj.shield>g.t)continue
     if(obj.kind)dodge(obj,g,shot)
-    const x=obj.x-shot.x,y=obj.y-shot.y,z=obj.z-shot.z
-    const progress=clip((x*dx+y*dy+z*dz)/(dx*dx+dy*dy+dz*dz||1),0,1)
     const r=(obj.size||(incoming?.68:1.04))+shot.radius
-    if((x-dx*progress)**2+(y-dy*progress)**2+(z-dz*progress)**2>r*r)continue
-    if(progress<nearest){struck=obj;nearest=progress}
+    const progress=entry(shot,dx,dy,dz,obj,r)
+    if(progress>=nearest)continue
+    // A large contact volume may protrude through cover even while the
+    // renderer has hidden its owner. Never score on that invisible volume.
+    if(g.district&&hiddenByBlock(mapOf(g),shot,obj))continue
+    struck=obj;nearest=progress
    }
-   const next={x:shot.x+dx,y:shot.y+dy,z:shot.z+dz}
-   if((g.district&&hiddenByBlock(mapOf(g),shot,next))||((g.district||g.length)&&next.y<-1.7)){
-    event(g,'miss',{x:shot.x,y:shot.y,z:shot.z,from:shot.from})
+   const next=at(shot,dx,dy,dz,1)
+   // A target and a wall can enter the same tick. Stop at the nearer one.
+   const wall=g.district?blockFraction(mapOf(g),shot,next):Infinity
+   const floor=(g.district||g.length)&&next.y < -1.7 ? (dy<0?Math.max(0,(-1.7-shot.y)/dy):0):Infinity
+   const stop=Math.min(wall,floor)
+   if(stop<=1&&stop<=nearest){
+    event(g,'miss',{...at(shot,dx,dy,dz,stop),from:shot.from,shot:shot.id})
     continue
    }
    if(struck){
@@ -241,7 +248,7 @@ function impacts(g,dt){
       if(!struck.hp){if(!g.length)g.over=true;else struck.revive=g.t+4600}
      }
      event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage})
-    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing')
+    }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',at(shot,dx,dy,dz,nearest),shot.id)
    }else{
     shot.x+=dx;shot.y+=dy;shot.z+=dz
     if(g.t-shot.born<(incoming?3800:1200)&&Math.abs(shot.x-(mapOf(g)?.x||0))<(g.district?75:36)&&Math.abs(shot.z-(mapOf(g)?.z||0))<(g.district?75:36)&&Math.abs(shot.y)<28){

@@ -1,3 +1,4 @@
+import {chaseRay} from './src/physics/chase.js'
 import {initialize,cityTitle} from './src/missions/scenario.js'
 import {nearbyTerminal,checkVisit,supplies,stations,patrolReward} from './src/shops/patrol.js'
 import {graphics} from './graphics.js'
@@ -10,7 +11,7 @@ import { controls } from './controls.js'
 import {cameraControls} from './tilt.js'
 import { optics } from './sight.js'
 import { asset } from './assets.js'
-import {clip,assignKit,encodeMods,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
+import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
@@ -258,6 +259,11 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   const sway=sensor?.step(p,dt)
   const aim=ui.read(p,leaving||!ready||!p.hp?0:dt,g)
   const input=ready&&p.hp&&!leaving?aim.input:readyInput()
+  if(world&&thirdView&&!aim.sniper&&!g.trip&&p.vehicle<0&&(input.fire||input.tap)){
+    const city=mapOf(g),targets=enemies(g,p)
+    for(const u of g.players)if(u.team!==p.team&&u.flight>g.t&&u.wing?.hp)targets.push(u.wing)
+    Object.assign(input,chaseRay(chasePose(p,city,true),p,aim,W,H,city,targets,def.radius,!!(city||g.length)))
+  }
   if(online){
     latest={...input}
     for(const flag of ['tap','jump','crouch','ride','swap'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
@@ -302,7 +308,11 @@ export function arena({mode,info,gun,mods,state,stream,gyroAllowed,location,dist
   const text=countdown?'Ready  •  '+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
   const shop=!online&&!g.titan&&!g.trip&&nearbyTerminal(city,p)
   ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null)
-  if(world?.metrics)root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
+  if(world?.metrics){
+   const pulse=g.bolts.findLast(b=>b.from===p.id&&b.type==='pulse')
+   const sample={x:aim.x,y:aim.y,origin:tip,zoom:aim.mag,scope:aim.sniper,laser:aim.laser,pulse:pulse&&lens.project(pulse)}
+   root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),aim:sample,time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
+  }
  }
  raf=requestAnimationFrame(tick)
  return {

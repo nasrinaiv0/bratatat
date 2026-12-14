@@ -1,6 +1,6 @@
 import {sessionZone} from './src/missions/scenario.js'
 import {expanded} from './src/world/urban.js'
-import {obstructed,crosses} from './src/physics/urban.js'
+import {obstructed,wallFraction} from './src/physics/urban.js'
 import bucana from './maps/bucana.json' with {type:'json'}
 import bgc from './maps/bgc.json' with {type:'json'}
 import davao from './maps/davao.json' with {type:'json'}
@@ -100,15 +100,25 @@ export function blocked(city,x,z,pad=.45,alt){
  }
  return false
 }
-export function hiddenByBlock(city,a,b){
- if(!city)return false
- if(city.urban)return crosses(city,a,b)
+export function blockFraction(city,a,b,precise=true){
+ if(!city)return Infinity
+ if(city.urban)return wallFraction(city,a,b)
  const dx=b.x-a.x,dz=b.z-a.z,len=Math.ceil(Math.hypot(dx,dz)/.97)
+ const inside=f=>blocked(city,a.x+dx*f,a.z+dz*f,.09,(a.y||0)*(1-f)+(b.y||0)*f)
  for(let i=1;i<=len;i++){
-   const f=i/len
-   if(blocked(city,a.x+dx*f,a.z+dz*f,.09,(a.y||0)*(1-f)+(b.y||0)*f))return true
+   let hi=i/len,lo=(i-1)/len
+   if(!inside(hi))continue
+   if(precise)for(let k=0;k<10;k++){
+     const mid=(hi+lo)*.5
+     if(inside(mid))hi=mid
+     else lo=mid
+   }
+   return hi
  }
- return false
+ return Infinity
+}
+export function hiddenByBlock(city,a,b){
+ return blockFraction(city,a,b,false)<Infinity
 }
 export function spawnAt(city,id,team,solo=false){
  if(!city)return

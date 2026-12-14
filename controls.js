@@ -1,3 +1,4 @@
+import {focalPixels,screenRay} from './src/physics/reticle.js'
 import {shields} from './src/shops/terminal.js'
 import {cityTitle} from './src/missions/scenario.js'
 import {profile,layout,place,safeInsets} from './profiles.js'
@@ -224,9 +225,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
      p.pitch=clip(p.pitch-(Math.sign(dy)*clip(dy**2,0,1)*dt*.00175+swipeY*scale*.74)*pref.y*.01*sensitivity,-.97,.97)
    }
    swipeX=swipeY=0
-   const focal=H/(2*Math.tan(55*Math.PI/360))*mag
-   const vx=(aimX-W/2)/focal,vy=(H/2-aimY)/focal,forward=Math.cos(p.pitch)-vy*Math.sin(p.pitch)
-   const off=Math.atan2(vx,forward),up=Math.atan2(vy*Math.cos(p.pitch)+Math.sin(p.pitch),Math.hypot(vx,forward))-p.pitch
+   const focal=focalPixels(H,mag)
+   const {off,up}=screenRay(aimX,aimY,W,H,focal,p.pitch)
    const isFiring=!!(held||keys.has('Space')||press.size||padFire||!online&&pref.auto&&centred||!online&&state.edgeFire&&Math.hypot(right.x,right.y)>.95)
    const input={...oneShots,run:!!(sprinting||key('ShiftLeft')||key('ShiftRight')||Math.hypot(left.x,left.y)>.96),side:clip(sx,-1,1),fwd:clip(sz,-1,1),fire:isFiring,tap,off,up}
    tap=false;oneShots={}

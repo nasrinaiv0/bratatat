@@ -12,10 +12,13 @@ drone.src=asset('drone')
 export function optics(canvas,gun,mods,motion,quality){
  const c=canvas.getContext('2d')
  const fx=effects(c,motion,quality),floating=[],sparks=[]
+ const launches=new Map()
+ let lastContact
  let energy=gun.tier?plasma(gun):'#ffca7d'
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
  let focal,cy,sy,cp,sp,view
  function resize(w,h){
+   launches.clear()
    W=w;H=h
    const dpr=Math.min(devicePixelRatio,quality?.economical?1:1.65,Math.sqrt(2097152/(w*h)))
    canvas.width=w*dpr;canvas.height=h*dpr
@@ -33,7 +36,7 @@ export function optics(canvas,gun,mods,motion,quality){
    const dx=u.x-view.x,dz=u.z-view.z,y=(u.y||0)-view.y
    const right=dx*cy-dz*sy,forward=dx*sy+dz*cy,up=y*cp-forward*sp
    const depth=forward*cp+y*sp
-   const factor=focal/Math.max(.2,depth)
+   const factor=focal/Math.max(.001,depth)
    const x=W/2+right*factor,sy2=H/2-up*factor
    return {x,y:sy2,r:Math.min(.4*H,(u.size||1)*factor),depth,visible:depth>.16&&x>-5&&x<W+5&&sy2>-5&&sy2<H+5}
  }
@@ -58,10 +61,11 @@ export function optics(canvas,gun,mods,motion,quality){
    c.fillStyle=color;c.fillText(str,x,y)
  }
  function pop(e){
-   const point=project(e)
-   if(!point.visible||point.depth<.2)return
+   const point=project(e.contact||e)
+   if(!point.visible||point.depth<.16)return
    const {x,y,r}=point
-   if(e.type==='burst')fx.explode(x,y,clip(r*(e.kind==='boss'?1.67:.85),17*scale,H*.16),t)
+   const center=e.contact?project(e):point
+   if(e.type==='burst')fx.explode(center.x,center.y,clip(r*(e.kind==='boss'?1.67:.85),17*scale,H*.16),t)
    if(motion&&e.type!=='dodge'){
     for(let i=0;i<(e.type==='miss'?4:10)*(quality?.current.particles??1);i++){
      const a=i*2.4,speed=(.09+Math.random()*.31)*scale
@@ -76,12 +80,24 @@ export function optics(canvas,gun,mods,motion,quality){
    }
  }
  function event(e){
-   if(e.type==='fire'&&e.from===p.id){shotAt=t;flash=e.n}
+   if(e.type==='fire'&&e.from===p.id){
+     shotAt=t;flash=e.n
+     if(!control.sniper)launches.set(e.shot,{x:origin.x,y:origin.y,t})
+   }
+   if(e.type==='miss'||e.type==='hit'||e.type==='burst'){
+     const start=launches.get(e.shot)
+     // A nearby impact can be resolved before the next rendered frame.
+     if(start&&t-start.t<90&&!control.sniper){
+       const end=project(e.contact||e)
+       if(end.visible)beam(start,end,energy,2*scale,.75*(1-(t-start.t)/90))
+     }
+     launches.delete(e.shot)
+   }
    if(e.type==='escape'||e.type==='wound'||((e.type==='burst'||e.type==='hit')&&e.to===p.id)){
      damageAt=t;return
    }
    if(e.type==='burst'||e.type==='hit'){
-     if(e.from===p.id)hitAt=t
+     if(e.from===p.id&&!e.auto){hitAt=t;lastContact=e.contact||e}
      if(e.from===p.id||e.type==='burst')pop(e)
    }else if(e.type==='dodge'||e.type==='miss')pop(e)
  }
@@ -159,13 +175,17 @@ export function optics(canvas,gun,mods,motion,quality){
    const width=clip(.042*focal/v.depth,1.3*scale,7*scale)
    const tail=project({x:b.x-b.vx*24,y:b.y-b.vy*24,z:b.z-b.vz*24})
    if(own&&!control.sniper){
-    const advance=1-Math.exp(-age/38)
-    const last=1-Math.exp(-Math.max(0,age-39)/45)
-    const along=f=>({x:origin.x+(v.x-origin.x)*f,y:origin.y+(v.y-origin.y)*f})
-    const head=along(advance)
-    beam(along(last),head,color,width*.87,clip(1-age/330,.21,1))
-    glow(head.x,head.y,width*4,color,.74)
-    fill(head.x,head.y,width*.82,'#fff4cc')
+    // The head is always the projection of the simulated pulse. Only
+    // its short luminous trail bridges the two cameras at launch.
+    const start=launches.get(b.id)
+    const weight=start?clip(1-age/96,0,1)**2:0
+    const prior=tail.depth>.16?tail:v
+    const from=weight?{x:prior.x+(start.x-prior.x)*weight,y:prior.y+(start.y-prior.y)*weight}:prior
+    if(v.visible||prior.visible)beam(from,v,color,width*.68,clip(1-age/280,.15,.92))
+    if(v.visible){
+      glow(v.x,v.y,width*2.8,color,.63)
+      fill(v.x,v.y,width*.67,'#fff4cc')
+    }
    }else if(v.visible||tail.visible){
     const r=clip((towards?.17:.086)*focal/Math.max(1,v.depth),2.6*scale,21*scale)
     if(tail.depth>.2)beam(tail,v,color,width,.86)
@@ -174,13 +194,13 @@ export function optics(canvas,gun,mods,motion,quality){
    }
  }
  function paint(g,units,gl){
+   for(const [id,start] of launches)if(t-start.t>110)launches.delete(id)
    for(const u of units)unit(u,gl)
    for(const b of g.bolts)bullet(b)
    const {x,y,sniper,laser}=control
-   if(laser&&!sniper){
-     const edge={x:origin.x+6*scale,y:origin.y+4*scale}
-     line(edge,control,'#ff194455',5*scale)
-     line(edge,control,'#ff3b63',1.25*scale)
+   if(laser&&!sniper&&!p.charge&&p.switchAt<=t){
+     line(origin,control,'#ff194455',4*scale)
+     line(origin,control,'#ff3b63',1.25*scale)
    }
    if(!sniper)fx.flash(origin.x,origin.y,control,clip(1-(t-shotAt)/84,0,1),scale*(mods.silencer?.25:.86),flash)
    fx.render(t)
@@ -225,8 +245,9 @@ export function optics(canvas,gun,mods,motion,quality){
    }
    if(laser){glow(x,y,13*scale,red,.82);fill(x,y,4*scale,'#ff264b')}
    fill(x,y,1.66*scale,laser?'#fff':sniper?red:'#faffeb')
-   if(t-hitAt<142){
-    for(let i=0;i<4;i++){
+   if(t-hitAt<142&&lastContact){
+    const {x,y,visible}=project(lastContact)
+    if(visible)for(let i=0;i<4;i++){
       const a=(i+.5)*tau/4
       const point=d=>({x:x+Math.cos(a)*d*scale,y:y+Math.sin(a)*d*scale})
       line(point(11),point(21),gold,3*scale)
@@ -238,6 +259,6 @@ export function optics(canvas,gun,mods,motion,quality){
      c.globalAlpha=.65*(1-(t-damageAt)/415);c.fillStyle=shade;c.fillRect(0,0,W,H);c.globalAlpha=1
    }
  }
- return {resize,setup,event,paint,equip(next,data){gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
+ return {resize,setup,event,paint,project,equip(next,data){launches.clear();gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
 }
 
