@@ -68,11 +68,12 @@ export function controlsPanel(dialog,state,save,pop,guns,tab=0){
     ${slider('gyro','Phone motion · Camera only',pref.gyro,25,180)}
   </div>`,
   `<div>
-    ${toggle('swipe','Swipe to look',pref.swipe,'Drag open space to turn.')}
+    ${toggle('swipe','Swipe to look',pref.swipe,'Drag open space or the fire button to turn.')}
     ${toggle('assist','Aim slowdown',pref.assist,'Casual modes only.')}
     ${toggle('auto','Auto fire',pref.auto,'Offline drones and Titan Hunt.')}
   </div><div>
     ${pref.index===0?toggle('extraFire','Second fire button',pref.extraFire):'<p>Extra fire button enabled for this profile.</p>'}
+    ${toggle('tactical','Tactical HUD',pref.tactical,'Compass, contrast rings and gold controls.')}
     ${toggle('edgeFire','Fire at aim stick edge',state.edgeFire,'Solo modes only.')}
     <p>Ranked duels require manual fire. Phone motion is reserved for camera modes.</p>
   </div>`

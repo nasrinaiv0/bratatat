@@ -1,3 +1,4 @@
+import {bindMenuAction} from '../input/action.js'
 import {websocketURL} from '../../native.js'
 
 // Downmix at the audio clock, packetize into 20 ms of 16 kHz speech.
@@ -34,7 +35,10 @@ export function voicePanel(root,info,auth){
  root.append(box)
  const button=(parent,name,click)=>{
   const b=document.createElement('button')
-  b.textContent=name;b.onclick=click;parent.append(b);return b
+  b.textContent=name
+  bindMenuAction(b,click)
+  parent.append(b)
+  return b
  }
  const toggle=button(box,'Team audio',()=>{menu.hidden=!menu.hidden})
  box.append(menu)

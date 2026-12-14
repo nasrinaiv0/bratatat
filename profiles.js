@@ -18,7 +18,7 @@ export function profile(state){
   x:value(source.x,20,220,defaultS),y:value(source.y,20,220,defaultS),
   gyro:value(source.gyro,25,180,100),ads:value(source.ads,20,150,82),
   model:Array.from({length:7},(_,b)=>value(source.model?.[b],25,180,100)),
-  extraFire:index!==0||!!source.extraFire,
+  tactical:source.tactical!==false,extraFire:index!==0||!!source.extraFire,
   assist:source.assist!==false,auto:!!source.auto,
  }
 }

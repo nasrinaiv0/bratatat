@@ -79,7 +79,9 @@ canvas.overlay{cursor:none;touch-action:none}
 .stick.active i{background:#ccff83d0}
 .stick span{position:absolute;bottom:7%;font-size:clamp(10px,1.64vmin,15px);letter-spacing:.1em;pointer-events:none}
 .stick.active span{opacity:0}
-.stick.active{cursor:grabbing}
+/* Pointer capture keeps the stick moving under its owner. Other fingers
+   can still reach buttons underneath a repositioned floating stick. */
+.stick.active{cursor:grabbing;pointer-events:none}
 .left-actions,#shoot,.abilities{position:absolute;display:flex;gap:clamp(6px,1.5vmin,14px)}
 .left-actions{left:calc(var(--side) + var(--stick) + 2.8vmin);bottom:calc(var(--pad) + 4.7vmin)}
 .abilities{right:var(--side);bottom:calc(var(--pad) + var(--stick) + 6vmin)}
@@ -256,3 +258,86 @@ canvas.overlay{cursor:none;touch-action:none}
 #game.camera-play .tool-drawer{bottom:var(--pad)}
 #game.camera-play .status #wave{color:white}
 #game.camera-play .tip:empty{display:none}
+
+/* Keep saved hit areas and handedness identical across HUD styles. */
+#game .recon{
+ position:absolute;display:flex;gap:3px;top:calc(104% + 4px);width:74%;left:13%;
+ transform:skewX(-20deg);pointer-events:none
+}
+.recon i{height:4px;flex:1;background:#1d263acf;box-shadow:0 0 0 1px #ffffff57}
+.recon i.earned{background:var(--lime)}
+#game.tactical{
+ --gold:#ffd454;--hud-panel:rgb(13 20 25 / 81%);--line:rgb(255 255 255 / 37%);
+ --lime:var(--gold);--surface:rgb(12 22 29 / 57%)
+}
+#game.tactical :is(.layout-unit,.tip,.task-target){
+ backdrop-filter:none;-webkit-backdrop-filter:none;
+ font-family:'Exo 2',sans-serif;font-weight:800;font-variant-numeric:tabular-nums
+}
+#game.tactical :is(.status,.ammo,.health,.tip,.task-target){
+ background:var(--hud-panel);border-radius:3px;
+ box-shadow:inset 0 1px 0 #ffffff30,0 2px 5px #0003
+}
+#game.tactical .status{
+ box-shadow:inset 3px 0 var(--gold),inset -3px 0 #fff8,0 2px 5px #0003;
+ text-transform:uppercase;letter-spacing:.035em;font-size:clamp(10px,calc(.31 * var(--btn-h)),16px)
+}
+#game.tactical .points{font-weight:900;font-style:italic}
+#game.tactical .heading{
+ position:absolute;top:calc(100% + 4px);display:flex;align-items:center;gap:6px;
+ justify-content:center;width:100%;font-size:clamp(10px,1.7vmin,14px);
+ color:white;text-shadow:0 1px 2px #000,0 0 4px #000;white-space:pre
+}
+.heading i{width:24%;height:6px;border-top:1px solid #fff9;filter:drop-shadow(0 1px 1px #0009);
+ background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 19%)}
+#game.tactical .heading strong{min-width:5em;text-align:center}
+#game.tactical .tip{border-left:2px solid var(--gold);letter-spacing:.024em}
+#game.tactical .ammo{padding:.36em .7em;font-size:clamp(13px,calc(.406 * var(--btn-h)),22px)}
+#game.tactical .ammo svg{color:var(--gold);height:1em;width:1em}
+#game.tactical .ammo.low{color:#ff977c}
+#game.tactical :is(.charge,.health div,.health i,.charge i){border-radius:0}
+#game.tactical .health div{height:.55em}
+#game.tactical .health i{background:#f3f8fc}
+#game.tactical .health svg{color:#65e6e3;fill:currentColor}
+#game.tactical .health.online{color:#a4f8fa}
+#game.tactical .layout-unit:is(.stick,button:not(.ammo)){
+ box-shadow:inset 0 0 0 1px var(--line),inset 0 -3px 0 #0003,0 2px 4px #0003;
+ text-shadow:0 1px 2px #0008
+}
+#game.tactical :is(.round-btn small,.stick span,.radar-unit strong){
+ text-transform:uppercase;letter-spacing:.04em;line-height:1
+}
+#game.tactical .layout-unit.round-btn small{font-size:clamp(8px,calc(.205 * var(--btn-h)),13px)}
+#game.tactical .layout-unit.round-btn svg{height:44%;width:44%}
+#game.tactical :is(.travel-tools .round-btn,.square){border-radius:6px}
+#game.tactical .stick{
+ background:#0f182163;outline:1px solid #ffffff42;outline-offset:3px
+}
+#game.tactical .stick::before{
+ content:'';position:absolute;inset:7%;border:1px dashed #ffffff65;
+ border-radius:inherit;pointer-events:none
+}
+#game.tactical .stick i{
+ border:1px solid #ffffffa6;background:radial-gradient(circle at 50% 30%,#ffffffaa,#c2d2de42);
+ box-shadow:0 2px 5px #0004;box-sizing:border-box
+}
+#game.tactical .stick.active i{background:#ffd454b3;border-color:#ffe8a3}
+#game.tactical .radar-unit canvas{border-radius:50%;outline:1px solid #fffd;outline-offset:1px}
+#game.tactical .radar-unit strong{background:var(--hud-panel);padding:3px 7px;border-radius:2px;font-size:clamp(9px,1.52vmin,14px)}
+#game.tactical .round-btn[aria-pressed=true],#game.tactical .round-btn:active{
+ background:var(--gold);color:#171d20;text-shadow:none
+}
+#game.tactical #shoot,#game.tactical #shoot2{
+ --line:#fff9;background:var(--gold);color:#101a21;outline:2px solid #101a2199;
+ outline-offset:2px;box-shadow:inset 0 0 0 2px #ffeda5,inset 0 -5px 0 #c2872d77,0 2px 6px #0005
+}
+#game.tactical #shoot2{background:#1b242ca8;color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+#game.tactical :is(#shoot,#shoot2).held{color:white;background:#d17715;outline-color:var(--gold)}
+#game.tactical .map-name{
+ text-transform:uppercase;font-size:clamp(9px,1.53vmin,13px);letter-spacing:.07em;
+ text-shadow:0 1px 2px black,0 0 6px #061526
+}
+@media (prefers-reduced-transparency:reduce){
+ #game.tactical{--hud-panel:#121b24;--surface:#1d2831}
+ #game.tactical .stick{background:var(--surface)}
+}

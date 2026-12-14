@@ -1,3 +1,4 @@
+import { bindAction, bindMenuAction } from './src/input/action.js'
 import {focalPixels,screenRay} from './src/physics/reticle.js'
 import {shields} from './src/shops/terminal.js'
 import {cityTitle} from './src/missions/scenario.js'
@@ -7,7 +8,7 @@ import {pilotStats,aircraft} from './pilots.js'
 import {mapOf,destination,districts,travelTime,hiddenByBlock} from './districts.js'
 import {motors} from './vehicles.js'
 import { createElement, Store, Navigation2, Crosshair, ArrowLeftRight, Footprints, ZoomIn, ScanLine, Drone, Pause, RotateCw, X, Target, CarFront, ArrowUp, ChevronsDown, Zap, Plane, View, Heart, Shield, Focus } from 'lucide'
-import {clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
+import {reconGoal,clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
 import {point} from './view3d.js'
 import {asset} from './assets.js'
 function icon(shape,n=22){
@@ -17,7 +18,9 @@ function icon(shape,n=22){
 }
 export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy,doCommand,game,canFly,live}){
  const pref=profile(state)
+ const tactical=pref.tactical&&!live
  root.classList.toggle('camera-play',live)
+ root.classList.toggle('tactical',tactical)
  const action=(name,label,shape,txt)=>`<button id="${name}" class="round-btn" title="${label}" aria-label="${label}">${icon(shape)}<small>${txt}</small></button>`
  root.innerHTML=`<video autoplay muted playsinline></video><div class="scenery"></div><div class="shade"></div>
  <img class="no-gl" src="${asset('fps')}" hidden alt=""><canvas class="overlay"></canvas>
@@ -30,10 +33,14 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  ${canFly?action('flight','Fly between cities',Plane,'Fly'):''}
  </div>
  ${online?'<span class="ping"></span>':''}
- <div class="status"><strong id="wave"></strong><span class="points"></span></div>
+ <div class="status"><strong id="wave"></strong><span class="points"></span>
+   ${tactical&&game.type!=='patrol'&&!game.titan?'<div class="heading" aria-hidden="true"><i></i><strong></strong><i></i></div>':''}
+ </div>
  <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div></button>
  </div>
- <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong></div>
+ <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong>
+   <div class="recon" role="meter" aria-label="Eliminations toward team scan" aria-valuemin="0" aria-valuemax="${reconGoal}">${'<i></i>'.repeat(reconGoal)}</div>
+ </div>
  <div class="boss-bar" hidden><div><strong>COLOSSUS</strong><b></b></div><div class="boss-meter"><i></i></div><span></span></div>
  <div class="health ${online?'online':''}">${icon(online?Shield:Heart,17)}<span></span><div><i></i></div></div>
  <button id="interact" hidden>${icon(Store,18)}<span></span></button>
@@ -65,7 +72,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  const map=$('.map'),ctx=map.getContext('2d')
  let magnification=1,W,H,aimX,aimY,mouse=false,held=false,zoom=1,sniper=false,laser=mods.laser
- const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Set()
+ const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Map()
  const controller=new AbortController(),options={signal:controller.signal}
  const on=(node,type,fn)=>node.addEventListener(type,fn,options)
  const set=(el,v)=>{if(el.textContent!==String(v))el.textContent=v}
@@ -180,12 +187,32 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   if(e.pointerId===overlay.activeTouch){held=false;overlay.activeTouch=null}
  })
  for(const btn of root.querySelectorAll('#shoot,#shoot2')){
+   on(btn,'click',e=>{if(!e.detail&&!e.pointerType)tap=true})
    on(btn,'pointerdown',e=>{
-     e.preventDefault();btn.setPointerCapture(e.pointerId);press.add(e.pointerId);tap=true;mouse=false
+     if(e.button!==0)return
+     e.preventDefault()
+     btn.setPointerCapture(e.pointerId)
+     press.set(e.pointerId,{button:btn,...local(e)})
+     btn.classList.add('held')
+     tap=true;mouse=false
    })
-   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(btn,ev,e=>press.delete(e.pointerId))
+   // One thumb can steer a burst while the other stays on MOVE.
+   on(btn,'pointermove',e=>{
+     const finger=press.get(e.pointerId)
+     if(!finger||!pref.swipe||live||e.pointerType==='mouse')return
+     const pos=local(e)
+     if(!finger.drag&&Math.hypot(pos.x-finger.x,pos.y-finger.y)<4)return
+     swipeX+=pos.x-finger.x;swipeY+=pos.y-finger.y
+     Object.assign(finger,pos,{drag:true})
+     mouse=false
+   })
+   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(btn,ev,e=>{
+     if(!press.delete(e.pointerId))return
+     if(!Array.from(press.values()).some(finger=>finger.button===btn))btn.classList.remove('held')
+   })
  }
  function clear(){
+   for(const {button} of press.values())button.classList.remove('held')
    touch=null;swipeX=swipeY=0;oneShots={};left.reset();right.reset();keys.clear();press.clear();held=false;tap=false;overlay.activeTouch=null
  }
  function refresh(){
@@ -197,7 +224,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    root.classList.toggle('tools-open',open)
    utilities?.setAttribute('aria-expanded',String(open))
  }
- if(live)on(utilities,'click',()=>menu(!root.classList.contains('tools-open')))
+ const pressAction=(el,fn)=>bindAction(el,fn,controller.signal)
+ if(live)bindMenuAction(utilities,()=>menu(!root.classList.contains('tools-open')),controller.signal)
  function cmd(id){
    if(live){
     menu(false)
@@ -205,14 +233,14 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    }
    if(id==='deploy')return doDeploy()
    if(id==='sprint'){sprinting=!sprinting;$('#sprint').setAttribute('aria-pressed',sprinting);cue('tap');return}
-   if(id==='swap')sniper=false
+   if(id==='swap'){sniper=false;refresh()}
    if(id==='jump'||id==='crouch'||id==='ride'||id==='swap'){
      if(id==='ride'&&!game.district)return
      oneShots[id]=true
      if(id==='ride'){sniper=false;zoom=1;refresh()}
      cue('tap');return
    }
-   if(['view','flight','skill','interact'].includes(id))return doCommand(id)
+   if(['view','flight','skill','interact','center'].includes(id))return doCommand(id)
    if(id==='ammo')return doReload()
    if(id==='scope'){sniper=!sniper;mouse=false}
    if(id==='zoom')zoom=zoom===1?1.5:zoom===1.5?2:1
@@ -220,11 +248,16 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    refresh();cue('tap');buzz(12)
  }
  refresh()
- for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','interact'])if($('#'+id))on($('#'+id),'click',()=>cmd(id))
- on($('.ammo'),'click',doReload)
- on($('.hud .square'),'click',pause)
+ for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','center']){
+   const button=$('#'+id)
+   if(button)pressAction(button,()=>cmd(id))
+ }
+ bindMenuAction($('#interact'),()=>cmd('interact'),controller.signal)
+ pressAction($('.ammo'),doReload)
+ bindMenuAction($('#pause'),pause,controller.signal)
  on(root,'contextmenu',e=>{e.preventDefault();if(e.target===overlay)cmd('scope')})
  on(window,'blur',clear)
+ on(document,'visibilitychange',()=>{if(document.hidden)clear()})
  const actions={KeyX:'swap',KeyI:'interact',KeyR:'ammo',KeyQ:'deploy',KeyZ:'zoom',KeyL:'laser',KeyC:'scope',KeyE:'skill',KeyV:'view',KeyF:'jump',KeyB:'crouch',KeyT:'flight',KeyG:'ride'}
  on(window,'keydown',e=>{
   if(document.querySelector('dialog').open)return
@@ -253,7 +286,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    if(game.type==='party')dx=dy=swipeX=swipeY=0
    if(dx||dy)mouse=false
    const targetZoom=sniper?zoom*(mods.scope?2.5:2):zoom
-   magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/54)):targetZoom
+   magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/39)):targetZoom
    const mag=Math.abs(targetZoom-magnification)<.005?targetZoom:magnification
    if(mouse&&held&&aimX<.07*W)dx=-.74
    if(mouse&&held&&aimX>.93*W)dx=.74
@@ -300,6 +333,10 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    ctx.fillStyle='#90fff320'
    ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,155,-2.28,-.86);ctx.fill()
    ctx.rotate(-p.yaw)
+   if(tactical){
+     ctx.fillStyle='#fbd258'
+     ctx.beginPath();ctx.moveTo(0,-159);ctx.lineTo(11,-132);ctx.lineTo(-11,-132);ctx.fill()
+   }
    if(city){
     ctx.save();ctx.scale(5,-5);ctx.translate(-p.x,-p.z)
     ctx.strokeStyle='#b5d3ff38'
@@ -348,9 +385,23 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    set($('.radar-unit strong'),g.t<until?'SCAN  '+Math.ceil((until-g.t)/1000)+'s':opacity?'FADING':'RADAR')
    $('.radar-unit').classList.toggle('scanning',opacity>0)
  }
- let lastRadar=-100
+ const recon=$('.recon'),heading=$('.heading strong')
+ const directions=['N','NE','E','SE','S','SW','W','NW']
+ let lastRadar=-100,lastBearing=-1,lastRecon=-1
  const caption=$('.tip')
  function update(g,p,units,text,shop,patrol,latency){
+  if(heading){
+    const bearing=(Math.round(p.yaw*180/Math.PI)+360)%360
+    if(lastBearing!==bearing){
+      lastBearing=bearing
+      set(heading,directions[Math.round(bearing/45)%8]+'  '+String(bearing).padStart(3,'0')+'°')
+    }
+  }
+  if(!live&&lastRecon!==p.recon){
+    lastRecon=p.recon||0
+    recon.setAttribute('aria-valuenow',lastRecon)
+    for(let i=0;i<reconGoal;i++)recon.children[i].classList.toggle('earned',i<lastRecon)
+  }
   if(online)set($('.ping'),latency+' ms')
   if(live)set($('.utilities span'),p.flight>g.t?p.wing.battery+'%':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Ready')
   const target=patrol?.target,task=$('.task-target')

@@ -13,7 +13,8 @@ export function optics(canvas,gun,mods,motion,quality){
  const c=canvas.getContext('2d')
  const fx=effects(c,motion,quality),floating=[],sparks=[],cells=[]
  const launches=new Map()
- let lastContact
+ let lastContact,damageBearing,confirmation
+ let impactColor=gold
  let energy=gun.tier?plasma(gun):'#ffca7d'
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
  let focal,cy,sy,cp,sp,view
@@ -75,7 +76,7 @@ export function optics(canvas,gun,mods,motion,quality){
    if(e.type==='miss')return
    const strike=e.type==='burst'
    const text=e.type==='dodge'?'EVADE':strike?e.points?'+'+e.points:'DRONE DOWN':e.dmg
-   if(text!=null){
+   if(text!=null&&!(strike&&e.from===p.id&&e.points&&!control.live)){
     floating.push({x:x+r*.45,y:y-r*.46,t,text,color:e.type==='dodge'?blue:strike?gold:e.auto?green:'#fff',strike})
    }
  }
@@ -102,10 +103,22 @@ export function optics(canvas,gun,mods,motion,quality){
     if(v.visible)floating.push({x:v.x,y:v.y,t,text:'SHIELD',color:blue})
    }
    if((e.type==='escape'||e.type==='wound')&&e.to===p.id||((e.type==='burst'||e.type==='hit')&&e.to===p.id)){
-     damageAt=t;return
+     damageAt=t
+     damageBearing=control.live?undefined:e.bearing
+     return
    }
    if(e.type==='burst'||e.type==='hit'){
-     if(e.from===p.id&&!e.auto){hitAt=t;lastContact=e.contact||e}
+     if(e.from===p.id){
+       const down=e.type==='burst'
+       if(!e.auto){
+         hitAt=t;lastContact=e.contact||e
+         impactColor=down?'#ff6549':e.absorbed?'#77e7ff':'#fff'
+       }
+       if(down&&e.points&&!control.live){
+         const result=e.auto?'DRONE ASSIST':e.kind==='titan'?'TITAN DOWN':e.streak>1?'COMBO ×'+e.streak:'ELIMINATION'
+         confirmation={t,result,points:e.points}
+       }
+     }
      if(e.from===p.id||e.type==='burst')pop(e)
    }else if(e.type==='dodge'||e.type==='miss')pop(e)
  }
@@ -297,7 +310,9 @@ export function optics(canvas,gun,mods,motion,quality){
     }
     label(+control.mag.toFixed(1)+'×',x,y+radius*.67,16)
    }else{
-    const r=(9+3*clip(1-(t-shotAt)/100,0,1))*scale
+    const moving=['walk','sprint','strafe','backpedal','slide'].includes(p.gait)
+    const expansion=motion?(moving?2:0)+5*clip(1-(t-shotAt)/122,0,1):0
+    const r=(8+expansion)*scale
     for(let i=0;i<4;i++){
      const a=i*tau/4
      const point=d=>({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d})
@@ -308,13 +323,39 @@ export function optics(canvas,gun,mods,motion,quality){
    if(laser){glow(x,y,13*scale,red,.82);fill(x,y,4*scale,'#ff264b')}
    if(control.live)fill(x,y,3*scale,'#0009')
    fill(x,y,1.66*scale,laser?'#fff':sniper?red:'#faffeb')
-   if(t-hitAt<142&&lastContact){
+   if(confirmation&&t-confirmation.t<1100&&p.hp){
+    const age=t-confirmation.t
+    const width=216*scale,height=33*scale
+    c.save()
+    c.globalAlpha=clip((1100-age)/260,0,1)
+    c.translate(W/2,H*.684+(motion?7*clip(1-age/110,0,1):0))
+    c.transform(1,0,-.16,1,0,0)
+    c.fillStyle='#0b141cee';c.fillRect(-width/2,-height/2,width,height)
+    c.fillStyle='#ffd454';c.fillRect(-width/2,-height/2,4*scale,height)
+    c.font='800 '+Math.round(15*scale)+'px "Exo 2",sans-serif'
+    c.textAlign='left';c.fillText('+'+confirmation.points,-width/2+13*scale,0)
+    c.fillStyle='white';c.textAlign='right';c.fillText(confirmation.result,width/2-11*scale,0)
+    c.restore()
+   }
+   if(t-hitAt<195&&lastContact){
     const {x,y,visible}=project(lastContact)
     if(visible)for(let i=0;i<4;i++){
       const a=(i+.5)*tau/4
       const point=d=>({x:x+Math.cos(a)*d*scale,y:y+Math.sin(a)*d*scale})
-      line(point(11),point(21),gold,3*scale)
+      const offset=motion?5*clip(1-(t-hitAt)/105,0,1):0
+      line(point(9+offset),point(20+offset),'#162331bb',6*scale)
+      line(point(9+offset),point(20+offset),impactColor,3.4*scale)
     }
+   }
+   if(Number.isFinite(damageBearing)&&t-damageAt<830){
+     const direction=damageBearing-view.yaw-Math.PI/2
+     const radius=H*.171
+     c.save()
+     c.globalAlpha=clip((830-(t-damageAt))/425,0,1)
+     arc(W/2,H/2,radius,'#2c1019ac',11*scale,direction-.42,direction+.42)
+     arc(W/2,H/2,radius,'#ff4842',7*scale,direction-.41,direction+.41)
+     arc(W/2,H/2,radius,'#fff5d2',2*scale,direction-.19,direction+.19)
+     c.restore()
    }
    if(t-damageAt<415){
      const shade=c.createRadialGradient(W/2,H/2,H*.24,W/2,H/2,W*.56)

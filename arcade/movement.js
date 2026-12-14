@@ -1,3 +1,4 @@
+import { bindAction } from '../src/input/action.js'
 // Local movement, in metres and seconds. The arena is an illustrated view,
 // so the player can travel within a bounded patch in front of it.
 export const LIMIT_X = 4, LIMIT_Z = 4
@@ -74,13 +75,7 @@ export function movementControls(root, signal, locked) {
   stick.onpointerup = stick.onpointercancel = stick.onlostpointercapture = (e) => {
     if (e.pointerId === pointer) releaseStick()
   }
-  jump.onpointerdown = (e) => {
-    if (e.button === 0) requestJump()
-  }
-  // Keyboard and assistive technology activation has no pointerdown.
-  jump.onclick = (e) => {
-    if (e.detail === 0) requestJump()
-  }
+  bindAction(jump, requestJump, signal)
   function clear() {
     keys.clear()
     jumpRequested = false
