@@ -88,7 +88,11 @@ function operate(r,body,now){
   p.name=me.name;p.bot=false
   if(p.hp>0&&now>=r.start&&!inTransit(game)){
    p.yaw=wrap(num(body.yaw,-200,200));p.pitch=num(body.pitch,-.97,.97)
-   p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-1.25,1.25),up:num(body.up,-1,1),fire:!!body.fire,tap:!!body.tap}
+   // A corner of a wide viewport at full pitch can exceed 1.25 radians.
+   // Keep both offsets and the resulting elevation within the front half.
+   const half=Math.PI/2
+   const up=num(body.up,Math.max(-half,-half-p.pitch),Math.min(half,half-p.pitch))
+   p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-half,half),up,fire:!!body.fire,tap:!!body.tap}
    if(body.reload)reload(game,p)
    if(body.deploy)deploy(game,p)
    if(body.skill)ability(game,p)

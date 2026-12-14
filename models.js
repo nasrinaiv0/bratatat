@@ -315,6 +315,8 @@ export function blaster(gun,mods={},detailed=true){
  const bounds=new T.Box3().setFromObject(model),center=bounds.getCenter(new T.Vector3())
  for(const m of model.children)m.position.sub(center)
  model.userData={width:bounds.max.x-bounds.min.x,height:bounds.max.y-bounds.min.y,center,tip:new T.Vector3(tip+(mods.silencer?202:84),-96,0).sub(center)}
+ // Distances behind the effect socket and radii of the visible end rings.
+ model.userData.rims=mods.silencer?[[4.5,28],[26,32]]:[[5.5,size+1],[7,size+3]]
  model.userData.anchors={
    scope:new T.Vector3(312,mods.scope||ice?-12:-25,29).sub(center),
    silencer:new T.Vector3(tip+(mods.silencer?166:55),-96,size).sub(center),

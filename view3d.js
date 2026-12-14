@@ -1,3 +1,5 @@
+import {viewRig} from './src/rendering/first-person.js'
+import {verticalFov,zoomFov} from './src/physics/reticle.js'
 import {urbanModel} from './src/world/district.js'
 import {release} from './src/world/stream.js'
 import {rigLeads} from './armory.js'
@@ -232,7 +234,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  const gl=renderer(quality.current.aa)
  if(!gl)return null
  gl.shadowMap.enabled=false
- const scene=stage(),cam=new T.PerspectiveCamera(55,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
+ const scene=stage(),cam=new T.PerspectiveCamera(verticalFov,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
  const palm=new T.Vector3()
  let hand,model,spark,arm,armPower,ratio,flash
  const kits=new Map()
@@ -267,7 +269,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    }
  }
  equip(gun,mods)
- const start=new T.Vector3(),objects=new Map(),sources=new Map()
+ const aimRig=viewRig(),objects=new Map(),sources=new Map()
  let floor=null
  if(!live&&online&&!initial){floor=deck();scene.add(floor)}
  let terrain,level,craft,planeType,giant,far
@@ -355,7 +357,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  }
  function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,t,motion}){
   if(instrument)gl.info.reset()
-  cam.fov=2*Math.atan(Math.tan(55*Math.PI/360)/zoom)*180/Math.PI
+  cam.fov=zoomFov(zoom)
   cam.updateProjectionMatrix()
   cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
   for(const {rig} of humans.values())rig.visible=false
@@ -398,31 +400,28 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   terrain?.reflect?.(cam,g.t)
   gl.clear()
   gl.render(scene,cam)
-  if(third)return {x:W*.5-H*.154,y:H*.604}
-  const a=(x-W*.5)/H,b=(y-H*.5)/H
-  const targetX=clip(a,-.66,.72),targetY=clip(b,-.33,.34)
-  model.position.set((mods.scope||gun.base===3?.222:.274)+targetX*.17,-.357-targetY*.16-dip*.25+Math.sin(walk)*.013,-.99+recoil*.075)
-  model.rotation.set(-.04+dip*.78,Math.PI*.5+.198-targetX*.57,.105-targetY*.65+recoil*.05,'YXZ')
-  if(sway&&motion){
-    model.rotation.z-=sway.lift*.54
-    model.rotation.y+=sway.bank*.45
-    model.position.x-=sway.bank*.21
-    model.position.y-=sway.lift*.14
+  if(third){
+   const gear=humans.get(p.id)?.gear
+   if(!gear?.visible)return {x,y}
+   palm.copy(gear.userData.tip);gear.localToWorld(palm).project(cam)
+   return {x:(palm.x*.5+.5)*W,y:(.5-palm.y*.5)*H}
   }
-  if(p.gait==='sprint'){model.position.y-=.053;model.rotation.y+=.064}
-  if(p.gait==='slide')model.rotation.x-=.15
-  model.updateMatrixWorld()
+  const dx=clip((x-W*.5)/H,-.84,.84),dy=clip((y-H*.5)/H,-.47,.47)
+  const bank=motion&&sway?sway.bank:0,lift=motion&&sway?sway.lift:0
+  const origin=aimRig(model,fps,W,H,x,y,{
+    x:(mods.scope||gun.base===3?.216:.254)+dx*.48-bank*.21+(p.gait==='sprint'?.032:0),
+    y:-.311-dy*.37-dip*.4+Math.sin(walk)*.013-lift*.14+(p.gait==='slide'?.042:p.gait==='sprint'?-.045:0),
+    z:-1.03+recoil*.075,roll:-.04+dip*.78+(p.gait==='slide'?-.15:0)
+  })
   // Keep the wrist just underneath the emitter as the aim changes.
   palm.set([489,422,489,484,490,379,502][gun.base],-161,22)
   palm.sub(model.userData.center)
   arm.position.copy(model.localToWorld(palm))
   arm.rotation.set(.05,1.05,.28+dip*.44,'YXZ')
   if(spark){spark(t,recoil,motion&&!quality.economical);armPower(t,recoil,motion&&!quality.economical)}
-  start.copy(model.userData.tip);model.localToWorld(start)
-  flash.position.copy(start);flash.intensity=recoil*recoil*.9
-  start.project(fps)
+  flash.position.copy(origin.exit);flash.intensity=recoil*recoil*.9
   if(!scope){gl.clearDepth();gl.render(hand,fps)}
-  return {x:(start.x*.5+.5)*W,y:(-start.y*.5+.5)*H}
+  return {x:origin.x,y:origin.y}
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
    draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
