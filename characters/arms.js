@@ -88,7 +88,7 @@ function gloves(prop) {
 }
 
 // A single stylized arcade blaster, tinted to the selected finish.
-function blaster(prop) {
+export function blaster(prop) {
   box(prop, 'black', [3, 0, 0], [56, 9, 7], 1.4)
   box(prop, 'armor', [-30, 2, 0], [19, 5, 7], 0.65)
   box(prop, 'black', [-29, -6, 0], [20, 3, 4], 0.55, [0, 0, 0.57])

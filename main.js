@@ -238,7 +238,7 @@ let page = 'Play',
   cameraStream = null,
   requestId = 0
 const modes = ['Drone Rush', 'Online Duel', 'Practice', 'Tidebreak']
-const tideHelp = 'Link the shore, pier and underwater relays as Volt. Drag to look. Use WASD to move, Shift to sprint, Ctrl to walk and Space to jump or climb. Hold C to crouch or dive. Press C while sprinting to slide. E links relays and boards or leaves the skimmer. Q sends a survey pulse. On touch, use the left pad and the on-screen actions.'
+const tideHelp = 'Link the shore, pier and underwater relays as Volt. Drag to look. Use WASD to move, Shift to sprint, Ctrl to walk and Space to jump or climb. Hold C to crouch or dive. Press C while sprinting to slide. E links relays and boards or leaves the skimmer. Hold Z to crawl. Q sends a survey pulse. F toggles the pulse blaster, hold X or right mouse to focus, V or left mouse to tag, R to recharge. G opens emotes, or press 1–8 at rest. On touch, use the left pad and the on-screen actions.'
 function header() {
   return `<header><button class="brand" data-a="Play" aria-label="Bratatat home"><i></i>BRATATAT</button>
  <nav>${[Gamepad2, Boxes, Trophy]
@@ -574,11 +574,12 @@ async function start() {
   )
   const socket = match
   match.onopen = () => {
-    if (socket === match) socket.send(JSON.stringify({ join: state.rating }))
+    if (socket === match) socket.send(JSON.stringify({ join: state.rating, protocol: 2 }))
   }
   match.onclose = () => failed('Connection lost.')
   match.onmessage = (e) => {
     const msg = JSON.parse(e.data)
+    if (msg.upgrade) return failed('Reload this page for the new duel rules.')
     if (msg.left) return failed('Your rival left.')
     if (msg.seed !== undefined) launch(msg)
     if (msg.score !== undefined) round?.update(msg.score)

@@ -77,6 +77,7 @@ export function recordTakes() {
       [15, {}], [36, { ...forward, walk: true }], [30, forward],
       [27, { ...forward, jump: true }], [24, sprint], [26, { ...sprint, crouch: true }],
       [18, { crouch: true }], [23, { interact: true }], [12, {}],
+      [21, { prone: true }], [44, { ...forward, prone: true }], [9, { prone: true }], [18, {}],
     ]),
     'Volt | Water': record([
       [32, forward], [40, { ...forward, crouch: true }], [48, sprint], [12, {}],

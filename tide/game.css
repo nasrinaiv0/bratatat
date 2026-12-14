@@ -185,3 +185,94 @@
   .tide .mission strong { font-size: 13px }
   .tide .mission small { font-size: 9px }
 }
+.turntable canvas[aria-busy="true"] { visibility: hidden }
+.tide :is(.loadout, .triggers, .vitals, .reticle, .emotes, .impact) { position: absolute }
+.tide :is(.loadout, .triggers, .vitals) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.tide :is(.loadout button, .triggers button, .vitals, .emotes button) {
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: var(--reflection),var(--plate);
+  box-shadow: var(--depth);
+  font: 800 13px 'Exo 2';
+  min-height: 40px;
+}
+.tide .loadout { right: var(--edge); bottom: max(4vh, env(safe-area-inset-bottom), 10px) }
+.tide .loadout button.selected, .tide .emotes button:is(:focus-visible,:hover) {
+  background: var(--lime);
+  color: var(--ink);
+}
+.tide .vitals {
+  pointer-events: none;
+  left: var(--edge);
+  bottom: calc(max(4vh, env(safe-area-inset-bottom), 10px) + 50px);
+  color: var(--lime);
+}
+.tide .triggers { display: none }
+.tide .impact {
+  pointer-events: none;
+  inset: 0;
+  background: radial-gradient(ellipse,transparent 43%,#e02c3c);
+  opacity: 0;
+}
+.tide .reticle {
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 2px solid white;
+  box-shadow: 0 0 4px #192033,inset 0 0 2px #192033;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.tide .reticle.tagged { border-color: var(--lime); scale: 1.5 }
+.tide .emotes {
+  --radius: min(32vmin, 136px);
+  inset: 0;
+  background: #090f226e;
+  backdrop-filter: blur(3px);
+}
+.tide .emotes button {
+  position: absolute;
+  left: calc(50% + var(--radius) * sin(45deg * var(--step, 0)));
+  top: calc(50% - var(--radius) * cos(45deg * var(--step, 0)));
+  translate: -50% -50%;
+  gap: 4px;
+  padding: 10px;
+}
+.tide .emotes button:last-child { top: 50%; border-radius: 50% }
+@media (any-pointer: coarse), (max-width: 1100px) {
+  .tide .vitals {
+    top: max(85px, 14vh);
+    bottom: auto;
+    padding: 6px 11px;
+    min-height: 30px;
+  }
+  .tide .loadout { top: max(85px, 14vh); bottom: auto }
+  .tide .loadout button { min-height: 36px; padding: 8px 10px }
+}
+@media (any-pointer: coarse) {
+  .tide .triggers {
+    display: flex;
+    right: var(--edge);
+    bottom: calc(9vh + clamp(58px, 15vmin, 96px));
+  }
+  .tide .actions { display: grid; grid-template-columns: repeat(2,auto); place-items: center }
+  .tide .actions button:last-child { margin: 0; width: clamp(44px, 11vmin, 68px) }
+  .tide .triggers { right: calc(var(--edge) + clamp(100px, 22vmin + 12px, 148px)); flex-direction: column; bottom: 7vh }
+  .tide .triggers button { border-radius: 50%; padding: 11px }
+  .tide .guide { max-width: 45vw }
+}
+@media (max-width: 590px) {
+  .tide .bearing { top: max(135px, 21vh) }
+  .tide .guide { max-width: 85vw; white-space: normal }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .tide .guide { display: none }
+  .tide .link { bottom: 4vh }
+}
+.tide [hidden] { display: none !important }

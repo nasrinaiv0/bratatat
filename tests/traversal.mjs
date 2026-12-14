@@ -59,6 +59,34 @@ for (const sign of [1, -1]) {
   near(runner.position.z, sign > 0 ? -25 : 22)
 }
 
+// Going prone takes priority over all standing inputs. A horizontal body
+// needs clearance ahead and behind to turn at a wall.
+const cover = { minX: -1, maxX: 1, minY: 0, maxY: 1.4, minZ: 5, maxZ: 6 }
+const scout = createPlayer(null, flat, [cover])
+const prone = { prone: true }
+const crawl = { ...sprint, ...prone, crouch: true }
+step(scout, 60, { ...crawl, jump: true })
+assert.equal(scout.state, 'crawl')
+assert.ok(scout.grounded)
+near(scout.velocity.length(), .84, 1e-5)
+step(scout, 125, crawl)
+assert.equal(scout.state, 'prone')
+assert.ok(scout.position.z >= cover.maxZ + 1)
+step(scout, 30, forward)
+step(scout, 30, prone)
+assert.equal(scout.state, 'crouch')
+scout.reset()
+step(scout, 25, prone)
+assert.equal(scout.state, 'prone')
+step(scout, 40)
+assert.ok(scout.eyeHeight > 1.6 && scout.state === 'idle')
+step(scout, 1, { jump: true })
+step(scout, 8, prone)
+assert.equal(scout.state, 'jump')
+const swimmer = createPlayer(null, () => -4)
+step(swimmer, 25, prone)
+assert.equal(swimmer.state, 'swim')
+
 // Exercise the actual coastal collision boxes, including the swim-to-pier exit.
 const { ground, boxes } = createCoast(new Scene(), 0)
 const actor = createPlayer(null, ground, boxes)
@@ -182,6 +210,28 @@ assert.ok(position('HandR').distanceTo(hand) > .25)
 step(walker, 40)
 near(position('HandR').distanceTo(hand), 0, .04)
 
+// Lower smoothly and keep the limbs over a sloped surface. Opposite knees
+// must take turns coming forward during the low gait.
+walker.reset()
+for (let i = 0; i < 40; i++) {
+  const before = walker.eyeHeight
+  step(walker, 1, prone)
+  assert.ok(Math.abs(walker.eyeHeight - before) < .09)
+}
+assert.ok(walker.eyeHeight < .5)
+assert.ok(position('Head').z < walker.position.z - .5)
+assert.ok(position('FootL').z > walker.position.z + .75)
+const kneeLead = []
+for (let i = 0; i < 120; i++) {
+  step(walker, 1, crawl)
+  kneeLead.push(position('ShinL').z - position('ShinR').z)
+  for (const name of ['HandL', 'HandR', 'ShinL', 'ShinR', 'ToeL', 'ToeR']) {
+    const { x, y, z } = position(name)
+    assert.ok(y > slope(x, z), name + ' above the ground')
+  }
+}
+assert.ok(Math.min(...kneeLead) < -.08 && Math.max(...kneeLead) > .08)
+
 const takes = recordTakes()
 assert.ok(Object.keys(takes).length >= 5)
 const states = new Set()
@@ -196,7 +246,7 @@ for (const samples of Object.values(takes)) {
   }
 }
 for (const state of ['idle', 'walk', 'run', 'sprint', 'jump', 'fall', 'land', 'slide',
-  'crouch', 'swim', 'dive', 'ride', 'vault', 'climb']) assert.ok(states.has(state), state)
+  'crouch', 'prone', 'crawl', 'swim', 'dive', 'ride', 'vault', 'climb']) assert.ok(states.has(state), state)
 
 // Reapply Blender local deltas on the imported bind pose, then compare with
 // independent samples from the fixed-step runtime, including a non-axis-aligned arm.

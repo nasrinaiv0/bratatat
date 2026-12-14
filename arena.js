@@ -1,4 +1,5 @@
 import { ChevronsUp } from 'lucide'
+import { DUEL, flightPath, projectDrone as project, closestDrone } from './duel.js'
 import { movementControls } from './movement.js'
 import './movement.css'
 import { effects } from './effects.js'
@@ -34,8 +35,10 @@ export function arena({
   const duel = mode === 1,
     practice = mode === 2,
     motion = state.motion
-  const max = duel ? 24 : [24, 32, 26, 10, 12, 16, 18][gun.base],
-    rate = duel ? 110 : [100, 75, 125, 300, 335, 170, 210][gun.base]
+  const authoritative = duel && info.protocol === 2
+  const predicted = new Set()
+  const max = duel ? DUEL.capacity : [24, 32, 26, 10, 12, 16, 18][gun.base],
+    rate = duel ? DUEL.cooldown : [100, 75, 125, 300, 335, 170, 210][gun.base]
   let W,
     H,
     scale,
@@ -164,7 +167,7 @@ export function arena({
     set(
       header,
       duel
-        ? Math.max(0, Math.ceil((45000 - elapsed) / 1000)) + 's'
+        ? Math.max(0, Math.ceil((DUEL.duration - elapsed) / 1000)) + 's'
         : practice
           ? 'Practice'
           : 'Wave ' + wave,
@@ -186,7 +189,7 @@ export function arena({
             : stream
               ? 'Camera'
               : location[1]
-          : duel && elapsed >= 45000
+          : duel && elapsed >= DUEL.duration
             ? 'Scoring…'
             : elapsed < 3100
               ? touch
@@ -204,10 +207,6 @@ export function arena({
   function spawn(t) {
     const id = count++,
       seed = info.seed ?? Math.random() * 10000
-    const random = (n) => {
-      let r = Math.sin((id + 1) * 39.41 + seed * 13 + n * 6.912) * 41318.126
-      return r - Math.floor(r)
-    }
     const rush = !duel && !practice
     const boss = rush && wave % 5 === 0 && spawned === waveGoal - 1
     const medic = rush && !boss && wave >= 2 && spawned === 2
@@ -215,7 +214,7 @@ export function arena({
     const swift = rush && !medic && !armored && wave >= 2 && id % 3 === 0
     const strength = boss ? 8 + wave : armored ? 2 : 1
     const life = duel
-      ? 3200
+      ? DUEL.lifetime
       : practice
         ? 5500
         : boss
@@ -224,9 +223,7 @@ export function arena({
     const d = {
       id,
       born: t,
-      x: 0.16 + random(0) * 0.68,
-      y: 0.24 + random(1) * 0.42,
-      phase: random(2) * 6.28,
+      ...flightPath(seed, id),
       life,
       hp: strength,
       strength,
@@ -254,29 +251,12 @@ export function arena({
   // Keep projection and hit testing on the same frame, without allocating
   // a new object or recalculating the flight path for every pointer event.
   function projectDrone(d) {
-    const age = Math.min(1, (elapsed - d.born) / d.life)
-    const depth = 1 + 0.65 * age
-    const zoom = 1 / (1 - push * 0.022 * depth)
-    const x =
-      (d.x +
-        Math.sin(age * (d.swift ? 9 : 5) + d.phase) *
-          (d.swift ? 0.145 : d.boss ? 0.21 : 0.075)) *
-      W
-    const y = (d.y + Math.cos(age * 6 + d.phase) * 0.055) * H
-    const r =
-      clamp(Math.min(W, H) * 0.11, 46, 120) *
-      (0.7 + 0.55 * age) * zoom *
-      (d.boss ? 1.85 : d.armored ? 1.15 : d.swift ? 0.87 : 1)
-    const projectedX = W / 2 + (x - W / 2 + shiftX * 0.024 * depth) * zoom
-    const projectedY = H / 2 + (y - H / 2 + shiftY * 0.067 * depth) * zoom
-    d.screenX = clamp(projectedX, r + 8, W - r - 8)
-    d.screenY = clamp(projectedY, Math.min(H * 0.33, 80 + r * 0.45), H * 0.74)
-    d.r = r
-    d.age = age
+    project(d, elapsed, W, H, shiftX, shiftY, push)
   }
   function reload() {
     if (paused || ended || reloadUntil || ammo === max) return
-    reloadUntil = elapsed + 950
+    reloadUntil = elapsed + DUEL.recharge
+    if (authoritative && ammo) hit({ t: elapsed, charge: true })
     cue('reload')
   }
   function burst(x, y, color, num) {
@@ -301,7 +281,7 @@ export function arena({
       elapsed < nextShot ||
       reloadUntil ||
       elapsed < 0 ||
-      (duel && elapsed >= 45000)
+      (duel && elapsed >= DUEL.duration)
     )
       return
     shot = elapsed
@@ -309,16 +289,11 @@ export function arena({
     ammo--
     cue('shot', gun.base)
     beam = { x: aimX, y: aimY }
-    let best = Infinity,
-      target
-    for (const d of drones) {
-      const { screenX: x, screenY: y, r } = d
-      const dist = Math.hypot(aimX - x, (aimY - y) * 1.38)
-      const bonus = duel ? 0 : [0, 0, 3, 10, 25, 8, 15][gun.base]
-      if (dist < r * 0.95 + 12 + bonus && dist < best) {
-        best = dist
-        target = d
-      }
+    const bonus = duel ? 0 : [0, 0, 3, 10, 25, 8, 15][gun.base]
+    const target = closestDrone(drones, aimX, aimY, bonus)
+    if (authoritative) {
+      hit({ t: elapsed, x: aimX, y: aimY, w: W, h: H, shiftX, shiftY, push })
+      if (target) predicted.add(elapsed)
     }
     if (target) {
       const { screenX: x, screenY: y } = target
@@ -329,13 +304,13 @@ export function arena({
       if (target.hp <= 0) {
         drones.splice(drones.indexOf(target), 1)
         kills++
-        if (duel) hit(target.id)
+        if (duel && !authoritative) hit(target.id)
         combo = elapsed - lastKill < 1550 ? Math.min(combo + 1, 5) : 1
         lastKill = elapsed
         peakCombo = Math.max(peakCombo, combo)
         const healed = target.medic && hp < 5
         if (healed) hp++
-        const value = duel ? 100 : (target.boss ? 1000 : 100) * combo
+        const value = duel ? DUEL.points : (target.boss ? 1000 : 100) * combo
         score += value
         labels.push({
           x,
@@ -553,14 +528,14 @@ export function arena({
       ammo = max
       tone(690, 0.16, 990)
     }
-    if (held) fire()
+    if (!duel && held) fire()
     if (
       elapsed >= nextSpawn &&
-      (practice || (duel && count < 60) || (!duel && spawned < waveGoal))
+      (practice || (duel && nextSpawn < DUEL.duration) || (!duel && spawned < waveGoal))
     ) {
       spawn(nextSpawn)
       nextSpawn += duel
-        ? 750
+        ? DUEL.interval
         : practice
           ? 1200
           : Math.max(430, 1460 - wave * 115)
@@ -581,6 +556,8 @@ export function arena({
         }
       }
     }
+    // In a duel, resolve held input after spawn and expiry, as the server does.
+    if (duel && held) fire()
     if (!duel && !practice && spawned === waveGoal && !drones.length) {
       cleared++
       wave++
@@ -601,11 +578,16 @@ export function arena({
   raf = requestAnimationFrame(frame)
   return {
     update(n) {
-      rivalScore = n
+      if (typeof n === 'number') rivalScore = n
+      else {
+        // Only retire predictions included in this server snapshot.
+        for (const t of predicted) if (t <= n.ack) predicted.delete(t)
+        score = n.mine + predicted.size * DUEL.points
+      }
     },
     end(msg) {
       ended = true
-      finish({ ...msg, kills: msg.mine / 100, rival: info.rival })
+      finish({ ...msg, kills: msg.mine / DUEL.points, rival: info.rival })
     },
     pause() {
       paused = true

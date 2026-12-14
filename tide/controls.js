@@ -1,7 +1,10 @@
 import { Box3, MathUtils, Ray, Vector3 } from 'three'
 
+import { emotes } from './gestures.js'
+
 const keys = new Set([
   'KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'KeyZ', 'KeyF', 'KeyR', 'KeyG', 'KeyV', 'KeyX', ...emotes.map((_,i) => 'Digit' + (i+1)),
   'KeyC', 'Space', 'KeyE', 'KeyQ', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight',
 ])
 
@@ -11,19 +14,34 @@ export function controls(root, canvas, signal) {
   const held = new Set()
   const stick = root.querySelector('.pad')
   const cursor = stick.firstElementChild
+  const wheel = root.querySelector('.emotes')
   const buttons = new Map()
   let stickId, cameraId, center, prevX, prevY, dx = 0, dz = 0
   const input = {
     x: 0, z: 0, yaw: Math.PI, pitch: 0.21, range: 3.55,
+    prone: false, aim: false, trigger: false, equip: false, emote: '', reload: false,
     jump: false, interact: false, pulse: false, strafe: false,
   }
   function press(code) {
     if (code === 'Space') input.jump = true
     if (code === 'KeyE') input.interact = true
     if (code === 'KeyQ') input.pulse = true
+    if (code === 'KeyF') input.equip = true
+    if (code === 'KeyR') input.reload = true
+    if (code === 'KeyG') wheel.hidden = !wheel.hidden
+    if (code.startsWith('Digit')) {
+      input.emote = emotes[Number(code.slice(-1))-1]
+      wheel.hidden = true
+    }
   }
+  let firing = false, aiming = false, padMask = 0, tap = false
   function clear() {
     held.clear()
+    input.emote = ''
+    input.equip = input.prone = input.reload = input.aim = input.trigger = false
+    firing = aiming = tap = false
+    wheel.hidden = true
+    padMask = 0
     buttons.clear()
     stickId = cameraId = null
     dx = dz = 0
@@ -73,7 +91,9 @@ export function controls(root, canvas, signal) {
     if (cameraId != null) return
     cameraId = e.pointerId
     canvas.setPointerCapture(cameraId)
-    input.strafe = e.button === 2
+    aiming = e.button === 2
+    firing = e.button === 0 && e.pointerType === 'mouse'
+    if (firing) tap = true
     prevX = e.clientX
     prevY = e.clientY
   }
@@ -87,15 +107,30 @@ export function controls(root, canvas, signal) {
   }
   canvas.onlostpointercapture = () => {
     cameraId = null
-    input.strafe = false
+    firing = aiming = false
   }
   canvas.onwheel = e => {
     input.range = MathUtils.clamp(input.range + e.deltaY * 0.003, 1.8, 6.5)
   }
-  function read() {
-    const x = dx + (held.has('KeyD') || held.has('ArrowRight')) -
+  const padActions = ['Space','KeyC','KeyE','KeyF','KeyG','KeyR']
+  const axis = v => Math.abs(v) < .16 ? 0 : Math.sign(v)*(Math.abs(v)-.16)/.84
+  function read(dt) {
+    const pad = navigator.getGamepads?.()[0]
+    let mask = 0, px = 0, pz = 0
+    if (pad?.mapping === 'standard') {
+      px = axis(pad.axes[0])
+      pz = -axis(pad.axes[1])
+      input.yaw -= axis(pad.axes[2])*dt*3
+      input.pitch = MathUtils.clamp(input.pitch+axis(pad.axes[3])*dt*2, -.44, 1.08)
+      pad.buttons.forEach((b,i) => { if (b.pressed) mask |= 1 << i })
+      padActions.forEach((action,i) => {
+        if (mask & ~padMask & (1 << i)) press(action)
+      })
+    }
+    padMask = mask
+    const x = px + dx + (held.has('KeyD') || held.has('ArrowRight')) -
       (held.has('KeyA') || held.has('ArrowLeft'))
-    const z = dz + (held.has('KeyW') || held.has('ArrowUp')) -
+    const z = pz + dz + (held.has('KeyW') || held.has('ArrowUp')) -
       (held.has('KeyS') || held.has('ArrowDown'))
     const s = Math.sin(input.yaw), c = Math.cos(input.yaw)
     const length = Math.max(1, Math.hypot(x, z))
@@ -103,11 +138,24 @@ export function controls(root, canvas, signal) {
     input.z = (z * c + x * s) / length
     input.walk = held.has('ControlLeft') || held.has('ControlRight')
     input.sprint = held.has('ShiftLeft') || held.has('ShiftRight') || dx * dx + dz * dz > 0.9
-    input.crouch = held.has('KeyC')
-    for (const code of buttons.values()) if (code === 'KeyC') input.crouch = true
+    input.crouch = held.has('KeyC') || !!(mask & 2)
+    input.prone = held.has('KeyZ')
+    input.aim = aiming || held.has('KeyX') || !!(mask & 64)
+    input.trigger = firing || tap || held.has('KeyV') || !!(mask & 128)
+    if (mask & 512) input.sprint = true
+    for (const code of buttons.values()) {
+      if (code === 'KeyC') input.crouch = true
+      if (code === 'KeyV') input.trigger = true
+      if (code === 'KeyX') input.aim = true
+      if (code === 'KeyZ') input.prone = true
+    }
     return input
   }
-  return { input, clear, read }
+  function consume() {
+    tap = input.jump = input.interact = input.pulse = input.reload = input.equip = false
+    input.emote = ''
+  }
+  return { input, clear, read, consume }
 }
 
 // Retract immediately at a wall, then ease the camera back to arm's length.
@@ -127,10 +175,24 @@ export function follow(camera, ground, boxes) {
     target.copy(player.position)
     target.y += riding ? 1.6 : player.eyeHeight * 0.73
     if (player.swimming && !dive) target.y = Math.max(0.14, target.y)
+    const focus = view.focus
+    // Offset the reticle past the shoulder so the relay stays in view.
+    const side = riding || player.swimming ? 0 : focus ? .57 : .39
+    const sx = target.x - cos * side, sz = target.z + sin * side
+    if (!obstacles.some(b => sx > b.min.x && sx < b.max.x && sz > b.min.z &&
+        sz < b.max.z && target.y < b.max.y)) {
+      target.x = sx
+      target.z = sz
+    }
+    const fov = MathUtils.damp(camera.fov,focus ? 40 : 53,14,dt)
+    if (Math.abs(camera.fov-fov) > .01) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
     pivot.lerp(target, distance ? 1 - Math.exp(-dt * 20) : 1)
     ray.origin.copy(pivot)
     ray.direction.set(-sin * Math.cos(pitch), Math.sin(pitch), -cos * Math.cos(pitch))
-    let desired = riding ? 6.4 : range + (player.state === 'sprint' ? 0.42 : 0)
+    let desired = riding ? 6.4 : focus ? 2.25 : range + (player.state === 'sprint' ? 0.42 : 0)
     for (const box of obstacles) {
       if (ray.intersectBox(box, hit)) desired = Math.min(desired, hit.distanceTo(pivot))
     }

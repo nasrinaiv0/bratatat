@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three'
 import { createPose } from './pose.js'
 
 const { clamp, damp, lerp } = MathUtils
-const radius = 0.28, stepHeight = 0.26
+const radius = 0.28, proneRadius = 1.05, stepHeight = 0.26
 const smooth = (t) => MathUtils.smoothstep(t, 0, 1)
 const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 const overlaps = (b, x, z, r) => x > b.minX - r && x < b.maxX + r &&
@@ -105,7 +105,7 @@ export function createPlayer(model, ground, boxes = []) {
     return floor
   }
 
-  function moveAxis(axis, other, dt, min, max) {
+  function moveAxis(axis, other, dt, min, max, clearance) {
     const velocity = v[axis]
     if (!velocity) return
     let next = clamp(p[axis] + velocity * dt, min, max)
@@ -115,9 +115,9 @@ export function createPlayer(model, ground, boxes = []) {
       const hi = axis === 'x' ? b.maxX : b.maxZ
       const cross = axis === 'x' ? b.minZ : b.minX
       const end = axis === 'x' ? b.maxZ : b.maxX
-      if (other <= cross - radius || other >= end + radius) continue
-      if (velocity > 0 && p[axis] <= lo - radius + 1e-6) next = Math.min(next, lo - radius)
-      if (velocity < 0 && p[axis] >= hi + radius - 1e-6) next = Math.max(next, hi + radius)
+      if (other <= cross - clearance || other >= end + clearance) continue
+      if (velocity > 0 && p[axis] <= lo - clearance + 1e-6) next = Math.min(next, lo - clearance)
+      if (velocity < 0 && p[axis] >= hi + clearance - 1e-6) next = Math.max(next, hi + clearance)
     }
     v[axis] = (next - p[axis]) / dt
     p[axis] = next
@@ -152,20 +152,28 @@ export function createPlayer(model, ground, boxes = []) {
     clock += dt
     if (ledge) return traverse(dt)
 
-    const { x = 0, z = 0, crouch = false } = input
+    const { x = 0, z = 0 } = input
     const length = Math.hypot(x, z)
     const swim = player.swimming
     const onGround = player.grounded
+    // Reserve enough space to turn a horizontal body, including the boots.
+    // In tight cover the player can still move out in a crouch.
+    const lower = input.prone && onGround
+    const prone = lower && !boxes.some(b => b.maxY > p.y + stepHeight &&
+      overlaps(b, p.x, p.z, proneRadius - 1e-6))
+    const crouch = input.crouch || lower
+    const clearance = prone ? proneRadius : radius
     landing = Math.max(0, landing - dt)
     slide = Math.max(0, slide - dt)
     queue = input.jump ? 0.12 : Math.max(0, queue - dt)
     coyote = onGround ? 0.1 : Math.max(0, coyote - dt)
-    if (onGround && crouch && !previousCrouch && Math.hypot(v.x, v.z) > 4.1) slide = 0.62
+    if (lower) queue = slide = 0
+    else if (onGround && crouch && !previousCrouch && Math.hypot(v.x, v.z) > 4.1) slide = 0.62
     previousCrouch = crouch
 
     if (length || input.strafe) {
       const desired = input.strafe && Number.isFinite(input.yaw) ? input.yaw : Math.atan2(x, z)
-      const maxTurn = dt * (slide ? 1.5 : swim ? 4 : 10)
+      const maxTurn = dt * (slide ? 1.5 : prone ? 2.6 : swim ? 4 : 10)
       player.yaw += clamp(turn(player.yaw, desired), -maxTurn, maxTurn)
     }
     if (queue && (coyote || (swim && p.y > -1.34))) {
@@ -179,7 +187,7 @@ export function createPlayer(model, ground, boxes = []) {
       if (!swim) v.y = 5.65
     }
 
-    const speed = swim ? (input.sprint ? 2.6 : 1.7) : crouch ? 1.35
+    const speed = swim ? (input.sprint ? 2.6 : 1.7) : prone ? 0.84 : crouch ? 1.35
       : input.walk ? 1.65 : input.sprint ? 6.25 : 3.55
     const rate = swim ? 5 : onGround ? 14 : 2.5
     if (slide) {
@@ -191,8 +199,8 @@ export function createPlayer(model, ground, boxes = []) {
       v.x = damp(v.x, x * scale, rate, dt)
       v.z = damp(v.z, z * scale, rate, dt)
     }
-    moveAxis('x', p.z, dt, -24, 24)
-    moveAxis('z', p.x, dt, -25, 22)
+    moveAxis('x', p.z, dt, -24, 24, clearance)
+    moveAxis('z', p.x, dt, -25, 22, clearance)
     const floor = support(p.x, p.z, p.y + (player.grounded ? stepHeight : 0.001), radius)
     // Hysteresis keeps the gait stable along the shoreline. The spring
     // keeps the face above the waterline unless a dive has been requested.
@@ -219,7 +227,8 @@ export function createPlayer(model, ground, boxes = []) {
       }
       const actual = Math.hypot(v.x, v.z)
       player.state = !player.grounded ? v.y > 0 ? 'jump' : 'fall'
-        : landing > 0 ? 'land' : slide > 0 ? 'slide' : crouch ? 'crouch'
+        : landing > 0 ? 'land' : slide > 0 ? 'slide'
+        : prone ? (actual < 0.08 ? 'prone' : 'crawl') : crouch ? 'crouch'
         : actual < 0.12 ? 'idle' : actual < 2 ? 'walk' : actual < 4.5 ? 'run' : 'sprint'
     }
     pose(dt, clock, landing, 0, false, input.pulse || input.interact)

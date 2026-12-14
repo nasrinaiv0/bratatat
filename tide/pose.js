@@ -42,13 +42,14 @@ function legSolver(model, side, hips) {
   const axis = new Vector3(), knee = new Vector3(), root = new Vector3()
   upper.normalize()
   lower.normalize()
-  return (pelvis, target, normal, tilt) => {
+  return (pelvis, target, normal, tilt, flare) => {
     root.copy(offset).applyQuaternion(hips.delta).add(pelvis)
     axis.subVectors(target, root)
     const length = clamp(axis.length(), Math.abs(a - b) + 0.001, a + b - 0.001)
     axis.normalize()
     const along = (a * a + length * length - b * b) / (2 * length)
-    knee.set(side === 'L' ? 0.13 : -0.13, Math.sin(-tilt), Math.cos(tilt))
+    const spread = 0.13 + flare
+    knee.set(side === 'L' ? spread : -spread, Math.sin(-tilt), Math.cos(tilt))
     knee.addScaledVector(axis, -knee.dot(axis)).normalize()
       .multiplyScalar(Math.sqrt(Math.max(0, a * a - along * along)))
       .addScaledVector(axis, along)
@@ -74,15 +75,16 @@ function skeleton(model) {
     elbow: bind(model, 'Forearm' + side),
     hand: bind(model, 'Hand' + side),
   }))
-  const stroke = new Quaternion(), euler = new Euler()
-  return (pelvis, feet, time, swing, gait, run, low, slide, air, swim, reach, wetPhase, ride, gesture) => {
-    const twist = 0.13 * swing
+  const stroke = new Quaternion(), euler = new Euler(), proneEuler = new Euler(0, 0, 0, 'YXZ')
+  return (pelvis, feet, time, swing, gait, run, low, slide, air, swim, reach, wetPhase, ride, gesture, crawl) => {
+    const { weight, slope, pull } = crawl
+    const twist = 0.13 * swing + 0.095 * pull * weight
     const breathe = Math.sin(time * 2.55)
     const lean = 0.23 * ride + 0.08 * gait + 0.16 * run + 0.34 * low - 0.38 * slide + 0.44 * reach
-    const trunk = lerp(lean, 1.23, swim)
+    const trunk = lerp(lerp(lean, 1.23, swim), 1.43 - slope, weight)
     root.position.copy(pelvis).applyMatrix4(toParent)
-    hips.rotate(0.44 * lean + swim * 1.27, -twist, -pelvis.x * 1.4).apply()
-    spine.rotate(trunk * 0.8 + 0.009 * breathe, 0.32 * twist).apply(hips)
+    hips.rotate(lerp(0.44 * lean + swim * 1.27, 1.43 - slope, weight), -twist, -pelvis.x * 1.4).apply()
+    spine.rotate(trunk * (0.8 + 0.2 * weight) + 0.009 * breathe, 0.32 * twist).apply(hips)
     chest.rotate(trunk + 0.017 * breathe, twist, pelvis.x * 0.87).apply(spine)
     neck.rotate(trunk * 0.57, twist * 0.35).apply(chest)
     head.rotate(trunk * 0.24 + 0.013 * breathe).apply(neck)
@@ -91,7 +93,8 @@ function skeleton(model) {
       const { leg, arm, elbow, hand } = limbs[i]
       const sign = i ? -1 : 1
       const { target, normal } = feet[i]
-      leg(pelvis, target, normal, swim * 1.25)
+      const push = sign * pull
+      leg(pelvis, target, normal, lerp(swim * 1.25, 1.25, weight), weight * (2.52 - 1.2 * push))
       const pitch = sign * swing * (0.5 + 0.38 * run) + 0.04 * breathe +
         0.12 * low - 1.48 * reach + air * (0.23 - sign * 0.45) + sign * slide * 0.6
       const spread = sign * (0.06 + 0.12 * run + 0.52 * air + 0.27 * slide)
@@ -120,6 +123,16 @@ function skeleton(model) {
         elbow.delta.slerp(stroke, swim)
         hand.delta.slerp(stroke, swim)
       }
+      if (weight) {
+        // One forearm reaches out as the opposite bent knee drives forward.
+        const yaw = -sign * (0.80 - 0.36 * push)
+        stroke.setFromEuler(proneEuler.set(-0.74 - 0.23 * push - slope, 0, sign * 0.34))
+        arm.delta.slerp(stroke, weight)
+        stroke.setFromEuler(proneEuler.set(-1.43 - slope + .08 * push, yaw, -sign * 0.18))
+        elbow.delta.slerp(stroke, weight)
+        stroke.setFromEuler(proneEuler.set(-1.51 - slope, yaw * 0.31, 0))
+        hand.delta.slerp(stroke, weight)
+      }
       arm.apply(chest)
       elbow.apply(arm)
       hand.apply(elbow)
@@ -138,10 +151,11 @@ export function createPose(model, player, support, stepHeight) {
     sign: i ? -1 : 1, world, plant: new Vector3(), target: new Vector3(),
     normal: new Vector3(), stance: false,
   }))
-  let phase, gait, air, low, slide, swim, wetPhase, yaw, reach, action
+  const crawl = { weight: 0, slope: 0, pull: 0 }
+  let lowering, crawlPhase, phase, gait, air, low, slide, swim, wetPhase, yaw, reach, action
   return (dt, time, landing, progress, reset = false, pulse = false) => {
     if (reset) {
-      phase = gait = air = low = slide = wetPhase = reach = action = 0
+      lowering = crawlPhase = phase = gait = air = low = slide = wetPhase = reach = action = 0
       swim = +player.swimming
       for (const foot of feet) foot.stance = false
       yaw = player.yaw
@@ -156,7 +170,19 @@ export function createPose(model, player, support, stepHeight) {
     yaw = player.yaw
     const sin = Math.sin(yaw), cos = Math.cos(yaw)
     const turning = Math.min(1, Math.abs(deltaYaw) * 5)
-    const step = player.grounded && state !== 'slide' ? speed : 0
+    const prone = state === 'prone' || state === 'crawl'
+    const step = player.grounded && !prone && state !== 'slide' ? speed : 0
+    // Ease through kneeling. Clock the alternating crawl by ground travel
+    // so a collision stops the stroke and an analog stick shortens it.
+    lowering = clamp(lowering + dt * (prone ? 1.9 : player.grounded ? -2.4 : -7), 0, 1)
+    const weight = crawl.weight = smooth(lowering)
+    if (weight) {
+      const front = support(p.x + sin * .64, p.z + cos * .64, p.y + stepHeight)
+      const rear = support(p.x - sin * .64, p.z - cos * .64, p.y + stepHeight)
+      crawl.slope = clamp(Math.atan2(front - rear, 1.28), -.35, .35)
+      if (prone) crawlPhase = (crawlPhase + speed * dt / .98) % 1
+      crawl.pull = damp(crawl.pull, prone ? Math.sin(crawlPhase * tau) * Math.min(1, speed / .75) : 0, 17, dt)
+    } else crawl.slope = crawl.pull = 0
     const stride = 1.04 + 0.38 * step
     const lateral = Math.abs(v.x * cos - v.z * sin) / Math.max(1.5, speed)
     const stance = clamp(0.7 / stride, 0.21, 0.61) * (1 - 0.57 * lateral)
@@ -176,6 +202,12 @@ export function createPose(model, player, support, stepHeight) {
     const base = 0.991 + Math.sin(2.55 * time) * 0.004 + lift * 0.032 - 0.064 * gait
     pelvis.set(sway, base - 0.32 * low - 0.65 * slide - compression - 0.24 * reach, -0.11 * low)
     pelvis.y = ride ? 0.86 + 0.012 * Math.sin(time * 4) : lerp(pelvis.y, 0.91, swim)
+
+    if (weight) {
+      pelvis.x = lerp(pelvis.x, 0.023 * crawl.pull, weight)
+      pelvis.y = lerp(pelvis.y, 0.166 + Math.sin(time * 2.6) * .005, weight)
+      pelvis.z -= 0.12 * Math.sin(weight * Math.PI)
+    }
 
     for (let i = 0; i < 2; i++) {
       const foot = feet[i]
@@ -234,11 +266,18 @@ export function createPose(model, player, support, stepHeight) {
       target.y = lerp(target.y, 0.15, slide)
       target.y = lerp(target.y, 0.69 + sign * 0.13 * Math.sin(wetPhase * 2), swim)
       target.z = lerp(target.z, -0.77, swim)
+      if (weight) {
+        const draw = Math.max(0, -sign * crawl.pull)
+        const back = .84 - .164 * draw
+        target.x = lerp(target.x, sign * (.145 + .13 * draw), weight)
+        target.y = lerp(target.y, .15 - Math.sin(crawl.slope) * back, weight) + .105 * Math.sin(Math.PI * weight)
+        target.z = lerp(target.z, -Math.cos(crawl.slope) * back, weight)
+      }
       // Toe-off rolls the boot after its stance, then the heel leads back in.
       const roll = Math.sin(u * tau)
-      const tilt = 0.41 * raised + 1.16 * swim - 0.6 * slide +
+      const tilt = (1.92 - crawl.slope) * weight + 0.41 * raised + 1.16 * swim - 0.6 * slide +
         gait * roll * (roll > 0 ? 0.22 + 0.63 * run : 0.13)
-      normal.lerp(up, Math.max(raised, swim, slide)).normalize()
+      normal.lerp(up, Math.max(raised, swim, slide, weight)).normalize()
       normal.z += Math.sin(tilt)
       normal.y *= Math.cos(tilt)
       normal.normalize()
@@ -246,11 +285,11 @@ export function createPose(model, player, support, stepHeight) {
         p.z - target.x * sin + target.z * cos)
     }
 
-    player.eyeHeight = pelvis.y + lerp(0.68, 0.32, swim)
+    player.eyeHeight = pelvis.y + lerp(lerp(0.68, 0.32, swim), 0.22 + .59 * Math.sin(crawl.slope), weight)
     if (model) {
       model.position.copy(p)
       model.rotation.y = yaw
-      apply(pelvis, feet, time, swing, gait, run, low, slide, air, swim, reach, wetPhase, ride, gesture)
+      apply(pelvis, feet, time, swing, gait, run, low, slide, air, swim, reach, wetPhase, ride, gesture, crawl)
     }
   }
 }

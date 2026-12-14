@@ -2,8 +2,10 @@ import {
   Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { ArrowUp, ChevronUp, CloudSun, Pause, Radio, Scan, Waves } from 'lucide'
+import { ArrowUp, ChevronUp, CloudSun, Pause, Radio, Scan, Waves, Smile, Zap, Crosshair, RotateCw, Shield, ArrowDown } from 'lucide'
 import { asset } from '../assets.js'
+import { createArcade } from './arcade.js'
+import { emotes } from './gestures.js'
 import { createCoast } from './coast.js'
 import { controls, follow } from './controls.js'
 import { expedition } from './expedition.js'
@@ -28,9 +30,25 @@ function display(root, icon, pause) {
     <div class="readout"><span>VOLT</span> <b></b></div>
     <div class="pad" aria-label="Move"><i></i></div>
     <div class="actions">
+      <button data-key="KeyZ" aria-label="Prone">${icon(ArrowDown)}</button>
       <button data-key="KeyQ" aria-label="Survey pulse">${icon(Scan)}</button>
       <button data-key="KeyC" aria-label="Crouch or dive">${icon(Waves)}</button>
       <button data-key="Space" aria-label="Jump or climb">${icon(ChevronUp, 30)}</button>
+    </div>
+    <div class="loadout">
+      <button data-key="KeyG" aria-label="Emotes" title="Emotes (G)">${icon(Smile,20)}<kbd>G</kbd></button>
+      <button data-key="KeyF" aria-label="Toggle pulse" title="Toggle pulse (F)">${icon(Zap,20)}<kbd>F</kbd></button>
+      <button data-key="KeyR" aria-label="Reload" title="Reload (R)" hidden>${icon(RotateCw,17)}<span></span></button>
+    </div>
+    <div class="triggers" hidden>
+      <button data-key="KeyX" aria-label="Focus">${icon(Crosshair,20)}</button>
+      <button data-key="KeyV" aria-label="Tag">${icon(Zap,24)}</button>
+    </div>
+    <div class="vitals">${icon(Shield,16)}<b>100</b></div>
+    <div class="reticle" hidden></div><div class="impact"></div>
+    <div class="emotes" role="group" aria-label="Emotes" hidden>
+      ${emotes.map((name,i) => `<button style="--step:${i}" data-key="Digit${i+1}"><kbd>${i+1}</kbd>${name}</button>`).join('')}
+      <button aria-label="Close emotes" data-key="KeyG">${icon(Smile,24)}</button>
     </div>
     <div class="guide"></div>
     <button class="link" data-key="KeyE" hidden>${icon(Radio,20)}<kbd>E</kbd><span></span></button>`
@@ -40,15 +58,24 @@ function display(root, icon, pause) {
   const state = get('.readout b'), action = get('.link'), prompt = get('.link span')
   const bearing = get('.bearing'), arrow = get('.bearing svg'), distance = get('.bearing b')
   const guide = get('.guide')
+  const charge = get('[data-key=KeyR]'), pulse = get('[data-key=KeyF]')
+  const energy = get('.vitals b'), reticle = get('.reticle'), hit = get('.impact')
+  const triggers = get('.triggers'), rounds = charge.querySelector('span')
   const touch = matchMedia('(any-pointer:coarse)').matches
   return {
     canvas: get('canvas'), condition: get('.condition'),
-    update(task, player, input, time) {
+    update(task, player, input, time, game) {
       const site = task.destination
       if (!site) return
       set(label, 'Link ' + site.name.toLowerCase())
       set(count, task.index + ' of 3')
-      set(state, player.state)
+      set(state, game.down ? 'Rebooting' : game.emote || player.state)
+      set(energy, game.health.toString())
+      hit.style.opacity = game.down ? .95 : game.hurt * 2
+      pulse.classList.toggle('selected',game.equipped)
+      triggers.hidden = reticle.hidden = charge.hidden = !game.visible
+      reticle.classList.toggle('tagged',game.hit > 0)
+      set(rounds, game.reload ? 'Charging' : game.charge ? game.charge + ' / 12' : 'Reload')
       action.hidden = !task.prompt
       set(prompt, task.prompt)
       const x = site.p.x - player.position.x, z = site.p.z - player.position.z
@@ -61,6 +88,8 @@ function display(root, icon, pause) {
       if (task.index === 1) text = touch ? 'Reach the end of the pier' : 'Reach the pier • Jump at an edge to climb'
       if (task.index === 2) text = touch ? 'Swim to the relay • Hold ≋ to dive' : 'Swim to the relay • Hold C to dive'
       if (task.riding) text = touch ? 'Steer with the left pad' : 'WASD steer   ·   Q survey pulse'
+      if (!touch && game.visible) text = game.charge ? 'Hold X to focus   ·   V to tag   ·   R to reload' : 'R to recharge'
+      if (game.down) text = 'Shield depleted • Rebooting'
       set(guide, task.prompt ? '' : text)
     },
   }
@@ -145,6 +174,7 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
   const output = pipeline(renderer, camera, level)
   const coast = createCoast(scene, level)
   const water = createWater(scene, renderer, camera, coast.ground, level)
+  const game = createArcade(scene,model,camera,coast,water,cue)
   const player = createPlayer(model, coast.ground, coast.boxes)
   const suit = equipment(model, level)
   const shadow = contact(scene, coast.ground)
@@ -187,11 +217,13 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
     previous = now
     const dt = Math.min(delta, .15)
     accumulator += dt
-    const input = keys.read()
+    const input = keys.read(dt)
     while (accumulator >= step) {
       time += step
+      game.prepare(input,player)
       task.update(step, time, player, input)
-      input.jump = input.interact = input.pulse = false
+      game.update(step,time,player,task,input)
+      keys.consume()
       accumulator -= step
     }
     if (task.done) {
@@ -206,7 +238,7 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
     suit(player, camera, weather, dt)
     water.update(dt, time, player, weather.rain, weather.sun, weather.daylight)
     output.render(scene, time, weather.underwater)
-    hud.update(task, player, input, time)
+    hud.update(task, player, input, time, game)
     if (time > 1) sample(delta)
     frame = requestAnimationFrame(draw)
   }

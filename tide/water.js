@@ -190,6 +190,7 @@ export function createWater(scene, renderer, camera, ground, level) {
     new Vector4(2.63, 1.41, 3.78, .017),
   ]
   const impulses = Array.from({ length: [5,7,9,12,14,16][level] }, () => new Vector4(0,0,-4,0))
+  const mirrorInterval = [0,0,1/20,1/30,1/45,0][level]
   const reflectedView = new Matrix4()
   const mirror = level >= 2
     ? planarReflection(scene,renderer,camera,[0,0,384,640,768,896][level],reflectedView)
@@ -284,7 +285,8 @@ export function createWater(scene, renderer, camera, ground, level) {
         } finally {
           sea.visible = true
         }
-        nextMirror = time + [0,0,1/20,1/30,1/45,0][level]
+        // Keep fractional frame time so a 60 Hz display can average 45 updates.
+        nextMirror = (time - nextMirror < mirrorInterval ? nextMirror : time) + mirrorInterval
       }
     }
   }
