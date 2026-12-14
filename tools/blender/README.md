@@ -52,8 +52,7 @@ The two lower-resolution meshes and collision envelope are hidden in the
 Outliner. The GLB contains `Volt_LOD0`, `Volt_LOD1`, and `COL_Volt`. The
 skinned character is approximately 1.82 m tall and faces +Z in glTF. The
 19-bone rig uses interpolated weights around the joints and rigid weights
-on individual plates. The mesh is posed for empty-handed traversal.
-The lobby's two-handed pose is a separate model.
+on individual plates. The exported neutral pose is empty-handed. The runtime attaches the pulse prop using hand IK. The lobby's two-handed pose is a separate model.
 
 The build calls `motion.mjs` with Node to record the runtime pose solver
 at a fixed 60 Hz. It converts bone transforms to local bind-pose deltas
@@ -135,3 +134,15 @@ GPU or CPU, or disables denoising on builds without it. The manifest
 records requested denoising options. Confirm utilization separately on
 the render host with the Cycles log and a vendor tool such as `nvidia-smi`.
 Offline render durations do not measure game FPS.
+
+## Offline salvage shot
+
+[Salvage.blend](../../art/Salvage.blend) is an independent, editable simulation setup. A rigid case acts as a moving Mantaflow effector, and a pinned pennant responds to wind and gravity. The case displaces liquid but receives no buoyancy force from the offline simulator. In the game, the skimmer and cases use the separate wave-height sampler in `tide/water.js`.
+
+Run the following command with an empty output directory. The script writes an unbaked master, local cache, JSON measurements and optional 512 × 288 still. The repository excludes fluid caches. To review the shipped scene interactively, bake the liquid domain's data and mesh in Blender or regenerate the shot with the command below.
+
+```sh
+blender -b --factory-startup -t 2 --python-exit-code 1 --python tools/blender/salvage.py -- shots/salvage/Salvage.blend --resolution 56 --frames 20 --bake --still
+```
+
+The smoke check requires a nontrivial surface mesh, falling rigid body and movement at the free edge of the pennant. The still uses a Cycles device probe and a 500-sample adaptive cap. Disable `--still` for simulation measurements only. Omit both `--bake` and `--still` to build a scene without evaluating the simulation.
