@@ -1,5 +1,7 @@
 import {viewRig} from './src/rendering/first-person.js'
 import {verticalFov,zoomFov} from './src/physics/reticle.js'
+import {gloves} from './src/ar/hands.js'
+import {surfaceDetail} from './alloy.js'
 import {urbanModel} from './src/world/district.js'
 import {release} from './src/world/stream.js'
 import {rigLeads} from './armory.js'
@@ -248,17 +250,28 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    const detail=!quality.economical
    hand=stage(!gun.tier)
    model=blaster(gun,mods,detail)
+   if(detail&&quality.texture)surfaceDetail(model)
+   if(live&&quality.shadows&&quality.current.detail>=3){
+     configureLighting(hand,gl,!gun.tier,2,true)
+     const key=hand.children.find(o=>o.isDirectionalLight)
+     key.shadow.mapSize.setScalar(512)
+     key.shadow.normalBias=.001
+   }
    hand.add(model)
-   spark=mods.electric&&chargeBlaster(model,gun)
-   arm=gauntlet(gun,plasma(gun))
+   spark=!live&&mods.electric&&chargeBlaster(model,gun)
+   arm=live?gloves():gauntlet(gun,plasma(gun))
    arm.scale.setScalar(.0022)
    hand.add(arm)
-   armPower=mods.electric&&electric(arm,[
+   armPower=!live&&mods.electric&&electric(arm,[
      [[-233,47,22],[-80,41,21],1.18,1.1],
      [[-247,20,49],[-71,23,46],1.15,1],
      [[-131,61,1],[-32,35,20],.78,.74],
    ],plasma(gun))
-   ratio=(gun.base===5?.97:1.46)/model.userData.width
+   ratio=(live?(gun.base===5?.69:1.14):(gun.base===5?.97:1.46))/model.userData.width
+   if(live){
+     arm.scale.setScalar(.00232)
+     for(const part of model.children)part.material.color.multiplyScalar(gun.tier?.72:.42)
+   }
    model.scale.setScalar(ratio)
    flash=new T.PointLight(0xffb567,0,3)
    hand.add(flash)
@@ -355,8 +368,16 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   const mob=sources.get(idx).clone()
   objects.set(key,mob);scene.add(mob);return mob
  }
- function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,t,motion}){
+ function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,light,t,motion}){
   if(instrument)gl.info.reset()
+  if(light){
+    for(const group of [hand,scene]){
+      const sky=group.children[0],sun=group.children[1]
+      sky.intensity=1.6*light.brightness
+      sun.intensity=2.95*light.brightness
+      sun.color.setRGB(1+light.warmth*.52,1,1-light.warmth*.52)
+    }
+  }
   cam.fov=zoomFov(zoom)
   cam.updateProjectionMatrix()
   cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
@@ -388,9 +409,12 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
       giant.userData.animate(u,t,motion)
       continue
     }
-    if(u.kind==='pilot'&&!live){character(u,t,motion);continue}
+    if(u.kind==='pilot'){character(u,t,motion);continue}
     const mob=add(u.key,u.kind,u.tier,u.ally)
     mob.visible=true
+    if(u.companion&&motion)for(const child of mob.children){
+      if(child.name==='rotor')child.rotation.y=t*.047*Math.sign(child.position.x)
+    }
     mob.rotation.z=0
     mob.scale.setScalar(u.size/77)
     mob.position.set(u.x,u.y,-u.z)
@@ -408,19 +432,30 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   }
   const dx=clip((x-W*.5)/H,-.84,.84),dy=clip((y-H*.5)/H,-.47,.47)
   const bank=motion&&sway?sway.bank:0,lift=motion&&sway?sway.lift:0
-  const origin=aimRig(model,fps,W,H,x,y,{
+  // Both camera and arena layouts share the reticle projection. Change the
+  // camera pose as zoom blends in, keeping the aiming pixel fixed.
+  const blend=clip((zoom-1)*1.65,0,1),mini=gun.base===5
+  const pose=live?{
+    x:(mini?.122:.136)*(1-blend)-bank*.12+dip*.029,
+    y:-(mini?.15:.21)+blend*(mini?.055:.08)+(motion?Math.sin(t*.0027)*.0028:0)-lift*.09-dip*.055,
+    z:(mini?-1.3:-1.39)+recoil*.036+blend*.064,
+    roll:.008+dip*.58
+  }:{
     x:(mods.scope||gun.base===3?.216:.254)+dx*.48-bank*.21+(p.gait==='sprint'?.032:0),
     y:-.311-dy*.37-dip*.4+Math.sin(walk)*.013-lift*.14+(p.gait==='slide'?.042:p.gait==='sprint'?-.045:0),
     z:-1.03+recoil*.075,roll:-.04+dip*.78+(p.gait==='slide'?-.15:0)
-  })
+  }
+  const origin=aimRig(model,fps,W,H,x,y,pose)
   // Keep the wrist just underneath the emitter as the aim changes.
   palm.set([489,422,489,484,490,379,502][gun.base],-161,22)
+  if(live)palm.set(177,-176,0)
   palm.sub(model.userData.center)
   arm.position.copy(model.localToWorld(palm))
   arm.rotation.set(.05,1.05,.28+dip*.44,'YXZ')
+  if(live)arm.rotation.set(-.26+dip*.28,dip*.55,.14+dip*.56,'YXZ')
   if(spark){spark(t,recoil,motion&&!quality.economical);armPower(t,recoil,motion&&!quality.economical)}
   flash.position.copy(origin.exit);flash.intensity=recoil*recoil*.9
-  if(!scope){gl.clearDepth();gl.render(hand,fps)}
+  if(live||!scope){gl.clearDepth();gl.render(hand,fps)}
   return {x:origin.x,y:origin.y}
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({

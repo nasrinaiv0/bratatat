@@ -4,15 +4,22 @@ import {once} from 'node:events'
 import {setTimeout as wait} from 'node:timers/promises'
 import {WebSocket} from 'ws'
 const server=process.env.ARENA_URL||'ws://127.0.0.1:3000/arena'
-const clients=Array.from({length:21},()=>({key:crypto.randomUUID()}))
+const clients=Array.from({length:21},()=>({}))
 let room
 async function connect(c){
+ if(!c.auth){
+  const url=new URL(server)
+  url.protocol=url.protocol==='wss:'?'https:':'http:'
+  url.pathname='/api/transport'
+  const {key,signature,expires}=await (await fetch(url)).json()
+  c.auth={key,signature,expires}
+ }
  const ws=c.ws=new WebSocket(server)
  await once(ws,'open')
 }
 async function send(c,op,fields={}){
  const result=once(c.ws,'message',{signal:AbortSignal.timeout(12000)})
- c.ws.send(JSON.stringify({op,room,key:c.key,...fields}))
+ c.ws.send(JSON.stringify({op,room,...c.auth,...fields}))
  const [bytes]=await result
  const reply=JSON.parse(bytes)
  assert.ok(!reply.retry)

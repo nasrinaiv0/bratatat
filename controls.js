@@ -17,6 +17,7 @@ function icon(shape,n=22){
 }
 export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy,doCommand,game,canFly,live}){
  const pref=profile(state)
+ root.classList.toggle('camera-play',live)
  const action=(name,label,shape,txt)=>`<button id="${name}" class="round-btn" title="${label}" aria-label="${label}">${icon(shape)}<small>${txt}</small></button>`
  root.innerHTML=`<video autoplay muted playsinline></video><div class="scenery"></div><div class="shade"></div>
  <img class="no-gl" src="${asset('fps')}" hidden alt=""><canvas class="overlay"></canvas>
@@ -28,12 +29,13 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  ${game.district?action('ride','Enter or exit vehicle',CarFront,'Ride'):''}
  ${canFly?action('flight','Fly between cities',Plane,'Fly'):''}
  </div>
+ ${online?'<span class="ping"></span>':''}
  <div class="status"><strong id="wave"></strong><span class="points"></span></div>
  <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div></button>
  </div>
  <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong></div>
  <div class="boss-bar" hidden><div><strong>COLOSSUS</strong><b></b></div><div class="boss-meter"><i></i></div><span></span></div>
- <div class="health">${icon(online?Shield:Heart,17)}<span></span><div><i></i></div></div>
+ <div class="health ${online?'online':''}">${icon(online?Shield:Heart,17)}<span></span><div><i></i></div></div>
  <button id="interact" hidden>${icon(Store,18)}<span></span></button>
  <div class="task-target" hidden>${icon(Navigation2,14)}<span></span></div>
  <div class="tip"></div><div class="flight-screen" hidden><div class="flight-details"><span></span><strong></strong><div><i></i></div></div></div>
@@ -43,17 +45,26 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  <div class="left-actions">${action('deploy','Deploy drone and scan',Drone,'Drone')}${action('skill','Character ability',Zap,'Skill')}</div>
  <div class="motion-tools">${action('jump','Jump',ArrowUp,'Jump')}${action('crouch','Crouch or slide',ChevronsDown,'Duck')}</div>
  <div class="stick aim" role="group" aria-label="Aim joystick"><i></i><span>AIM</span></div>
- <button id="shoot" aria-label="Fire">${icon(Crosshair,32)}</button>
+ ${live?'<button class="utilities" aria-expanded="false" aria-label="Drone menu">'+icon(Drone,18)+'<span></span></button>':''}
+ <button id="shoot" aria-label="Fire">${icon(Crosshair,32)}${live?'<small>FIRE</small>':''}</button>
  ${pref.extraFire?`<button id="shoot2" aria-label="Secondary fire pad">${icon(Crosshair,32)}</button>`:''}
  <div class="abilities">
  ${action('swap','Switch weapon',ArrowLeftRight,'Swap')}
- ${action('scope','Sniper scope',Focus,'Scope')}
+ ${action('scope',live?'Aim':'Sniper scope',Focus,live?'AIM':'Scope')}
  ${action('zoom','Zoom',ZoomIn,'1×')}
  ${action('laser','Laser',ScanLine,'Laser')}
  </div>`
  const $=s=>root.querySelector(s)
+ if(live){
+   const drawer=document.createElement('div')
+   drawer.className='tool-drawer'
+   root.append(drawer)
+   drawer.append($('#deploy'),$('#skill'))
+   if(game.type!=='party')drawer.append($('#swap'),$('#center'))
+   else $('#swap').hidden=true
+ }
  const map=$('.map'),ctx=map.getContext('2d')
- let W,H,aimX,aimY,mouse=false,held=false,zoom=1,sniper=false,laser=mods.laser
+ let magnification=1,W,H,aimX,aimY,mouse=false,held=false,zoom=1,sniper=false,laser=mods.laser
  const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Set()
  const controller=new AbortController(),options={signal:controller.signal}
  const on=(node,type,fn)=>node.addEventListener(type,fn,options)
@@ -64,6 +75,29 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  const resize=(w,h)=>{
    W=w;H=h;aimX=w/2;aimY=h/2;mouse=false
    positions=layout(pref,W,H,safeInsets(root))
+   if(live){
+     root.classList.toggle('southpaw',pref.left)
+     const edge=Math.max(safeInsets(root).x,w*.04),size=positions.shoot.width
+     for(const id of ['health','ammo','pause']){
+       if(pref.positions[id])continue
+       const pos=positions[id],pause=id==='pause'
+       const left=(id!=='ammo')!==pref.left
+       const inset=Math.max(edge+18,w*(pause?.097:.08))
+       pos.x=left?inset:w-inset
+       pos.y=pause?Math.max(pos.y,h*.07):h*.38
+       pos.width=pause?Math.max(36,h*.083):Math.max(88,h*.26)
+       pos.height=pause?pos.width:h*.4
+     }
+     for(const id of ['scope','shoot']){
+       if(pref.positions[id])continue
+       const pos=positions[id]
+       const side=(id==='scope')!==pref.left
+       pos.width=pos.height=id==='scope'?positions.scope.width*1.38:size
+       const inset=Math.max(edge+pos.width*.62,w*.146)
+       pos.x=side?inset:w-inset
+       pos.y=Math.min(h*.742,h-pos.width*.6-safeInsets(root).bottom)
+     }
+   }
    const status=positions.status
    if(status&&Math.abs(status.x-W*.5)<W*.21&&status.y<H*.22)
     root.style.setProperty('--below-status',Math.round(status.y+status.height*.5+6)+'px')
@@ -108,6 +142,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  bindStick('.move',left);bindStick('.aim',right)
  const overlay=$('.overlay')
  function hover(e){
+  if(live&&!touch)return
   if(touch?.id===e.pointerId){
     const pos=local(e)
     swipeX+=pos.x-touch.x;swipeY+=pos.y-touch.y
@@ -119,6 +154,10 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  on(overlay,'pointerdown',e=>{
   if(e.button===2)return
+  if(live){
+   if(game.type!=='party'&&!touch){overlay.setPointerCapture(e.pointerId);touch={...local(e),id:e.pointerId,distance:0,t:performance.now()}}
+   return
+  }
   if(e.pointerType!=='mouse'){
     const pos=local(e),onLeft=pref.left?pos.x>W*.63:pos.x<W*.37
     if(pref.floating&&onLeft&&pos.y>H*.28&&left.owner==null)return left.engage(e,true)
@@ -135,7 +174,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  on(overlay,'pointermove',hover)
  for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(overlay,ev,e=>{
   if(e.pointerId===touch?.id){
-    if(ev==='pointerup'&&touch.distance<7&&performance.now()-touch.t<260)tap=true
+    if(!live&&ev==='pointerup'&&touch.distance<7&&performance.now()-touch.t<260)tap=true
     touch=null
   }
   if(e.pointerId===overlay.activeTouch){held=false;overlay.activeTouch=null}
@@ -153,7 +192,17 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   for(const [id,pressed] of [['scope',sniper],['zoom',zoom>1],['laser',laser]])$('#'+id).setAttribute('aria-pressed',pressed)
   set($('#zoom small'),(sniper?zoom*(mods.scope?2.5:2):zoom)+'×')
  }
+ const utilities=$('.utilities')
+ function menu(open){
+   root.classList.toggle('tools-open',open)
+   utilities?.setAttribute('aria-expanded',String(open))
+ }
+ if(live)on(utilities,'click',()=>menu(!root.classList.contains('tools-open')))
  function cmd(id){
+   if(live){
+    menu(false)
+    if(['jump','crouch','sprint','view','flight','ride'].includes(id)||game.type==='party'&&id==='swap')return
+   }
    if(id==='deploy')return doDeploy()
    if(id==='sprint'){sprinting=!sprinting;$('#sprint').setAttribute('aria-pressed',sprinting);cue('tap');return}
    if(id==='swap')sniper=false
@@ -200,13 +249,17 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
     }
     padPrevious=pad.buttons.map(b=>b.pressed)
    }
+   if(live){sx=sz=0;mouse=false}
+   if(game.type==='party')dx=dy=swipeX=swipeY=0
    if(dx||dy)mouse=false
-   const mag=sniper?zoom*(mods.scope?2.5:2):zoom
+   const targetZoom=sniper?zoom*(mods.scope?2.5:2):zoom
+   magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/54)):targetZoom
+   const mag=Math.abs(targetZoom-magnification)<.005?targetZoom:magnification
    if(mouse&&held&&aimX<.07*W)dx=-.74
    if(mouse&&held&&aimX>.93*W)dx=.74
    // Slow down over a visible robot without snapping the view.
    let centred=false,friction=1
-   if(!mouse&&!online&&(pref.assist||pref.auto)&&p.vehicle<0){
+   if(!live&&!mouse&&!online&&(pref.assist||pref.auto)&&p.vehicle<0){
      for(const u of g.drones){
        if(u.hp<1||u.action==='intro')continue
        const d=Math.hypot(u.x-p.x,u.z-p.z)
@@ -230,7 +283,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    const isFiring=!!(held||keys.has('Space')||press.size||padFire||!online&&pref.auto&&centred||!online&&state.edgeFire&&Math.hypot(right.x,right.y)>.95)
    const input={...oneShots,run:!!(sprinting||key('ShiftLeft')||key('ShiftRight')||Math.hypot(left.x,left.y)>.96),side:clip(sx,-1,1),fwd:clip(sz,-1,1),fire:isFiring,tap,off,up}
    tap=false;oneShots={}
-   return {input,x:aimX,y:aimY,laser,sniper,mag,focal}
+   return {input,live,x:aimX,y:aimY,laser,sniper,mag,focal}
  }
  function radar(g,p,units,patrol){
    const city=mapOf(g)
@@ -297,7 +350,9 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  let lastRadar=-100
  const caption=$('.tip')
- function update(g,p,units,text,shop,patrol){
+ function update(g,p,units,text,shop,patrol,latency){
+  if(online)set($('.ping'),latency+' ms')
+  if(live)set($('.utilities span'),p.flight>g.t?p.wing.battery+'%':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Ready')
   const target=patrol?.target,task=$('.task-target')
   task.hidden=!target||!!shop
   if(target){
@@ -343,18 +398,19 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    $('.boss-bar').classList.toggle('alarm',['slam','charge'].includes(boss.action))
   }
   set($('#wave'),patrol?'Patrol':online?Math.max(0,Math.ceil((g.length-g.t)/1000))+'s':g.titan?'Titan Hunt':g.type==='practice'?'Practice':'Wave '+g.wave)
-  set($('.points'),patrol?patrol.count+' / '+patrol.total:online?g.scores[p.team]+'  /  '+(g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==p.team)):g.scores[1-p.team]):p.score.toLocaleString()+' PTS')
-  set($('.health span'),g.type==='practice'?'∞':p.hp+' / '+p.max)
-  $('.health i').style.width=100*p.hp/p.max+'%'
+  set($('.points'),patrol?patrol.count+' / '+patrol.total:online?g.scores[p.team]+'  /  '+(p.ring||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==p.team)):g.scores[1-p.team]):p.score.toLocaleString()+' PTS')
+  set($('.health span'),g.type==='practice'?'∞':online?p.hp+' HP · '+p.armor+' AP':p.hp+' / '+p.max)
+  $('.health i').style[live?'height':'width']=100*p.hp/p.max+'%'
   set($('.ammo span'),p.charge?'Reload':' '+p.ammo+' / '+def.capacity)
-  $('.ammo i').style.width=(p.charge?clip(1-(p.charge-g.t)/rechargeOf(p),0,1):p.ammo/def.capacity)*100+'%'
+  if(live)$('.charge').style.setProperty('--segment',100/Math.max(1,p.ammo)+'%')
+  $('.ammo i').style[live?'height':'width']=(p.charge?clip(1-(p.charge-g.t)/rechargeOf(p),0,1):p.ammo/def.capacity)*100+'%'
   $('.ammo').classList.toggle('low',p.ammo<=def.capacity*.22)
   const active=p.flight>g.t
   set($('#deploy small'),active?Math.ceil((p.flight-g.t)/1000)+'s':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Drone')
   $('#deploy').setAttribute('aria-pressed',active)
   $('#deploy').classList.toggle('cooling',!active&&p.ready>g.t)
   set(caption,text)
-  if(g.t-lastRadar>=56||g.t===0){radar(g,p,units,patrol);lastRadar=g.t}
+  if(!live&&(g.t-lastRadar>=56||g.t===0)){radar(g,p,units,patrol);lastRadar=g.t}
  }
  return {read,resize,clear,update,buzz,gyroScale:pref.gyro/100,
    equip(next,data){gun=next;mods=data;sniper=false;laser=mods.laser;zoom=1;refresh()},

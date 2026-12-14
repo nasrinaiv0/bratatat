@@ -14,7 +14,7 @@ export function planar(scene,renderer,quality,climate){
  }
  function capture(cam,t,y,objects){
    const level=quality.current.detail
-   if(level<3||!Number.isFinite(y)||cam.position.y<=y+.03){
+   if(quality.reflections===false||level<3||!Number.isFinite(y)||cam.position.y<=y+.03){
       if(size)reset()
       return
    }

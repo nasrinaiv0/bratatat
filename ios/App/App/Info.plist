@@ -49,8 +49,12 @@
 	<true/>
 	<key>UIRequiresFullScreen</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Verify that you are inside an approved Camera Party venue while you play. Your location is never shown to other players.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Speak with your team after joining voice and unmuting your microphone.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Use the rear camera in Camera Rush, or scan a room code in Camera Party. Video stays on this device.</string>
+	<string>Use the rear camera in Camera Rush, or track a venue marker in Camera Party. Video stays on this device.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Turn your phone to aim in camera modes. Motion is optional and stays on the device.</string>
 	<key>NSLocalNetworkUsageDescription</key>

@@ -1,10 +1,14 @@
+import {roomSession,scanRoom} from './src/ar/camera.js'
+import {cameraInvite,invitationCode} from './src/ar/invite.js'
+import {choice,codeForm,notice,lobbyView,drawInvite} from './src/ar/party-ui.js'
+import {session} from './src/ar/session.js'
 import {worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
 import './src/world/urban.css'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
 import './settings.css'
-import {native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
+import {servers,selectServer,endpoint,native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
 import {sign,modeSign,locationSign} from './emblems.js'
 import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
 import {motors} from './vehicles.js'
@@ -48,7 +52,7 @@ import {
 import { crest, finish as colorFinish } from './finishes.js'
 import {allowTilt} from './tilt.js'
 import { spin } from './view3d.js'
-import {encodeMods,stats,tierOf,speedOf,droneBay,dronePower} from './rules.js'
+import {encodeMods,stats,tierOf,speedOf,droneBay,roles} from './rules.js'
 import {connect} from './network.js'
 import { arena } from './arena.js'
 const $ = (s) => document.querySelector(s),
@@ -61,6 +65,8 @@ const icon = (shape, size = 22) => {
   svg.setAttribute('stroke-width', 2.4)
   return svg.outerHTML
 }
+const progress=readSave()||{}
+const firstCamera=matchMedia('(pointer: coarse)').matches&&!Object.keys(progress).length
 const state = {
   graphics:'Auto',fps:60,adaptive:true,showFps:false,
   coins: 1250,
@@ -69,8 +75,8 @@ const state = {
   best: 0,
   wins: 0,
   owned: [0, 1, 2, 3, 4, 5, 6],
-  gun: 0,
-  reserve: 5,
+  gun: firstCamera?299:0,
+  reserve: firstCamera?0:5,
   scene: 0,
   volume: 72,
   sound: true,
@@ -79,7 +85,7 @@ const state = {
   gyro:true,field:'palma',hero:0,operators:{},thirdPerson:false,sensitivity:100,
   mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:true,vibration:true,
   name:'Cat '+(1000+Math.floor(Math.random()*9000)),
-  ...readSave(),
+  ...progress,
 }
 // New players and previous saves both receive all seven unpainted models.
 for(let id=294;id<=300;id++)if(!state.owned.includes(id))state.owned.push(id)
@@ -266,7 +272,7 @@ function badge(n) {
 }
 const coin = sign('coin',25)
 let page = 'Play',
-  mode = 0,
+  mode = firstCamera?4:0,
   cat = 'All',
   quality = 'All',
   onlyOwned = false,
@@ -274,12 +280,12 @@ let page = 'Play',
   match = null,
   round = null,
   modal = '',
-  cameraStream = null,
+  tracker=null,cameraStream = null,
   gyroAllowed=false,
   requestId = 0
 let pilotPreview=false
 const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid','City Patrol']
-const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2v2 / 10v10','Solo • Camera','Local • Camera','Titan Protocol','Co-op • Online','Solo • Explore']
+const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2v2 / 10v10','Solo • Camera','Rooms • 2–6','Titan Protocol','Co-op • Online','Solo • Explore']
 const online=()=>[1,3,5,7].includes(mode)
 let stopSpin=null,stopShop=null
 function openShop(visit){
@@ -472,7 +478,7 @@ function close() {
   if (['paused','leave','terminal','environment'].includes(modal)) {
     round?.resume()
   }
-  if (modal === 'queue'||modal==='room') disconnect()
+  if (['queue','room','marker','scan'].includes(modal)){requestId++;disconnect();stopCamera();if(!stopSpin)render()}
   if (modal === 'camera') requestId++
   modal = ''
   dialog.close()
@@ -533,9 +539,9 @@ function inspect(id,custom=false) {
 }
 function drones(){
  pop('drones','Drone bay',`<div class="fleet">${droneBay.map(({name,cost,color},i)=>`<button class="option drone-row ${state.drone===i?'on':''}" data-a="drone:${i}" style="--d:${color}">
- ${icon(Drone,31)}<div><strong>${name} <em>${tiers[i]}</em></strong><small>${dronePower(i)} damage • ${54+i*5} HP</small></div>
+ ${icon(Drone,31)}<div><strong>${name} <em>${roles[i]}</em></strong><small>${['Pulse escort','Extended scan','Shield pulses','Heal & revive','Ammo resupply','Heavy pulses'][i]} • 150 HP</small></div>
  ${state.drone===i?icon(Check):state.ownedDrones.includes(i)?'Equip':coin+' '+cost}</button>`).join('')}</div>
- <p>Deploy for a 5-second team scan. Your drone flies for 9.5 seconds, fires at rivals and can dodge incoming shots. Ready again after 26 seconds.</p>`)
+ <p>Deploy for a team scan. Flights last up to 9.5 seconds. Tap again to recall. Low battery triggers automatic return.</p>`)
 }
 function disconnect() {
  const previous=match
@@ -543,6 +549,9 @@ function disconnect() {
  previous?.close()
 }
 function stopCamera() {
+  endScan()
+  roomCamera?.stop();roomCamera=null;preparing=false;latestRoom=null
+  tracker?.stop();tracker=null
   cameraStream?.getTracks().forEach((t) => t.stop())
   cameraStream = null
 }
@@ -572,15 +581,145 @@ function onlineAvailable(){
  if(!navigator.onLine){failed('Reconnect to play online.');return false}
  return true
 }
+let stopScan,roomCamera,latestRoom,preparing=false,hasVenues=false
+function endScan(){
+ stopScan?.();stopScan=null
+}
+function cameraMenu(room=''){
+ endScan()
+ if(!onlineAvailable())return
+ const alias=$('#pilot-name')
+ if(alias){
+  state.name=alias.value.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,14)||state.name
+  save()
+ }
+ pop('cameraMenu',room?'Private invitation':'Camera Party',room?codeForm(room):choice(icon))
+ if(room)bindCode()
+}
+function bindCode(){
+ const input=$('#camera-code')
+ input.oninput=()=>input.value=input.value.toUpperCase().replace(/[^A-Z2-9]/g,'')
+ input.onkeydown=e=>{if(e.key==='Enter')cameraAction('join')}
+}
+function showCameraRoom(data){
+ latestRoom=data
+ const timer=Math.ceil((data.autoStart??-1000)/1000)
+ const key=JSON.stringify([data.room,data.roster,data.owner,data.venueReady,timer,preparing])
+ if(modal==='room'&&roomDetail===key)return
+ roomCode=data.room;roomDetail=key
+ pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues))
+ const canvas=$('.cam-invite canvas')
+ if(canvas)drawInvite(canvas,publicOrigin,data.room).catch(()=>{canvas.hidden=true;toast('Share the room code instead.')})
+}
+async function cameraAction(op){
+ if(op==='scan'){
+  if(!isSecureContext||!navigator.mediaDevices?.getUserMedia){cameraAction('code');toast('Camera unavailable. Enter the room code.');return}
+  pop('scan','Scan room QR',`<section class="cam-reader"><video autoplay playsinline muted></video><div>
+    <p role="status">Center the host’s QR code. Video stays on this device.</p>
+    <button class="secondary wide" data-a="camera:code">Enter room code</button>
+    <button class="secondary wide" data-a="party-menu">Back</button></div></section>`)
+  stopScan=scanRoom($('.cam-reader video'),publicOrigin,cameraMenu,msg=>{
+   if(modal==='scan')$('.cam-reader p').textContent=msg
+  })
+  return
+ }
+ if(op==='code'){
+  endScan();pop('cameraMenu','Enter room code',codeForm());bindCode();return
+ }
+ if(op==='public'){
+  pop('cameraMenu','Public room',`<section class="cam-menu">
+   <p>Join up to five other players at your venue. A 10-second countdown begins when two people are ready. Aim at the floating rings.</p>
+   <p>${notice}</p><button class="primary wide" data-a="camera:quick">Agree & join public room</button>
+   <button class="secondary wide" data-a="party-menu">Back</button></section>`)
+  return
+ }
+ const room=op==='join'?$('#camera-code').value.trim().toUpperCase():undefined
+ if(op==='join'&&!/^[A-Z2-9]{5}$/.test(room))return toast('Enter a five-character room code')
+ if(native&&!import.meta.env.VITE_GAME_SERVER&&!servers.some(s=>s.origin===publicOrigin))return failed('This build needs a configured camera room service.')
+ const needsCamera=op==='quick'||op==='ready'
+ if(needsCamera&&(!window.isSecureContext||!navigator.geolocation||!navigator.mediaDevices?.getUserMedia))return failed('Use HTTPS and enable camera and location permissions.')
+ if(op==='ready'&&(!roomCamera||preparing))return
+ const id=++requestId
+ const permission=needsCamera&&state.gyro?allowTilt():false
+ if(op!=='ready'){
+  stopPreview()
+  pop('queue',op==='quick'?'Public room':'Private room','<p>Connecting to Camera Party…</p><button class="secondary wide" data-a="close">Cancel</button>')
+  try{
+   const response=await fetch(endpoint('/api/transport'),{cache:'no-store',signal:AbortSignal.timeout(5000)})
+   const details=response.ok&&await response.json()
+   if(id!==requestId)return
+   if(!details.camera)return failed('This service does not support camera rooms.')
+   hasVenues=details.venues
+  }catch{if(id===requestId)failed('Could not reach the camera room service.');return}
+  roomCamera=roomSession(failed)
+  if(!needsCamera)return beginMatch(op,room,1,'camera')
+ }
+ if(!hasVenues)return failed('This server needs an approved venue for camera play.')
+ preparing=true
+ if(op==='ready')showCameraRoom(latestRoom)
+ else dialog.querySelector('p').textContent='Checking camera and location…'
+ gyroAllowed=await permission
+ if(id!==requestId)return
+ roomCamera.prepare(stream=>{
+  if(id!==requestId)return
+  cameraStream=stream
+  if(op==='quick')beginMatch(op,undefined,1,'camera')
+  else match.action('ready')
+ })
+}
+function partyMenu(code=''){
+ if(!onlineAvailable())return
+ pop('party','Tag duel',`<div class="network-form">
+ <p>Use a matched pair of venue tags. Each player holds one upright beside them. Face each other from stationary spots and keep the other tag visible. Only the tag scores hits. Never play near traffic or bystanders.</p>
+ <p>Each match uses the rear camera and sends your current location to the server to check venue access. Fixes are discarded after each check. Video stays here. Leaving stops both sensors.</p>
+ <button class="primary wide" data-a="party:quick">Agree & find a nearby rival</button>
+ <button class="secondary wide" data-a="party:create">Agree & create private duel</button>
+ <div class="join-line"><input id="party-code" aria-label="Camera room code" value="${code}" maxlength="5" placeholder="CODE"><button class="primary" data-a="party:join">Agree & join</button></div></div>`)
+}
+async function startParty(op){
+ const code=op==='join'?$('#party-code').value.trim().toUpperCase():undefined
+ if(op==='join'&&!/^[A-Z2-9]{5}$/.test(code))return toast('Enter a five-character room code')
+ if(native&&!import.meta.env.VITE_GAME_SERVER&&!servers.some(s=>s.origin===publicOrigin))return failed('This native build needs a configured venue service.')
+ if(!window.isSecureContext||!navigator.geolocation||!navigator.mediaDevices?.getUserMedia)return failed('This device needs HTTPS, camera and location access.')
+ const id=++requestId
+ const permission=state.gyro?allowTilt():false
+ stopPreview()
+ pop('marker','Scan their tag','<video muted autoplay playsinline class="marker-preview"></video><p>Hold the phone landscape. Keep the other player’s QR tag in view while location is verified.</p>')
+ try{
+  const info=await fetch(endpoint('/api/transport'),{cache:'no-store',signal:AbortSignal.timeout(5000)})
+  const available=info.ok&&(await info.json()).party
+  if(id!==requestId)return
+  if(!available)return failed('This server has no approved Camera Party venues.')
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+  if(id!==requestId){stream.getTracks().forEach(t=>t.stop());return}
+  cameraStream=stream
+  const video=$('.marker-preview')
+  video.srcObject=stream
+  let timer
+  try{
+   await Promise.race([video.play(),new Promise((_,reject)=>{timer=setTimeout(reject,10000)})])
+  }finally{clearTimeout(timer)}
+  gyroAllowed=await permission
+  if(id!==requestId)return
+  stream.getVideoTracks()[0].onended=()=>{if(id===requestId)failed('Camera access lost.')}
+  tracker=session(video,()=>beginMatch(op,code,1,'party'),failed)
+ }catch{if(id===requestId)failed('Venue service or rear camera unavailable.')}
+}
 function friends(code=''){
  if(!onlineAvailable())return
  pop('online','Play online',`<div class="network-form">
+ ${servers.length?`<label class="alias">Region <select id="server-region"><option disabled value="">Default host</option>${servers.map(s=>`<option ${s.origin===publicOrigin?'selected':''}>${s.name}</option>`).join('')}</select></label>`:''}
  <label class="alias">Pilot name <input id="pilot-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
  <button class="option" data-a="quick">${icon(Swords,27)}<div><strong>Online Duel</strong><small>Find a live rival • 60s ranked</small></div></button>
+ <button class="option" data-a="party-menu">${icon(Camera,27)}<div><strong>Camera Party</strong><small>Create room • Scan QR • Public room</small></div></button>
+ <button class="option" data-a="raid">${icon(Bot,27)}<div><strong>Boss Raid</strong><small>Four allies against Colossus</small></div></button>
+ <button class="option" data-a="five">${icon(UsersRound,27)}<div><strong>Create 5v5 room</strong><small>Ten pilots • 90s</small></div></button>
  <button class="option" data-a="large-room">${icon(UsersRound,27)}<div><strong>10v10 battlefield</strong><small>20 seats • ${field()?.area||'Bucana Bridge'} • 90s</small></div></button>
  <button class="option" data-a="create">${icon(UsersRound,27)}<div><strong>Create 2v2 room</strong><small>Up to four pilots • 90s team match</small></div></button>
+ <div class="room-actions"><button class="secondary" data-a="free">Free-for-all</button><button class="secondary" data-a="capture">Capture flag</button><button class="secondary" data-a="domination">Domination</button></div>
  <div class="join-line"><input aria-label="Room code" id="join-code" maxlength="5" placeholder="ROOM CODE" autocapitalize="characters" spellcheck="false" autocomplete="off" value="${code}"><button class="primary" data-a="join">Join</button></div>
  </div>`)
+ if($('#server-region'))$('#server-region').onchange=e=>selectServer(e.target.value)
  $('#pilot-name').value=state.name
  $('#join-code').onkeydown=e=>{if(e.key==='Enter')act('join')}
  $('#join-code').oninput=e=>e.target.value=e.target.value.replace(/[^A-Za-z2-9]/g,'').toUpperCase()
@@ -591,17 +730,26 @@ function showRoom(data){
  const key=JSON.stringify([room,seat,owner,roster])
  if(modal==='room'&&key===roomDetail)return
  roomDetail=key;roomCode=room
+ if(['raid','free','party'].includes(data.mode)){
+  const party=data.mode==='party'
+  pop('room',party?'Camera Party':data.mode==='raid'?'Boss Raid':'Free-for-all',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
+  ${roster.map(m=>'<div class="pilot">'+m.name+'</div>').join('')}
+  <p>${party?'Keep their tag in view. Starts when your rival joins.':owner?'CPU pilots fill empty seats.':'Waiting for the host.'}</p>
+  ${owner&&!party?'<button class="primary wide" data-a="begin">Start match</button>':''}`)
+  if(party&&tracker){dialog.append(tracker.video);tracker.video.play().catch(()=>failed('Camera unavailable.'))}
+  return
+ }
  const team=(id,title)=>`<div><h3>${title} · ${roster.filter(m=>m.team===id).length}/${teamSize}</h3>${Array.from({length:teamSize},(_,i)=>id+2*i).map(n=>{
   const member=roster.find(m=>m.id===n)
   return `<div class="pilot ${n===seat?'self':''}">${member?member.name+(n===seat?' • You':''):'Open seat'}</div>`
  }).join('')}</div>`
  const canSwitch=roster.filter(m=>m.team!==seat%2).length<teamSize
- pop('room',teamSize===10?'10v10 battlefield':'Squad room',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
+ pop('room',data.mode==='capture'?'Capture the flag':data.mode==='domination'?'Domination':teamSize+'v'+teamSize+' battlefield',`<button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,18)} Copy invite</button>
  <div class="teams ${teamSize===10?'large-squad':''}">${team(0,'Cyan')+team(1,'Coral')}</div>
  <p>${owner?'Start when ready. CPU pilots take open seats.':'Waiting for the host to start.'}</p>
  <div class="room-actions">${canSwitch?'<button class="secondary wide" data-a="switch">Switch team</button>':''}${owner?'<button class="primary wide" data-a="begin">Start match</button>':''}</div>`)
 }
-function beginMatch(op,room,teamSize=2){
+function beginMatch(op,room,teamSize=2,kind='squad'){
  if(!onlineAvailable())return
  const alias=$('#pilot-name')
  if(alias){
@@ -609,31 +757,44 @@ function beginMatch(op,room,teamSize=2){
    save()
  }
  if(op==='join'&&!/^[A-Z2-9]{5}$/.test(room))return toast('Enter a five-character room code')
- if(location.hash.startsWith('#join='))history.replaceState(null,'',location.pathname+location.search)
- mode=op==='quick'?1:3
+ if(/^#(join|party|camera)=/.test(location.hash))history.replaceState(null,'',location.pathname+location.search)
+ mode=['camera','party'].includes(kind)?5:kind==='raid'?7:op==='quick'?1:3
  if(match||round)home()
- else render()
+ else if(!tracker&&!roomCamera)render()
  pop('queue',op==='quick'?'Finding rival':'Connecting',`<div class="radar">${icon(Radio,45)}</div>
  <strong>${op==='quick'?'Online Duel • '+state.rating+' MMR':'Squad Battle'}</strong>
  <p>${op==='quick'?'Waiting for another player. Most eliminations in 60 seconds wins.':'Opening your squad room…'}</p><button class="secondary wide" data-a="close">Cancel</button>`,false)
  const mods=loadout(collection[state.gun])
- const payload={op,room,teamSize,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
- match=connect(payload,()=>round?.packet(),data=>{
+ if(tracker){
+   dialog.append(tracker.video)
+   tracker.video.play().catch(()=>{})
+   dialog.querySelector('p').textContent='Keep their tag in view.'
+   dialog.querySelector('strong').textContent='Camera Party'
+ }
+ if(roomCamera){
+  dialog.querySelector('h2').textContent=op==='quick'?'Public room':'Private room'
+  dialog.querySelector('strong').textContent='Camera Party'
+  dialog.querySelector('p').textContent='Joining the lobby…'
+ }
+ const payload={mode:kind,consent:!!tracker||!!roomCamera,op,room,teamSize,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
+ match=connect(payload,()=>round?.packet(),(data,auth)=>{
   if(data.game){
+    if(data.mode==='raid')mode=7
     if(round)round.receive(data)
-    else launch(data)
-  }else if(!data.quick)showRoom(data)
- },failed)
+    else launch(data,auth)
+  }else if(roomCamera)showCameraRoom(data)
+  else if(!data.quick)showRoom(data)
+ },failed,tracker||roomCamera)
 }
 async function invite(){
  const url=new URL(publicOrigin)
- url.hash='join='+roomCode
- try{await navigator.clipboard.writeText(url.href);toast('Invite link copied')}
+ url.hash=(tracker?'party=':'join=')+roomCode
+ try{await navigator.clipboard.writeText(roomCamera?cameraInvite(publicOrigin,roomCode):url.href);toast('Invite link copied')}
  catch{toast('Share room code '+roomCode)}
 }
 
 async function start() {
-  if(online())return mode===1?beginMatch('quick'):friends()
+  if(online())return mode===5?cameraMenu():mode===7?beginMatch('create',undefined,2,'raid'):mode===1?beginMatch('quick'):friends()
   if(round||cameraStream||match)home()
   if(modal)close()
   gyroAllowed=false
@@ -643,7 +804,7 @@ async function start() {
     pop(
       'camera',
       'Camera mode',
-      '<p>Allow the camera to play over your surroundings. Enable motion to aim by turning your phone.</p><button class="secondary wide" data-a="city">Use selected arena</button>',
+      '<p>Play seated, facing a clear space away from roads and bystanders. Turn the phone or swipe to aim. Video stays on your device.</p><button class="secondary wide" data-a="city">Use selected arena</button>',
     )
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -657,17 +818,18 @@ async function start() {
       gyroAllowed=await permission
       if(id!==requestId){stream.getTracks().forEach(t=>t.stop());return}
       cameraStream = stream
+      stream.getVideoTracks()[0].onended=()=>{if(id===requestId){home();toast('Camera disconnected.')}}
     } catch {
       if (id !== requestId) return
     }
     dialog.close()
     modal = ''
     if(!cameraStream){mode=0;toast('Camera unavailable • Using selected arena')}
-    else if(state.gyro&&!gyroAllowed)toast('Phone aim unavailable • Use the right stick')
+    else if(state.gyro&&!gyroAllowed)toast('Phone aim unavailable • Swipe to look')
   }
   launch()
 }
-function launch(info = {}) {
+function launch(info = {},auth) {
   stopPreview()
   dialog.close()
   modal = ''
@@ -675,8 +837,8 @@ function launch(info = {}) {
   const gun=collection[state.gun]
   setPlaying(true,state.sound)
   round = arena({
-    mode,info,gun,mods:loadout(gun),state,
-    stream: cameraStream,gyroAllowed,
+    mode,info,auth,gun,mods:loadout(gun),state,
+    stream: cameraStream,gyroAllowed,tracker,roomCamera,
     district:mode===4||mode===5?'':(field()?.id||(mode===6?'bucana':'')),look:chosen(),getGun:id=>collection[id],loadout,
     location: locations[online()?4:state.scene],
     cue,tone,finish,pause,openShop,stamp,
@@ -689,7 +851,7 @@ function pause() {
   pop(
     online() ? 'leave' : 'paused',
     online() ? 'Leave match?' : 'Paused',
-    `<p>${online() ? mode===1?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':'Left stick to move. Right stick to look. Tap or hold Fire. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
+    `<p>${online() ? roomCamera?'Leaving removes your ring. The round continues if at least two players remain.':[1,5].includes(mode)?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':mode===4?'Turn or swipe to center a virtual drone. Tap AIM to zoom. Hold FIRE to shoot. Open the drone menu for utilities.':'Left stick to move. Right stick to look. Tap or hold Fire. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
   )
 }
 function finish({
@@ -773,6 +935,12 @@ function act(action) {
       break
     }
     case 'friends':friends();break
+    case 'party-menu':cameraMenu();break
+    case 'camera':cameraAction(value);break
+    case 'tag-duel':partyMenu();break
+    case 'party':startParty(value);break
+    case 'five':beginMatch('create',undefined,5);break
+    case 'raid':case 'free':case 'capture':case 'domination':beginMatch('create',undefined,2,a);break
     case 'large-room':beginMatch('create',undefined,10);break
     case 'quick':
     case 'create':beginMatch(a);break
@@ -876,7 +1044,7 @@ function act(action) {
       pop(
         'help',
         'How to play',
-        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Press Fire, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>In City Patrol, follow the radar to all four terminals and a rooftop. Tap Open or press I by the console inside each store. Press G to ride, T to fly, X to switch weapons, F to jump, B to crouch and Shift to sprint.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. Survival never uses phone motion.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
+        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Press Fire, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>In City Patrol, follow the radar to all four terminals and a rooftop. Tap Open or press I by the console inside each store. Press G to ride, T to fly, X to switch weapons, F to jump, B to crouch and Shift to sprint.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. For multiplayer, choose Online → Camera Party. Create a room, scan a host’s QR code, or join a public room. Turn or swipe to aim at other players’ virtual rings.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
       )
       break
     case 'sound':
@@ -921,7 +1089,7 @@ function act(action) {
         'modes',
         'Game mode',
         '<div class="modes-grid">'+modes.map((name,i)=>
-         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 or 10v10 with friends','Turn your phone to aim','Local Wi-Fi • QR pairing','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
+         `<button class="option mode ${mode===i?'on':''}" data-a="mode:${i}">${icon([Crosshair,Swords,Shield,UsersRound,Camera,ScanFace,Bot,Radio,MapPinned][i],24)}<div><strong>${name}</strong><small>${['Endless drone waves','60-second ranked match','Unlimited shields','2v2 or 10v10 with friends','Turn your phone to aim','QR invites or public room','Offline • Colossus','4 pilots • Colossus','Shops, rooftops & traffic'][i]}</small></div>${mode===i?icon(Check,17):''}</button>`).join('')+'</div>'
       )
       break
     case 'mode':
@@ -983,11 +1151,12 @@ window.addEventListener('keydown', (e) => {
     act(e.key === 'ArrowLeft' ? 'prev' : 'next')
 })
 window.addEventListener('pagehide', () => {
-  if (round || cameraStream || match) home()
+  if (round || cameraStream || match || stopScan || roomCamera) home()
   requestId++
 })
 platformEvents({
  background(){
+   if(tracker||roomCamera||stopScan||modal==='queue'||modal==='marker'){home();return}
    if(round&&!modal)pause()
    cameraStream?.getTracks().forEach(t=>t.enabled=false)
  },
@@ -1011,6 +1180,14 @@ $('#particles').innerHTML = Array.from(
 ).join('')
 render()
 const invitation=location.hash.match(/^#join=([A-Z2-9]{5})$/i)
+const partyInvitation=location.hash.match(/^#party=([A-Z2-9]{5})$/i)
+const cameraInvitation=invitationCode(location.href,publicOrigin)
+if(cameraInvitation)cameraMenu(cameraInvitation)
+window.addEventListener('hashchange',()=>{
+ const code=invitationCode(location.href,publicOrigin)
+ if(code&&!round&&!match&&!roomCamera&&!cameraStream&&!tracker&&!modal)cameraMenu(code)
+})
+if(partyInvitation)partyMenu(partyInvitation[1].toUpperCase())
 if(invitation)friends(invitation[1].toUpperCase())
 if (
   !native && !window.brAssets &&

@@ -146,7 +146,7 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
  function cast(tier){
    if(level===tier)return
    level=tier
-   const enabled=tier>=1
+   const enabled=tier>=1&&quality.shadows!==false
    renderer.shadowMap.enabled=enabled
    renderer.shadowMap.type=T.PCFShadowMap
    key.castShadow=enabled
