@@ -2,7 +2,16 @@
 // Save the baseline under artifacts/before before running the new captures.
 import {readFile,writeFile} from 'node:fs/promises'
 import sharp from 'sharp'
+import {existsSync} from 'node:fs'
+const closeups=[
+ ['prism-grove-rain','Ninth Grove · Rain and foliage'],
+ ['prism-auto-golden','BGC · Vehicle bodywork'],
+ ['palma-signal-night','Davao · Night signals'],
+ ['palma-garden-day','Palma Market · Palm and planters'],
+ ['prism-grove-day','Ninth Grove · Street trees']
+]
 const views=[
+ ...closeups.filter(([key])=>['before','visual'].every(folder=>existsSync('artifacts/'+folder+'/'+key+'-000.png'))),
  ['prism-skyline-golden','Ninth Grove · Golden hour'],
  ['palma-corner-day','Palma Market · Day'],
  ['prism-arcade-night','BGC storefront · Night'],

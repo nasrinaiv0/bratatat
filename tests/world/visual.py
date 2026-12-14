@@ -16,11 +16,11 @@ with sync_playwright() as p:
         t.set_default_timeout(120000)
         t.on('pageerror',lambda e:(errors.append(str(e)),print('error',e,flush=True)))
         t.on('console',lambda m:errors.append((m.location,m.text[:1400])) if m.type=='error' else None)
-        t.goto(f'{url}/tests/world/lighting.html?city={city}&view={view}&weather={weather}&quality={quality}'+('&titan' if view=='boss' else ''))
+        t.goto(f'{url}/tests/world/lighting.html?city={city}&view={view}&weather={weather}&quality={quality}'+('&titan' if view in ('boss','approach','low') else '&battle=destroyed' if view in ('front','conflict') else ''))
         t.wait_for_function('window.loaded===true',timeout=95000)
         assert not errors,errors
         base=directory/scene.replace(':','-')
-        start=3100 if view=='boss' else 500
+        start=3100 if view in ('boss','approach','low') else 500
         times=[start,start+712] if not os.environ.get('FRAMES') else [start+i*1000/24 for i in range(int(os.environ['FRAMES']))]
         stats=[]
         for i,time in enumerate(times):

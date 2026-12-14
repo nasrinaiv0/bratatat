@@ -1,3 +1,4 @@
+import {advanceFront,cloudField} from './clouds.js'
 import * as T from 'three'
 import {sunAt,phaseAt,saturation} from './solar.js'
 
@@ -44,17 +45,10 @@ function skyDome(u){
   }`,
   fragmentShader:`varying vec3 ray;
    uniform vec3 sun,top,horizon,beam;
-   uniform float time,coverage,night,wind;
+   uniform float time,night,wind;
    uniform sampler2D mist;
    float sampleSky(vec2 p) {return texture2D(mist,p/128.).x;}
-   float layer(vec2 p) {
-    mat2 rot=mat2(1.76,-1.06,1.06,1.76);
-    float n=.51*sampleSky(p);p=rot*p;
-    n+=.26*sampleSky(p);p=rot*p;
-    n+=.13*sampleSky(p);p=rot*p;
-    n+=.067*sampleSky(p);p=rot*p;
-    return n+.033*sampleSky(p);
-   }
+   ${cloudField}
    void main(){
     vec3 d=normalize(ray);
     float alt=max(d.y,0.);
@@ -70,19 +64,34 @@ function skyDome(u){
       color+=night*stars*min(1.,alt*2.)*vec3(.5,.67,.81);
     }
     if(d.y>.009){
-      vec2 p=d.xz/(alt+.084)*3.1+vec2(.017,.009)*time*(1.+wind*4.);
-      float cloud=layer(p);
-      float a=smoothstep(.62-coverage*.57,.85-coverage*.6,cloud)*smoothstep(.008,.14,alt);
-      float shade=clamp(.47+3.*(cloud-layer(p+sun.xz*.28)),.0,1.);
-      vec3 cloudCol=mix(mix(horizon*.52,top*1.2,.4),mix(vec3(.98),beam,.65),shade);
-      color=mix(color,cloudCol*(1.-night*.84)+beam*pow(alignment,11.)*(1.-night)*.46,a);
+      vec2 p=bankPoint(cameraPosition,d);
+      float density=bankDensity(mist,p,true);
+      float a=bankAlpha(density,alt);
+      float shade=clamp(.47+3.*(density-bankDensity(mist,p+sun.xz*.28,false)),.0,1.);
+      vec3 base=mix(horizon*.52,top*1.2,.4);
+      vec3 bright=mix(vec3(.98),beam,.65);
+      vec3 cloudCol=mix(base,bright,shade);
+      if(cloudTier>=3.){
+        // Integrate light through the bank toward the sun. The short path
+        // gives bright rims and a darker floor without a 3D density volume.
+        vec2 stepUV=sun.xz*.125/max(.35,sun.y);
+        float optical=0.;
+        for(int k=1;k<=4;k++){
+          float layer=bankDensity(mist,p+stepUV*float(k),false);
+          optical+=max(0.,layer-.59+cloudCover*.44-float(k)*.018);
+        }
+        float transmit=exp(-2.25*optical);
+        float scatter=(.18+.74*pow(alignment,10.))*transmit;
+        cloudCol=mix(base*.82,bright,.19+.29*shade+.49*transmit)+beam*scatter;
+      }
+      color=mix(color,cloudCol*(1.-night*.84)+beam*pow(alignment,11.)*(1.-night)*.35,a);
     }
     gl_FragColor=vec4(color,1.);
     #include <colorspace_fragment>
    }`
  })
  const dome=new T.Mesh(new T.SphereGeometry(620,36,18),surface)
- dome.frustumCulled=false;dome.renderOrder=-80
+ dome.frustumCulled=false;dome.renderOrder=100
  return dome
 }
 function drops(simple){
@@ -118,7 +127,8 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
  const u={
   sun:{value:new T.Vector3()},top:{value:new T.Color()},horizon:{value:new T.Color()},
   beam:{value:new T.Color()},mist:{value:noise()},night:{value:0},
-  time:{value:0},coverage:{value:0},rainfall:{value:0},wet:{value:0},wind:{value:0}
+  frontOffset:{value:new T.Vector2()},cloudTier:{value:0},cloudCover:{value:0},
+  time:{value:0},rainfall:{value:0},wet:{value:0},wind:{value:0}
  }
  const sky=skyDome(u)
  const {rain,clock,wind}=drops(quality.economical)
@@ -182,7 +192,9 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    u.wet.value=time<0?rainfall:saturation(u.wet.value,rainfall,dt*.001)
    u.rainfall.value=rainfall
    u.wind.value=wind.value=.088+mix('wind')*.912+rainfall*.14
-   u.night.value=night;u.coverage.value=mix('clouds')
+   u.night.value=night;u.cloudCover.value=mix('clouds')
+   u.cloudTier.value=level
+   advanceFront(u.frontOffset,dt*.001,u.wind.value)
    u.time.value=t*.001
    tint(u.top.value,'sky');tint(u.horizon.value,'haze');tint(key.color,'sun')
    u.beam.value.copy(key.color)

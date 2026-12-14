@@ -125,3 +125,36 @@ test('All twenty neighbourhood layouts have deterministic terrain dressing and s
    }
  }
 })
+
+test('District markings share the triangulated road plane after compression',async()=>{
+ for(const city of ['davao','bgc']){
+   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+   // This geometry regression needs no image decoder in Node. The browser
+   // suite separately exercises decoding of every embedded image.
+   const data=await readFile(new URL('../../public/world/'+city+'/streets.glb',import.meta.url))
+   const length=data.readUInt32LE(12)
+   const doc=JSON.parse(data.subarray(20,20+length))
+   doc.materials=doc.materials.map(({name})=>({name}))
+   const geometryOnly=Buffer.from(data)
+   geometryOnly.fill(32,20,20+length)
+   geometryOnly.write(JSON.stringify(doc),20,length)
+   const {scene}=await loader.parseAsync(geometryOnly.buffer.slice(geometryOnly.byteOffset,geometryOnly.byteOffset+geometryOnly.length),'')
+   scene.updateMatrixWorld(true)
+   let min=Infinity,max=-Infinity,paint=0,tar=0
+   scene.traverse(n=>{
+     if(!n.isMesh||n.material.name!=='Asphalt')return
+     const road=unpack(n)
+     const {position,color}=road.attributes
+     for(let i=0;i<position.count;i++){
+       const y=position.getY(i)
+       min=Math.min(min,y);max=Math.max(max,y)
+       if(color.getY(i)>.34)paint++
+       else tar++
+     }
+     road.dispose()
+   })
+   release(scene)
+   assert.ok(paint>100&&tar>100,city+' inlay '+paint+'/'+tar)
+   assert.ok(max-min<.005,city+' elevation spread '+(max-min))
+ }
+})

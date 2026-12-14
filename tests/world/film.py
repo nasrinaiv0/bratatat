@@ -3,11 +3,18 @@ from pathlib import Path
 import base64,os,shutil,subprocess,json
 from playwright.sync_api import sync_playwright
 
-folder=Path('artifacts/film')
+walls=os.getenv('WALLS')=='1'
+battle=os.getenv('BATTLE')=='1'
+folder=Path('artifacts/battle' if battle else 'artifacts/night-drive' if walls else 'artifacts/film')
 folder.mkdir(parents=True,exist_ok=True)
 url=os.environ.get('VITE_URL','http://127.0.0.1:5191')
-shots=[('palma','corner','day'),('prism','skyline','golden'),('prism','arcade','night'),
-       ('bucana','spans','golden'),('prism','street','rain'),('palma','boss','downpour')]
+shots=[('palma','frontage','day'),('prism','grove','rain'),('prism','auto','golden'),
+       ('palma','signal','night'),('prism','skyline','golden'),
+       ('bucana','spans','golden'),('palma','boss','downpour')]
+if battle:
+    shots=[('palma','approach','golden'),('prism','conflict','rain'),('prism','boss','storm')]
+elif walls:
+    shots=[('prism','wrap','night'),('prism','boulevard','rain'),('prism','transit','day')]
 frames=int(os.environ.get('FRAMES','72'))
 width=int(os.environ.get('SIZE','768'))
 sequence=[]
@@ -25,21 +32,30 @@ with sync_playwright() as p:
         t.on('pageerror',lambda e:errors.append(str(e)))
         t.on('console',lambda m:errors.append(m.text[:500]) if m.type=='error' else None)
         t.set_default_timeout(120000)
-        t.goto(f'{url}/tests/world/lighting.html?city={city}&view={view}&weather={lighting}&quality=High'+('&titan' if view=='boss' else ''))
+        titan=view in ('approach','boss')
+        flags='&titan' if titan else '&battle=destroyed' if battle else ''
+        t.goto(f'{url}/tests/world/lighting.html?city={city}&view={view}&weather={lighting}&quality=High&capture'+flags)
         t.wait_for_function('window.loaded===true')
+        if city=='prism':
+            t.wait_for_function('window.film?.readyState>=2')
         stats=[]
-        initial=2150 if view=='boss' else 1050
+        initial=2460 if titan and battle else 2150 if titan else 1050
         t.evaluate('shot(425)')
         prev=None
         for k in range(frames):
+            if city=='prism':
+                t.evaluate('n=>seekFilm(n)',(.36+len(sequence)*2+k/24)%8)
             dest=Path(str(prefix)+f'-{k:04}.png')
             data,png=t.evaluate("""([time,f])=>[shot(time,undefined,f),document.querySelector('canvas').toDataURL('image/png').split(',')[1]]""",[initial+k*1000/24,k/(frames-1)])
             assert not errors,errors
+            if city=='prism':
+                assert data['film']==1 and data['screens']==6
             assert png!=prev,'Frame did not advance'
             prev=png
             dest.write_bytes(base64.b64decode(png))
             stats.append(data)
-        if view=='boss':assert stats[-1]['stats']['titan']>0
+        if titan:assert any(frame['stats']['titan']>0 for frame in stats)
+        if battle:assert all(frame['stage']==('combat' if titan else 'destroyed') for frame in stats)
         if city!='bucana':assert min(s['layers'] for s in stats)>=6
         t.evaluate('end()')
         t.close()

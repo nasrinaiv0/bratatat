@@ -1,3 +1,4 @@
+import {cloudField} from './clouds.js'
 import * as T from 'three'
 import {projectWater} from './planar.js'
 
@@ -60,6 +61,7 @@ const fragment=`
  uniform vec4 wakes[8];
  uniform sampler2D mist;
  ${projectWater}
+ ${cloudField}
  ${rainGLSL}
  vec2 rippleNoise(vec2 p){
     vec2 d=vec2(.0023,0.);
@@ -116,7 +118,9 @@ const fragment=`
     float f=f0+(1.-f0)*pow(1.-clamp(dot(-ray,n),0.,1.),5.);
     float sunL=max(dot(reflected,sun),0.);
     vec3 env=mix(horizon,top,smoothstep(0.,.78,reflected.y));
-    float cloud=texture2D(mist,reflected.xz*.14/(.14+abs(reflected.y))+.0006*time).r;
+    float cloud=cloudTier>=2.?bankMask(mist,waterPoint,reflected):
+        texture2D(mist,bankPoint(waterPoint,reflected)/128.).r;
+    float transmission=cloudTransmission(mist,waterPoint,sun,night);
     env=mix(env,horizon,.37*cloud);
     env=planarColor(env,waterPoint,.112*grad*closeUp);
     vec2 bottom=p+refracted.xz*depth/max(.2,-refracted.y);
@@ -135,9 +139,9 @@ const fragment=`
     #endif
     vec3 trans=exp(-extinction*max(.02,depth)/max(.17,-refracted.y));
     vec3 water=mix(inscatter,bed,trans)*(.78+.32*sun.y)*(1.-.82*night);
-    vec3 color=mix(water,env,min(1.,f));
+    vec3 color=mix(water*transmission,env,min(1.,f));
     float highlight=pow(sunL,mix(810.,176.,min(1.,wind)))*3.3;
-    color+=beam*highlight*(1.-.89*night)*(1.-rainfall*.92);
+    color+=beam*highlight*transmission*(1.-.89*night)*(1.-rainfall*.92);
     float bubbles=texture2D(mist,p*.152+grad*.18+time*.009).r;
     color=mix(color,vec3(.76,.856,.83)*(1.-.74*night),clamp(foam*(.44+bubbles),0.,1.));
     gl_FragColor=vec4(mix(color,horizon,smoothstep(86.,380.,dist)),1.);

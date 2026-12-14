@@ -1,3 +1,4 @@
+import {cloudField} from './clouds.js'
 // Architectural glass and wall relief. World-space metres keep the size of
 // floors, panes and weather streaks independent of the exported mesh bounds.
 export const facadeGLSL=`
@@ -59,13 +60,15 @@ export function plasterFinish(material,climate,rich){
  const u=climate.u
  material.customProgramCacheKey=()=>rich?'facade-cast':'facade-simple'
  material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{rainfilm:u.wet,grit:u.mist,cloudTime:u.time,overcast:u.coverage})
+    Object.assign(s.uniforms,{rainfilm:u.wet,grit:u.mist,frontOffset:u.frontOffset,cloudTier:u.cloudTier,cloudCover:u.cloudCover,sunVector:u.sun,nightShade:u.night})
     s.vertexShader='varying vec3 masonry;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       masonry=(modelMatrix*vec4(transformed,1.)).xyz;`)
     s.fragmentShader=`varying vec3 masonry;
     uniform sampler2D grit;
-    uniform float rainfilm,cloudTime,overcast;
+    uniform float rainfilm,nightShade;
+    uniform vec3 sunVector;
+    ${cloudField}
     `+s.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 oriented=normalize(inverseTransformDirection(normal,viewMatrix));
       float vertical=1.-smoothstep(.21,.71,abs(oriented.y));
@@ -81,8 +84,8 @@ export function plasterFinish(material,climate,rich){
       float joint=smoothstep(.478,.498,max(seam.x,seam.y));
       float closeUp=1.-smoothstep(13.,39.,distance(cameraPosition,masonry));
       shade*=1.-vertical*(.12*dirt+.075*joint*closeUp+.067*(1.-grain)*closeUp);
-      float cover=texture2D(grit,masonry.xz*.00076+cloudTime*vec2(.00031,.00016)).r;
-      shade*=1.-.17*overcast*smoothstep(.37,.85,cover);
+      float visibility=cloudTransmission(grit,masonry,sunVector,nightShade);
+      outgoingLight-=(1.-visibility)*(reflectedLight.directDiffuse+reflectedLight.directSpecular);
 `:''}
       outgoingLight*=shade*(1.-rainfilm*(.109+.164*(1.-vertical)));
       outgoingLight=mix(outgoingLight,outgoingLight*vec3(.58,.73,.52),nearGround*vertical*moss*.67);

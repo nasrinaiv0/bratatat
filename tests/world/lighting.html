@@ -20,13 +20,29 @@ document.body.append(gl.domElement)
 scene.add(new T.HemisphereLight(),new T.DirectionalLight(),new T.DirectionalLight(),new T.DirectionalLight())
 const city=districts[id],prefs={motion:true,weather:params.get('weather')||'local'}
 const boss=params.has('titan')
-const g=createGame(boss?'hunt':'patrol',undefined,id)
+const g=createGame(boss?'hunt':'patrol',undefined,id,{stage:params.get('battle')||'auto'})
 const render=city.urban?urbanModel(city,scene,gl,quality,prefs,base=>({base,skin:0})):cityModel(city,scene,quality,gl,prefs)
 const robot=boss?titanModel(false):null
 if(boss)scene.add(robot)
 const [x,z]=city.urban?.water[0]||[0,0]
 const [parkX,parkZ]=city.urban?.docks[0]||[0,0]
 const views={
+ front:[[-3.84,.02,18.1],[8.74,2.67,-18]],
+ conflict:[[-2.3,.12,19.06],[-11,3.90,-25.1]],
+ approach:[[4.15,.32,9.6],[-2,2.81,-8.4]],
+ low:[[-4.9,-.71,7.12],[.54,1.51,-5.34]],
+ banyan:[[-12.03,1.167,-4.13],[-13.31,2.626,-9.4]],
+ leaves:[[8.03,1.744,-12.91],[9.41,2.536,-17.9]],
+ tree:[[11.63,1.691,-4.7],[13.25,3.256,-9.91]],
+ wrap:[[-9.7,1.02,6.82],[-19.45,7.96,-13.34]],
+ transit:[[7.11,.451,-3.23],[22.91,7.65,11.72]],
+ boulevard:[[32.65,2.09,5.22],[42.61,10.1,-10.52]],
+ screens:[[-4.5,.83,5.87],[-20.4,7.01,-12.9]],
+ billboard:[[-11.7,2.19,4.5],[-22.11,8.83,-12.13]],
+ junction:[[.25,.04,15.66],[.05,.87,-15.2]],
+ crossing:[[3.32,-.02,14.51],[2.24,-1.71,9.92]],
+ paint:[[1.25,-.07,19.11],[1.52,-1.69,15.92]],
+ showroom:[[parkX-3.23,-.89,-parkZ+3.89],[parkX,-.971,-parkZ]],
  curb:[[17.9,-.43,-5.09],[13.38,-.532,-11.5]],
  garden:[[24.17,-.43,-6.124],[27.45,-.96,-11.1]],
  grove:[[-15.5,.21,-3.71],[-21.66,1.16,-10.46]],
@@ -48,6 +64,10 @@ const views={
 }
 const view=params.get('view')||'basin'
 const [a,b]=views[view]
+if(params.has('capture')&&render.screens?.film)render.screens.film.video.addEventListener('play',e=>e.target.pause())
+if(!city.urban && city.city==='bgc'){
+  for(const v of [a,b]){v[0]+=city.x;v[2]-=city.z}
+}
 function draw(t,weather=prefs.weather,travel=0){
  prefs.weather=weather
  while(g.t<t&&!g.over)step(g,Math.min(16,t-g.t))
@@ -70,11 +90,23 @@ function draw(t,weather=prefs.weather,travel=0){
  gl.clear()
  gl.render(scene,cam)
  const u=render.climate.u
- return {t:g.t,reflectionFrames:render.mirror?.frames,wet:u.wet.value,rain:u.rainfall.value,
+ return {t:g.t,stage:g.flow?.stage,titan:!!robot,film:render.screens?.film?.amount.value,screens:render.screens?.panels.filter(s=>s.model).length||0,reflectionFrames:render.mirror?.frames,wet:u.wet.value,rain:u.rainfall.value,
     shaders:gl.info.programs.length,geo:gl.info.memory.geometries,textures:gl.info.memory.textures,
     layers:render.stream?.layers,stats:render.effects?.stats,triangles:gl.info.render.triangles}
 }
 window.shot=draw
+window.film=render.screens?.film?.video
+window.seekFilm=async time=>{
+ const v=window.film
+ if(!v)return
+ v.pause()
+ if(Math.abs(v.currentTime-time)<.001&&v.readyState>=2)return
+ await new Promise((resolve,reject)=>{
+   v.addEventListener('seeked',resolve,{once:true})
+   v.addEventListener('error',reject,{once:true})
+   v.currentTime=time%v.duration
+ })
+}
 window.end=()=>{render.dispose();release(scene);gl.renderLists.dispose();return {...gl.info.memory}}
 // Exercise repeated scene changes against one persistent WebGL context.
 window.revisit=async names=>{
@@ -102,6 +134,7 @@ window.revisit=async names=>{
  return records
 }
 async function waitForStream(stage){
+ await stage.screens?.ready
  const start=performance.now()
  while(stage.stream&&(!stage.stream.idle||(!quality.economical&&!stage.lighting.ready))){
     if(performance.now()-start>25000)throw Error('District assets timed out')

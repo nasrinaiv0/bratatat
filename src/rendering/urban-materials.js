@@ -1,3 +1,4 @@
+import {cloudField} from './clouds.js'
 import {abrasion} from './paint.js'
 import {facadeGLSL,plasterFinish} from './facades.js'
 import {projectWater} from './planar.js'
@@ -13,6 +14,7 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
   const sea=water||glass
   Object.assign(shader.uniforms,{
     ...lighting.uniforms,...mirror.uniforms,rainfall:u.rainfall,
+    frontOffset:u.frontOffset,cloudTier:u.cloudTier,cloudCover:u.cloudCover,
     skyTop:u.top,skyLow:u.horizon,skySun:u.sun,skyBeam:u.beam,
     wetAmount:u.wet,cloudMap:u.mist,urbanTime:u.time,nightAmount:u.night
   })
@@ -22,6 +24,7 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
   `)
   shader.fragmentShader=`
    ${!glass&&!water?abrasion:''}
+   ${cloudField}
    varying vec3 zonePosition;
    uniform vec3 skyTop,skyLow,skySun,skyBeam;
    uniform sampler2D cloudMap;
@@ -59,9 +62,12 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
     float sunlit=max(0.,dot(r,skySun));
     vec3 world=mix(skyLow,skyTop,smoothstep(.02,.65,r.y));
     float fresnel=pow(1.-max(.0,dot(n,-v)),3.);
-    float cloud=texture2D(cloudMap,r.xz*.17/(.12+abs(r.y))+urbanTime*.0003).r;
+    float cloud=cloudTier>=2.?bankMask(cloudMap,zonePosition,r):
+        texture2D(cloudMap,bankPoint(zonePosition,r)/128.).r;
+    float transmittance=cloudTransmission(cloudMap,zonePosition,skySun,nightAmount);
+    outgoingLight-=(1.-transmittance)*(reflectedLight.directDiffuse+reflectedLight.directSpecular);
     world=mix(world,skyLow,cloud*.38);
-    world+=skyBeam*pow(sunlit,86.)*.67;
+    world+=skyBeam*pow(sunlit,86.)*.67*transmittance;
     float a=atan(r.z,r.x)+dot(zonePosition,vec3(.017,.005,.012));
     float strip=floor(a*5.)/5.;
     float height=texture2D(cloudMap,vec2(strip*.31,.15)).x*.5;
@@ -101,12 +107,19 @@ function reflections(material,u,glass,water,lighting,rich,mirror){
       ${rich?`
         if(wetAmount>.08){
           vec2 smear=n.xz*.084+vec2(.007,.014)*(fine-.5);
-          world=planarColor(world,zonePosition,smear);
+          vec3 reflectedScene=planarColor(world,zonePosition,smear);
+          if(cloudTier>=3.&&mirrorStrength>.1){
+            // Thin films scatter the image more than deeper still puddles.
+            vec2 spread=vec2(.0007,.003+.016*(1.-poolArea)+.003*rainfall);
+            reflectedScene=.5*reflectedScene+.25*(
+              planarColor(world,zonePosition,smear-spread)+planarColor(world,zonePosition,smear+spread));
+          }
+          world=reflectedScene;
         }
       `:''}
       outgoingLight*=1.-wetAmount*(.39+.26*poolArea);
       outgoingLight+=world*(.011+fresnel*.019+wetAmount*(.056+fresnel*.78)*poolArea);
-      outgoingLight+=vec3(.24,.26,.28)*pow(sunlit,135.)*poolArea*.38;
+      outgoingLight+=vec3(.24,.26,.28)*pow(sunlit,135.)*poolArea*.38*transmittance;
     `}
     #include <opaque_fragment>
   `)

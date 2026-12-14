@@ -1,3 +1,4 @@
+import {lightTitan} from './src/rendering/titan-light.js'
 import * as T from 'three'
 import {batch,half,sides} from './shapes.js'
 const dark='#1b213b',metal='#4e5775',orange='#ec5b19',shell='#d1deea',iron='#2f3650',light='!#ff6524',hot='!#ffda62'
@@ -82,9 +83,11 @@ export function titanModel(simple=false){
   })
   arm.position.set(2*s,.415,0);arm.rotation.z=s*.157;root.add(arm);arms.push(arm)
  }
+ const swing=lightTitan(root,core,simple)
  root.userData.animate=(boss,t,motion)=>{
   const a=boss.action,ramp=Math.min(1,(t-boss.actionStart)/Math.max(1,boss.next-boss.actionStart))
   const stride=motion&&a==='stalk'?Math.sin(t*Math.PI/(785-boss.phase*58)):0
+  swing.value=.376*stride
   const rise=a==='slam'?Math.sin(Math.min(ramp*1.17,1.57)):a==='charge'?.62:0
   const bend=a==='exposed'?.22:a==='intro'?(1-ramp)*.67:0
   chest.rotation.x=bend
