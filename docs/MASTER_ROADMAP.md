@@ -2,6 +2,12 @@
 
 Last checked 14 December 2026. Development continues on [draft PR 2](https://github.com/nasrinaiv0/bratatat/pull/2), branch `codex/character-roster-360`. The first playable 3D slice is **Tidebreak**, a solo mission on a small tropical coast. The 21 entries in the lobby have distinct viewer models. Only Volt has a playable humanoid rig.
 
+## Integration status
+
+The draft started from `5036c0c`. While it was in development, [PR 3](https://github.com/nasrinaiv0/bratatat/pull/3) and [PR 4](https://github.com/nasrinaiv0/bratatat/pull/4) landed on `main`. A read-only merge check against `2ac16e6` found conflicts in 12 files, including the lobby, movement, server, dependency lock and tests. This branch's [mission replay](../art/validation/Mission.mp4) and measurements apply only to the draft.
+
+Before merging, preserve Titan Protocol's city battles, native clients, reticle changes and multiplayer server while integrating the 3D lobby and coastal mission. Recheck the standalone build, both test suites and shared save data after reconciling the two app versions.
+
 ## Repository audit
 
 At base `5036c0c` the application used Vite, JavaScript modules, HTML and CSS for a touch-first arcade game. `main.js` owns navigation, local saves, loadouts, rank, selection, round lifetime and optional camera consent. `arena.js` draws first-person encounters on a 2D canvas. `audio.js` synthesizes sounds. WebP scenery and sprite sheets live in `public/`. There was no general-purpose 3D world, Blender character pipeline or bone animation library. The initial draft added the Three.js turntable. `cache.js` writes the offline service worker, `offline.js` embeds a standalone game, and `server.js` serves static files and an in-memory WebSocket match queue. The package lock fixes JS versions. Use Node 24 and `npm ci`.

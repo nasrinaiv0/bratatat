@@ -31,9 +31,9 @@ Choose **Tidebreak** on the mode card, use **Tidebreak 3D** in the desktop lobby
 
 On touchscreens, drag the left pad to move, drag the view to look around, and use the action buttons. The largest stick deflections sprint. **Settings → Tidebreak controls** adjusts sensitivity, field of view, action keys and gestures. Assigning an occupied slot swaps the two entries. Six presets range from Low to Cinematic. Choose a preset before entering the mission. The 3D scene needs WebGL 2. The original modes remain available if 3D cannot start.
 
-[Gameplay capture](art/validation/Tidebreak.mp4) · [Editable Volt master](art/Volt.blend) · [Game asset](public/volt.glb) · [Blender build](tools/blender/README.md) · [Project status](docs/MASTER_ROADMAP.md) · [Checks](docs/TEST_RESULTS.md) · [Measurements](docs/PERFORMANCE_REPORT.md) · [Limitations](docs/KNOWN_LIMITATIONS.md)
+[Complete mission](art/validation/Mission.mp4) · [Movement and controls](art/validation/Tidebreak.mp4) · [Editable Volt master](art/Volt.blend) · [Game asset](public/volt.glb) · [Blender build](tools/blender/README.md) · [Project status](docs/MASTER_ROADMAP.md) · [Checks](docs/TEST_RESULTS.md) · [Measurements](docs/PERFORMANCE_REPORT.md) · [Limitations](docs/KNOWN_LIMITATIONS.md)
 
-The capture plays actual browser frames at a fixed simulation rate of eight frames per second. Wall-clock performance is measured separately.
+Both captures play actual browser frames at a fixed simulation rate of eight frames per second. Wall-clock performance is measured separately.
 
 ## Character lobby
 
