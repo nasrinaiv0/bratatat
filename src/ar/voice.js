@@ -34,7 +34,17 @@ export function voicePanel(root,info,auth){
  root.append(box)
  const button=(parent,name,click)=>{
   const b=document.createElement('button')
-  b.textContent=name;b.onclick=click;parent.append(b);return b
+  // Keep release-to-confirm for voice, block and report. Secondary
+  // contacts have no synthetic click while another finger is walking.
+  b.textContent=name
+  b.onpointerup=e=>{
+   if(e.pointerType!=='touch'||e.isPrimary||b.disabled)return
+   const target=document.elementFromPoint(e.clientX,e.clientY)
+   if(b.contains(target))b.click()
+  }
+  b.onclick=click
+  parent.append(b)
+  return b
  }
  const toggle=button(box,'Team audio',()=>{menu.hidden=!menu.hidden})
  box.append(menu)

@@ -68,7 +68,7 @@ export function controlsPanel(dialog,state,save,pop,guns,tab=0){
     ${slider('gyro','Phone motion · Camera only',pref.gyro,25,180)}
   </div>`,
   `<div>
-    ${toggle('swipe','Swipe to look',pref.swipe,'Drag open space to turn.')}
+    ${toggle('swipe','Swipe to look',pref.swipe,'Drag open space or the fire button to turn.')}
     ${toggle('assist','Aim slowdown',pref.assist,'Casual modes only.')}
     ${toggle('auto','Auto fire',pref.auto,'Offline drones and Titan Hunt.')}
   </div><div>

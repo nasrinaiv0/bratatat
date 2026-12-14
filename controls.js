@@ -1,3 +1,4 @@
+import { bindAction } from './src/input/action.js'
 import {focalPixels,screenRay} from './src/physics/reticle.js'
 import {shields} from './src/shops/terminal.js'
 import {cityTitle} from './src/missions/scenario.js'
@@ -65,7 +66,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  const map=$('.map'),ctx=map.getContext('2d')
  let magnification=1,W,H,aimX,aimY,mouse=false,held=false,zoom=1,sniper=false,laser=mods.laser
- const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Set()
+ const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Map()
  const controller=new AbortController(),options={signal:controller.signal}
  const on=(node,type,fn)=>node.addEventListener(type,fn,options)
  const set=(el,v)=>{if(el.textContent!==String(v))el.textContent=v}
@@ -180,12 +181,32 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   if(e.pointerId===overlay.activeTouch){held=false;overlay.activeTouch=null}
  })
  for(const btn of root.querySelectorAll('#shoot,#shoot2')){
+   on(btn,'click',e=>{if(!e.detail&&!e.pointerType)tap=true})
    on(btn,'pointerdown',e=>{
-     e.preventDefault();btn.setPointerCapture(e.pointerId);press.add(e.pointerId);tap=true;mouse=false
+     if(e.button!==0)return
+     e.preventDefault()
+     btn.setPointerCapture(e.pointerId)
+     press.set(e.pointerId,{button:btn,...local(e)})
+     btn.classList.add('held')
+     tap=true;mouse=false
    })
-   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(btn,ev,e=>press.delete(e.pointerId))
+   // One thumb can steer a burst while the other stays on MOVE.
+   on(btn,'pointermove',e=>{
+     const finger=press.get(e.pointerId)
+     if(!finger||!pref.swipe||live||e.pointerType==='mouse')return
+     const pos=local(e)
+     if(!finger.drag&&Math.hypot(pos.x-finger.x,pos.y-finger.y)<4)return
+     swipeX+=pos.x-finger.x;swipeY+=pos.y-finger.y
+     Object.assign(finger,pos,{drag:true})
+     mouse=false
+   })
+   for(const ev of ['pointerup','pointercancel','lostpointercapture'])on(btn,ev,e=>{
+     if(!press.delete(e.pointerId))return
+     if(!Array.from(press.values()).some(finger=>finger.button===btn))btn.classList.remove('held')
+   })
  }
  function clear(){
+   for(const {button} of press.values())button.classList.remove('held')
    touch=null;swipeX=swipeY=0;oneShots={};left.reset();right.reset();keys.clear();press.clear();held=false;tap=false;overlay.activeTouch=null
  }
  function refresh(){
@@ -197,7 +218,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    root.classList.toggle('tools-open',open)
    utilities?.setAttribute('aria-expanded',String(open))
  }
- if(live)on(utilities,'click',()=>menu(!root.classList.contains('tools-open')))
+ const pressAction=(el,fn)=>bindAction(el,fn,controller.signal)
+ if(live)pressAction(utilities,()=>menu(!root.classList.contains('tools-open')))
  function cmd(id){
    if(live){
     menu(false)
@@ -205,14 +227,14 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    }
    if(id==='deploy')return doDeploy()
    if(id==='sprint'){sprinting=!sprinting;$('#sprint').setAttribute('aria-pressed',sprinting);cue('tap');return}
-   if(id==='swap')sniper=false
+   if(id==='swap'){sniper=false;refresh()}
    if(id==='jump'||id==='crouch'||id==='ride'||id==='swap'){
      if(id==='ride'&&!game.district)return
      oneShots[id]=true
      if(id==='ride'){sniper=false;zoom=1;refresh()}
      cue('tap');return
    }
-   if(['view','flight','skill','interact'].includes(id))return doCommand(id)
+   if(['view','flight','skill','interact','center'].includes(id))return doCommand(id)
    if(id==='ammo')return doReload()
    if(id==='scope'){sniper=!sniper;mouse=false}
    if(id==='zoom')zoom=zoom===1?1.5:zoom===1.5?2:1
@@ -220,11 +242,15 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    refresh();cue('tap');buzz(12)
  }
  refresh()
- for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','interact'])if($('#'+id))on($('#'+id),'click',()=>cmd(id))
- on($('.ammo'),'click',doReload)
- on($('.hud .square'),'click',pause)
+ for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','interact','center']){
+   const button=$('#'+id)
+   if(button)pressAction(button,()=>cmd(id))
+ }
+ pressAction($('.ammo'),doReload)
+ pressAction($('#pause'),pause)
  on(root,'contextmenu',e=>{e.preventDefault();if(e.target===overlay)cmd('scope')})
  on(window,'blur',clear)
+ on(document,'visibilitychange',()=>{if(document.hidden)clear()})
  const actions={KeyX:'swap',KeyI:'interact',KeyR:'ammo',KeyQ:'deploy',KeyZ:'zoom',KeyL:'laser',KeyC:'scope',KeyE:'skill',KeyV:'view',KeyF:'jump',KeyB:'crouch',KeyT:'flight',KeyG:'ride'}
  on(window,'keydown',e=>{
   if(document.querySelector('dialog').open)return
@@ -253,7 +279,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    if(game.type==='party')dx=dy=swipeX=swipeY=0
    if(dx||dy)mouse=false
    const targetZoom=sniper?zoom*(mods.scope?2.5:2):zoom
-   magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/54)):targetZoom
+   magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/39)):targetZoom
    const mag=Math.abs(targetZoom-magnification)<.005?targetZoom:magnification
    if(mouse&&held&&aimX<.07*W)dx=-.74
    if(mouse&&held&&aimX>.93*W)dx=.74

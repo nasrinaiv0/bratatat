@@ -1,3 +1,4 @@
+import { bindAction } from '../src/input/action.js'
 import { ChevronsUp } from 'lucide'
 import { DUEL, flightPath, projectDrone as project, closestDrone } from '../duel.js'
 import { movementControls } from './movement.js'
@@ -371,8 +372,8 @@ export function arena({
     },
     opts,
   )
-  get('.square').onclick = pause
-  get('.ammo').onclick = reload
+  bindAction(get('.square'), pause, controller.signal)
+  bindAction(get('.ammo'), reload, controller.signal)
   function ring(x, y, r, color, width, part = 1) {
     c.beginPath()
     c.arc(x, y, r, -Math.PI / 2, (part * 2 - 0.5) * Math.PI)

@@ -41,6 +41,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   doCommand(id){
    if(!p.hp||paused||g.trip)return
    if(id==='interact')return interact()
+   if(id==='center'&&sensor){sensor.center(p);cue('tap');return}
    if(id==='view'&&!stream){
     thirdView=!thirdView
     cue('tap');hint(thirdView?'Third person':'First person',730);return
@@ -76,7 +77,6 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
  const voice=online&&auth?voicePanel(root,info,auth):null
  const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint,ui.gyroScale):null
  if(tracker)root.querySelector('#center').hidden=true
- if(sensor)root.querySelector('#center').onclick=()=>{sensor.center(p);cue('tap')}
  if(tracker)root.querySelector('video').replaceWith(tracker.video)
  const scene=root.querySelector('.scenery'),video=root.querySelector('video')
  scene.style.backgroundImage='url("'+asset(location[0])+'")'

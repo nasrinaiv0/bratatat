@@ -1,3 +1,4 @@
+import { bindAction } from '../src/input/action.js'
 import {
   PerspectiveCamera, Scene, WebGLRenderer, MathUtils,
 } from 'three'
@@ -53,7 +54,7 @@ function display(root, icon, pause, options) {
     <div class="guide"></div>
     <button class="link" data-key="KeyE" hidden>${icon(Radio,20)}<kbd>${bindings[0].slice(-1)}</kbd><span></span></button>`
   const get = s => root.querySelector(s)
-  get('.square').onclick = pause
+  bindAction(get('.square'), pause)
   const label = get('.mission strong'), count = get('.mission small span')
   const state = get('.readout b'), action = get('.link'), prompt = get('.link span')
   const bearing = get('.bearing'), arrow = get('.bearing svg'), distance = get('.bearing b')
@@ -160,10 +161,10 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
   const task = expedition(scene, water, coast, cue)
   const keys = controls(root, canvas, controller.signal, state)
   scene.add(model)
-  hud.condition.onclick = () => {
+  bindAction(hud.condition, () => {
     weather.mode = (weather.mode + 1) % conditions.length
     set(hud.condition.querySelector('span'), conditions[weather.mode])
-  }
+  }, controller.signal)
 
   let frame, previous, stopped = false, time = 0, accumulator = 0
   let scale = 1, count = 0, duration = 0
