@@ -20,7 +20,7 @@
   border-radius: 18px;
   padding: 12px 16px;
   color: var(--lime);
-  background: var(--reflection), #121332d4;
+  background: var(--control);
   box-shadow: var(--depth);
   text-transform: uppercase;
   z-index: 2;
@@ -38,7 +38,6 @@
 
 #game.tide {
   --edge: max(3vw, env(safe-area-inset-left), env(safe-area-inset-right), 14px);
-  --plate: #090f22be;
   background: #08192b;
 }
 #game.tide canvas {
@@ -57,7 +56,7 @@
 }
 .tide .mission > *,
 .tide :is(.bearing, .guide, .pad, .readout, .actions button) {
-  background: var(--reflection), var(--plate);
+  background: var(--hud);
   box-shadow: var(--depth);
   border-radius: 15px;
 }
@@ -147,7 +146,7 @@
     width: 41%;
     border-radius: 50%;
     aspect-ratio: 1;
-    background: #d5e6f4bb;
+    background: #d5e6f4;
   }
   .tide .pad:active i, .tide .actions button:active {
     background: var(--lime);
@@ -195,7 +194,7 @@
 .tide :is(.pulse-tools button, .triggers button, .vitals, .emotes button) {
   border-radius: 16px;
   padding: 10px 12px;
-  background: var(--reflection),var(--plate);
+  background: var(--hud);
   box-shadow: var(--depth);
   font: 800 13px 'Exo 2';
   min-height: 40px;

@@ -18,7 +18,7 @@
     display: grid;
     place-items: center;
     border-radius: 50%;
-    background: var(--reflection), #0e0e2699;
+    background: var(--hud);
     box-shadow: var(--depth);
     touch-action: none;
     -webkit-touch-callout: none;
@@ -33,7 +33,7 @@
     width: 42%;
     aspect-ratio: 1;
     border-radius: 50%;
-    background: var(--reflection), #f1f1ff88;
+    background: #d5e6f4;
     box-shadow: var(--depth);
   }
   #game .joystick:active i,

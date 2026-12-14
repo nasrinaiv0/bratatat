@@ -882,15 +882,3 @@ if (
   navigator.serviceWorker
     .register('/sw.js')
     .catch(() => toast('Offline cache unavailable'))
-
-// Move the specular highlight within the current control without updating the entire page.
-document.addEventListener('pointermove', (event) => {
-  if (round || !state.motion || event.pointerType !== 'mouse') return
-  const control = event.target.closest('button:not(.brand)')
-  if (!control) return
-  const box = control.getBoundingClientRect()
-  control.style.setProperty(
-    '--light',
-    (100 * (event.clientX - box.left)) / box.width + '%',
-  )
-})

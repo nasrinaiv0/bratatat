@@ -65,7 +65,7 @@ Run `python tests/rotation.py` to check the default hero, a full turn, mouse, to
 
 Run `python tests/mobile.py` to check a simulated camera, stream cleanup, settings, matchmaking cancellation, and hit targets across eight viewport sizes. This does not verify camera hardware or permissions on a physical phone. The standalone test supplies the downloaded HTML as the sole response while the browser is offline.
 
-Run `python tests/glass.py` to check for borderless buttons in desktop and phone layouts across the lobby, armory, ranks, dialogs, and game.
+Run `python tests/glass.py` to check for borderless buttons and gradient-free controls in the lobby, armory, ranks, dialogs, arcade and Tidebreak on desktop and phone layouts.
 
 ## Philippine arenas and sound
 
