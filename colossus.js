@@ -26,6 +26,9 @@ export function stomp(g,boss,event){
  const alive=g.players.filter(p=>p.hp>0)
  for(const p of alive){
    if(Math.hypot(boss.x-p.x,boss.z-p.z)>23||p.shield>g.t||p.lift>.36)continue
+   if(g.ar&&p.input.guard){
+     p.shield=g.t+850;event(g,'guard',{from:p.id});continue
+   }
    const dmg=g.length?26:1
    absorb(p,dmg,g.t);p.shield=g.t+650
    event(g,'wound',{to:p.id,dmg,from:boss.id})
@@ -52,7 +55,7 @@ export function titanStep(g,dt,pulse,event){
  boss.yaw=angle
  const active=boss.action==='stalk'
  if(active){
-  const amount=(d>10?1:d<7?-.78:.06)
+  const amount=g.ar?.floor?0:(d>10?1:d<7?-.78:.06)
   const dx=dt*(.00192+phase*.0005)*amount
   const x=boss.x+Math.sin(angle)*dx,z=boss.z+Math.cos(angle)*dx
   if(!blocked(mapOf(g),x,z,.96)){boss.x=x;boss.z=z}
@@ -74,7 +77,8 @@ export function titanStep(g,dt,pulse,event){
  }
  if(active){
    boss.attack++
-   boss.warning=boss.attack%2===0?'Jump the shockwave':'Dodge the volley'
+   boss.warning=g.ar?(boss.attack%2===0?'Hold AIM to guard':'Incoming pulse'):
+    boss.attack%2===0?'Jump the shockwave':'Dodge the volley'
    act(boss.attack%2===0?'slam':'charge',vulnerable?1800:1560-phase*125)
    event(g,'danger',{from:boss.id})
  }else if(boss.action==='charge'||boss.action==='slam'){

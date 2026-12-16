@@ -1,3 +1,5 @@
+import {setupBattle,stageEnemies,cameraDown,finishBattleTick,settleBattle} from './src/ar/battle.js'
+import {collectSupply} from './src/ar/supplies.js'
 import {at} from './src/physics/reticle.js'
 import {contact,absorb} from './src/physics/combat.js'
 import {setupDeck,objectives} from './src/missions/objectives.js'
@@ -93,7 +95,8 @@ export function createGame(type='solo',players=[createPilot(0,0)],district='',op
     if(type==='free')p.team=i
   })
  }
- if(type==='camera'){
+ if(type==='camera'&&options.playlist&&options.playlist!=='classic')setupBattle(game,options)
+ else if(type==='camera'){
   game.scan=players.map(()=>0);game.scores=players.map(()=>0)
   players.forEach((p,i)=>{
    Object.assign(p,{team:i,yaw:0,pitch:0,size:1,ring:true})
@@ -156,14 +159,19 @@ function land(g){
 }
 export function deploy(g,p){
  if(!living(p)||p.ready>g.t||g.over||inTransit(g))return false
- p.flight=g.t+flyLength;p.ready=g.t+linkOf(p.look);p.nextZap=g.t+380
+ const bonus=p.droneRank||0
+ p.endurance=flyLength+bonus*1500
+ p.flight=g.t+p.endurance
+ p.ready=g.t+(g.ar?.playlist==='support'?p.endurance+2600:linkOf(p.look))
+ p.nextZap=g.t+380
  const max=150
- p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,battery:100,ammo:p.drone===5?8:10,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
+ p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,battery:100,ammo:(p.drone===5?8:10)+bonus*2,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
  g.scan[p.team]=Math.max(g.scan[p.team],g.t+scanLength*(p.drone===1?1.8:1));event(g,'deploy',{from:p.id,team:p.team})
  return true
 }
 export function reload(g,p){
  if(inTransit(g)||!living(p)||p.charge||p.ammo===stats(p.gun).capacity)return
+ if(g.ar&&p.packs<=0&&g.ar.playlist!=='range')return
  p.charge=g.t+rechargeOf(p)
  event(g,'reload',{from:p.id})
 }
@@ -172,20 +180,23 @@ function hit(g,p,obj,dmg,auto,part,point,shot,bearing){
    event(g,'block',{from:p.id,to:obj.id,contact:point,shot,x:obj.x,y:obj.y,z:obj.z})
    return
  }
- const online=!!g.length&&!g.titan
+ const online=!!g.length&&!g.titan&&!g.ar?.coop
  if(!living(obj)||obj.shield>g.t)return
  if(obj.kind==='titan'){
   if(obj.action==='intro')return
   if(obj.exposed>g.t)dmg=Math.round(dmg*1.65)
  }
  if(!auto)dmg=Math.round(dmg*(part==='head'?1.5:part==='limb'?.72:1))
+ if(g.ar)dmg=Math.min(dmg,obj.hp+(obj.armor||0))
  const absorbed=absorb(obj,dmg,g.t)
  p.hits=(p.hits||0)+(auto?0:1)
  const effect={from:p.id,to:obj.id,contact:point,shot,bearing,x:obj.x,z:obj.z,y:obj.y,dmg,auto,part,absorbed,team:p.team}
  if(obj.hp>0){event(g,'hit',effect);return}
  if(obj.kind==='wing'){
    g.players[obj.id-50].flight=0
-   event(g,'burst',{...effect,points:0,kind:'wing'})
+   const points=g.ar?.playlist==='support'?75:0
+   if(points){p.score+=points;g.scores[p.team]+=points}
+   event(g,'burst',{...effect,points,kind:'wing'})
    return
  }
  p.kills++
@@ -205,11 +216,12 @@ function hit(g,p,obj,dmg,auto,part,point,shot,bearing){
  p.score+=points;if(!g.hill&&!g.flags)g.scores[p.team]+=points
  if(!online&&obj.kind==='medic')p.hp=Math.min(p.max,p.hp+(g.length?35:1))
  if(obj.kind==='titan'){g.over=true;g.victory=true}
- if(online){stopDriving(g,obj);obj.revive=g.t+2300;obj.flight=0;obj.charge=0;obj.input=readyInput()}
+ if(obj.core)cameraDown(g,obj)
+ else if(online){stopDriving(g,obj);obj.revive=g.t+2300;obj.flight=0;obj.charge=0;obj.input=readyInput()}
  event(g,'burst',{...effect,points,streak:p.streak,kind:obj.kind||'pilot'})
 }
 export function enemies(g,p){
- return g.length&&!g.titan?g.players.filter(o=>o.team!==p.team&&o.hp>0):g.drones.filter(living)
+ return g.length&&!g.titan&&!g.ar?.coop?g.players.filter(o=>o.team!==p.team&&o.hp>0):g.drones.filter(living)
 }
 // Fictional energy pulses. Use a swept segment so even a fast pulse cannot
 // jump over a target between two simulation ticks.
@@ -226,7 +238,7 @@ export function fire(g,p){
  p.nextShot=g.t+def.interval;p.ammo--;p.shots=(p.shots||0)+1
  const yaw=p.yaw+p.input.off,pitch=p.pitch+p.input.up
  const party=g.type==='party'
- const source=g.type==='camera'?{x:0,y:0,z:0}:party?{x:p.input.rayX,y:p.input.rayY,z:0}:p
+ const source=g.type==='camera'&&!g.ar?{x:0,y:0,z:0}:party?{x:p.input.rayX,y:p.input.rayY,z:0}:p
  pulse(g,source,p.id,party?0:yaw,party?0:pitch,speedOf(p.gun),def.damage,def.radius,'pulse',p.team)
  if(p.input.catchup){
    g.bolts.at(-1).catchup=p.input.catchup
@@ -255,7 +267,7 @@ function dodge(o,g,shot){
 function impacts(g,dt){
  const pilots=g.players.filter(living)
  const wings=pilots.filter(p=>p.flight>g.t).map(p=>p.wing)
- const targets=g.length&&!g.titan?[...pilots,...wings]:g.drones
+ const targets=g.length&&!g.titan&&!g.ar?.coop?[...pilots,...wings]:g.drones
  const keep=[]
  for(const shot of g.bolts){
    const incoming=shot.type==='enemy'
@@ -266,7 +278,7 @@ function impacts(g,dt){
    const dx=shot.vx*travel,dy=shot.vy*travel,dz=shot.vz*travel
    for(const obj of candidates){
     if(!incoming&&obj.team===shot.team||obj.hp<=0||incoming&&obj.shield>g.t)continue
-    if(obj.kind)dodge(obj,g,shot)
+    if(obj.kind&&!g.ar)dodge(obj,g,shot)
     const impact=contact(obj,shot,dx,dy,dz,g.t)
     if(impact.f>=nearest)continue
     // A large contact volume may protrude through cover even while the
@@ -291,7 +303,7 @@ function impacts(g,dt){
      if(g.type!=='practice'&&struck.shield<=g.t){
       absorb(struck,shot.damage,g.t)
       struck.shield=g.t+710
-      if(!struck.hp){if(!g.length)g.over=true;else struck.revive=g.t+4600}
+      if(!struck.hp){if(g.ar)cameraDown(g,struck);else if(!g.length)g.over=true;else struck.revive=g.t+4600}
      }
      event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage,bearing})
     }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',part,at(shot,dx,dy,dz,nearest),shot.id,bearing)
@@ -314,12 +326,17 @@ function evade(o,now){
 function follow(p,g,dt){
  const wing=p.wing,k=evade(wing,g.t)
  const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw)
- wing.battery=Math.ceil(100*(p.flight-g.t)/flyLength)
+ wing.battery=Math.min(100,Math.ceil(100*(p.flight-g.t)/(p.endurance||flyLength)))
  const returning=wing.battery<=15||!wing.ammo
+ if(g.ar){
+   if(!wing.ammo)p.flight=Math.min(p.flight,g.t+850)
+   if(returning&&!wing.returning)event(g,'return',{from:p.id})
+   wing.returning=returning
+ }
  const side=returning?0:g.type==='party'?(p.team?3:-3):-2.55+(wing.dx||0)*k
  const front=returning?0:4.25+(wing.dz||0)*k
  const smooth=1-Math.exp(-dt/(wing.evade?49:150))
- const offset=g.type==='party'?.9:1
+ const offset=g.ar?.55:g.type==='party'?.9:1
  const x=wing.x+((p.x+(cos*side+sin*front)*offset)-wing.x)*smooth
  const z=wing.z+((p.z+(-sin*side+cos*front)*offset)-wing.z)*smooth
  const city=mapOf(g)
@@ -384,10 +401,13 @@ function updatePilot(g,p,dt){
  const online=!!g.length
  if(!living(p)){
   if(online&&p.revive&&g.t>=p.revive){
-   const fixed=p.ring||g.type==='party'||g.type==='free'||g.titan
+   const fixed=p.core||p.ring||g.type==='party'||g.type==='free'||g.titan
    const original=fixed?p:largeSquad(g)?assemblyPoint(g,p,g.players):spawnAt(mapOf(g),p.id,p.team)||createPilot(p.id,p.team,p.gun,p.drone)
    if(!original){p.revive=g.t+250;return}
    Object.assign(p,posture(),{y:0,x:original.x,z:original.z,yaw:original.yaw,pitch:0,hp:p.max,armor:p.maxArmor,ammo:stats(p.gun).capacity,revive:0,recon:0,shield:g.t+1400})
+   if(p.core){
+     p.y=p.home.y;p.packs=2;p.stowed=stats(p.reserve).capacity
+   }
    event(g,'respawn',{from:p.id})
   }
   return
@@ -403,9 +423,14 @@ function updatePilot(g,p,dt){
  if(input.jump)jump(p)
  if(input.crouch)crouch(p,g.t)
  input.jump=input.crouch=false
- if(!p.ring&&g.type!=='party')move(p,input,dt,mapOf(g),g.t,g)
+ if(!p.ring&&!p.core&&g.type!=='party')move(p,input,dt,mapOf(g),g.t,g)
+ }
+ if(g.ar&&Number.isInteger(input.collect)){
+  collectSupply(g,p,input.collect,event)
+  delete input.collect
  }
  if(p.charge&&g.t>=p.charge){
+  if(g.ar&&g.ar.playlist!=='range')p.packs=Math.max(0,p.packs-1)
   p.ammo=stats(p.gun).capacity;p.charge=0;event(g,'loaded',{from:p.id})
  }
  if(p.vehicle<0&&(input.fire||input.tap)){fire(g,p);input.tap=false}
@@ -426,14 +451,14 @@ function updatePilot(g,p,dt){
    return
   }
   // Camera companions may intercept virtual drones, never auto-fire at a player tag.
-  const candidates=p.ring||g.type==='party'?enemies(g,p).filter(o=>o.flight>g.t&&o.wing?.hp).map(o=>o.wing):enemies(g,p)
+  const candidates=p.ring||p.core&&!g.ar.coop||g.type==='party'?enemies(g,p).filter(o=>o.flight>g.t&&o.wing?.hp).map(o=>o.wing):enemies(g,p)
   const target=candidates.filter(o=>!hiddenByBlock(mapOf(g),p.wing,o)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
   if(target&&distance(p,target)<32){
    const w=p.wing,d=distance(w,target)
    const grade=p.drone
    w.ammo--
-   pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(grade),.23,'wing',p.team)
-   p.nextZap=g.t+860+grade*46
+   pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(grade)+(p.droneRank||0)*2,.23,'wing',p.team)
+   p.nextZap=g.t+860+grade*46-(p.droneRank||0)*65
   }
  }
 }
@@ -445,6 +470,7 @@ function advance(g,dt){
  }
  if(g.flow){changeStage(g,mapOf(g),stageFor(g));stepTraffic(g,mapOf(g))}
  const pilot=g.players[0]
+ if(g.ar)stageEnemies(g,dt,event,pulse)
  if(!g.length||g.titan){
   if(g.titan)titanStep(g,dt,pulse,event)
   const practice=g.type==='practice'
@@ -461,8 +487,9 @@ function advance(g,dt){
    if(blocked(mapOf(g),o.x,o.z,.65)){o.x=savedX;o.z=savedZ}
    o.y=Math.sin(age*4+o.id*2)*1.14+(o.id===100?0:1.1)
    if(o.strike&&g.t>=o.strike){
-    const dist=distance(o,pilot)
-    pulse(g,o,o.id,angle(o,pilot),Math.atan2(-o.y,dist),.007+Math.min(.003,g.wave*.0003),g.titan&&g.length?12:1,.14,'enemy',1)
+    const victim=g.ar?g.players.find(living)||pilot:pilot
+    const dist=distance(o,victim)
+    pulse(g,o,o.id,angle(o,victim),Math.atan2(victim.y-o.y,dist),.007+Math.min(.003,g.wave*.0003),g.titan&&g.length?12:1,.14,'enemy',1)
     o.strike=o.kind==='boss'&&age<.78?g.t+1870:0
    }
    if(age>=1&&o.hp>0){
@@ -477,6 +504,7 @@ function advance(g,dt){
  }
  for(const p of g.players)updatePilot(g,p,dt)
  impacts(g,dt)
+ if(g.ar)finishBattleTick(g,event)
  objectives(g,event)
  if(!g.length||g.titan){
   g.drones=g.drones.filter(living)
@@ -487,6 +515,7 @@ function advance(g,dt){
   }
  }
  if(g.length&&g.t>=g.length)g.over=true
+ if(g.over&&g.ar)settleBattle(g)
  while(g.events.length&&g.events[0].t<g.t-1400)g.events.shift()
 }
 export function step(g,dt){
