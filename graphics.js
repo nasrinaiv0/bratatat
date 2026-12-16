@@ -25,10 +25,11 @@ export function graphics(pref,device,hardware){
  const levels=presets.map(p=>({...p,aa:p.aa&&pref.aa!==false,particles:pref.particles===false?0:p.particles}))
  const scale=[.65,.8,1].includes(pref.resolution)?pref.resolution:1
  const select=fpsOptions.includes(pref.fps)?pref.fps:60
+ let cadence=select
  let last=0,deadline=0,sample=0,frames=0,tierIndex=base.detail,multiplier=1,stable=0,prev=0
  let refresh=0,intervals=0,fast=1000,display=120
  const ceiling=()=>device.thermal>=4||device.lowMemory?0:device.thermal>=3||device.batterySaver?1:device.thermal>=2?2:5
- const target=()=>Math.min(base.detail===0?30:select,display,device.batterySaver||device.thermal>=3?30:device.thermal>=2?45:120)
+ const target=()=>Math.min(base.detail===0?30:cadence,display,device.batterySaver||device.thermal>=3?30:device.thermal>=2?45:120)
  const syncTier=()=>{tierIndex=Math.min(tierIndex,base.detail,ceiling())}
  syncTier()
  return {
@@ -56,7 +57,7 @@ export function graphics(pref,device,hardware){
    deadline=deadline&&now-deadline<step?deadline+step:now+step
    return true
   },
-  reset(){sample=frames=deadline=last=refresh=prev=0;stable=0},
+  reset(){sample=frames=deadline=last=refresh=prev=intervals=0;stable=0;fast=1000},
   observe(now){
    const previous=tierIndex,scale=multiplier
    syncTier()
@@ -65,21 +66,31 @@ export function graphics(pref,device,hardware){
     last=now;frames++
     const elapsed=now-sample
     // Lower quality promptly. Require several good windows before raising it.
-    if(elapsed>=1200&&frames>=5){
+    const slow=elapsed>=460&&frames>=3&&frames*1000/elapsed<target()*.56
+    if(slow||elapsed>=1200&&frames>=5){
      const ratio=frames*1000/elapsed/target()
      prev=frames*1000/elapsed
      frames=0;sample=now
      if(pref.adaptive!==false){
       if(ratio<.82){
         stable=0
-        if(multiplier>.71)multiplier=Math.max(.7,multiplier-.15)
+        if(slow&&(tierIndex>0||multiplier>.7)){
+          tierIndex=Math.max(0,tierIndex-1)
+          multiplier=Math.min(multiplier,.7)
+        }else if(multiplier>.71)multiplier=Math.max(.7,multiplier-.15)
         else if(tierIndex>0)tierIndex--
-        else multiplier=.62
+        else {
+          // With detail exhausted, pace a sustainable 30 Hz presentation.
+          // Input, network updates and simulation time stay independent.
+          multiplier=.62
+          cadence=30
+        }
       }else if(ratio>.95){
         if(++stable>=4){
          stable=0
-         if(tierIndex<Math.min(ceiling(),base.detail))tierIndex++
-         else multiplier=Math.min(1,multiplier+.075)
+         if(multiplier<1)multiplier=Math.min(1,Math.round((multiplier+.075)*1000)/1000)
+         else if(cadence<select)cadence=select
+         else if(tierIndex<Math.min(ceiling(),base.detail))tierIndex++
         }
       }else stable=0
      }else tierIndex=Math.min(base.detail,ceiling())
@@ -89,4 +100,35 @@ export function graphics(pref,device,hardware){
   },
   get observed(){return Math.round(prev)}
  }
+}
+
+// Optional on-device frame timing. Keep one summary in RAM, with no frame
+// history, account data, coordinates, storage writes or network requests.
+export let lastPerformance
+export function clearPerformance(){lastPerformance=undefined}
+
+export function frameMeter(){
+ const histogram=new Uint32Array(1002)
+ let last,frames=0,total=0
+ function suspend(){last=undefined}
+ function sample(now){
+   if(last!==undefined&&now>last){
+     const ms=now-last
+     histogram[Math.min(1001,Math.round(ms))]++
+     total+=ms
+     frames++
+   }
+   last=now
+ }
+ function finish(canvas,quality){
+   if(!frames)return
+   let p95=0,remaining=Math.ceil(frames*.95)
+   while(remaining>histogram[p95])remaining-=histogram[p95++]
+   lastPerformance={
+     frames,seconds:Math.round(total/100)/10,
+     fps:Math.round(frames*10000/total)/10,p95,
+     preset:quality.current.name,width:canvas.width,height:canvas.height
+   }
+ }
+ return {sample,suspend,finish}
 }

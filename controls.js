@@ -61,7 +61,16 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  ${action('zoom','Zoom',ZoomIn,'1×')}
  ${action('laser','Laser',ScanLine,'Laser')}
  </div>`
- const $=s=>root.querySelector(s)
+ // Each arena owns its controls for the lifetime of this closure.
+ const nodes=new Map()
+ const $=s=>{
+   if(!nodes.has(s))nodes.set(s,root.querySelector(s))
+   return nodes.get(s)
+ }
+ const hide=(el,value)=>{if(el.hidden!==value)el.hidden=value}
+ const pressed=(el,value)=>{
+   if(el.getAttribute('aria-pressed')!==String(value))el.setAttribute('aria-pressed',value)
+ }
  if(live){
    const drawer=document.createElement('div')
    drawer.className='tool-drawer'
@@ -387,7 +396,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  const recon=$('.recon'),heading=$('.heading strong')
  const directions=['N','NE','E','SE','S','SW','W','NW']
- let lastRadar=-100,lastBearing=-1,lastRecon=-1
+ let lastRadar=-100,lastBearing=-1,lastRecon=-1,lastTint,lastAmmo
  const caption=$('.tip')
  function update(g,p,units,text,shop,patrol,latency){
   if(heading){
@@ -397,7 +406,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
       set(heading,directions[Math.round(bearing/45)%8]+'  '+String(bearing).padStart(3,'0')+'°')
     }
   }
-  if(!live&&lastRecon!==p.recon){
+  if(!live&&lastRecon!==(p.recon||0)){
     lastRecon=p.recon||0
     recon.setAttribute('aria-valuenow',lastRecon)
     for(let i=0;i<reconGoal;i++)recon.children[i].classList.toggle('earned',i<lastRecon)
@@ -405,15 +414,18 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   if(online)set($('.ping'),latency+' ms')
   if(live)set($('.utilities span'),p.flight>g.t?p.wing.battery+'%':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Ready')
   const target=patrol?.target,task=$('.task-target')
-  task.hidden=!target||!!shop
+  hide(task,!target||!!shop)
   if(target){
    const [x,z]=target.point
-   set(task.querySelector('span'),target.name+'  •  '+Math.round(target.distance)+' m')
-   task.querySelector('svg').style.rotate=(Math.atan2(x-p.x,z-p.z)-p.yaw)+'rad'
+   set($('.task-target span'),target.name+'  •  '+Math.round(target.distance)+' m')
+   $('.task-target svg').style.rotate=(Math.atan2(x-p.x,z-p.z)-p.yaw)+'rad'
   }
-  $('#interact').hidden=!shop
+  hide($('#interact'),!shop)
   if(shop)set($('#interact span'),shop.name+'  ·  Open')
-  root.style.setProperty('--shield-color',shields[state.shieldTint||0]?.color||'#ff6678')
+  if(lastTint!==(state.shieldTint||0)){
+    lastTint=state.shieldTint||0
+    root.style.setProperty('--shield-color',shields[lastTint]?.color||'#ff6678')
+  }
   const def=stats(p.gun)
   const riding=p.vehicle>=0
   const skill=pilotStats(p.look)
@@ -422,7 +434,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   root.classList.toggle('flying',!!g.trip)
   if(root.dataset.gait!==p.gait)root.dataset.gait=p.gait
   const trip=g.trip,flight=$('.flight-screen')
-  flight.hidden=!trip
+  hide(flight,!trip)
   if(trip){
     const progress=clip((g.t-trip.start)/travelTime,0,1)
     flight.style.setProperty('--cloud',Math.max(0,1-13*Math.abs(.5-progress)))
@@ -436,11 +448,11 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   if($('#flight'))set($('#flight small'),g.flightReady>g.t?Math.ceil((g.flightReady-g.t)/1000)+'s':'Fly')
   set($('#crouch small'),p.crouch?'Stand':p.gait==='sprint'?'Slide':'Duck')
   set($('#skill small'),p.skillReady>g.t?Math.ceil((p.skillReady-g.t)/1000)+'s':skill.short)
-  $('#skill').setAttribute('aria-pressed',p.skillUntil>g.t)
-  $('#crouch').setAttribute('aria-pressed',!!p.crouch)
+  pressed($('#skill'),p.skillUntil>g.t)
+  pressed($('#crouch'),!!p.crouch)
   set($('.move span'),riding?'DRIVE':p.gait==='sprint'?'RUN':'MOVE')
   const boss=g.titan&&g.drones[0]
-  $('.boss-bar').hidden=!boss
+  hide($('.boss-bar'),!boss)
   root.classList.toggle('titan-intro',!!boss&&boss.action==='intro')
   if(boss){
    set($('.boss-bar b'),'PHASE '+boss.phase+' • '+Math.ceil(boss.hp/boss.max*100)+'%')
@@ -453,12 +465,15 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   set($('.health span'),g.type==='practice'?'∞':online?p.hp+' HP · '+p.armor+' AP':p.hp+' / '+p.max)
   $('.health i').style[live?'height':'width']=100*p.hp/p.max+'%'
   set($('.ammo span'),p.charge?'Reload':' '+p.ammo+' / '+def.capacity)
-  if(live)$('.charge').style.setProperty('--segment',100/Math.max(1,p.ammo)+'%')
+  if(live&&lastAmmo!==p.ammo){
+    lastAmmo=p.ammo
+    $('.charge').style.setProperty('--segment',100/Math.max(1,p.ammo)+'%')
+  }
   $('.ammo i').style[live?'height':'width']=(p.charge?clip(1-(p.charge-g.t)/rechargeOf(p),0,1):p.ammo/def.capacity)*100+'%'
   $('.ammo').classList.toggle('low',p.ammo<=def.capacity*.22)
   const active=p.flight>g.t
   set($('#deploy small'),active?Math.ceil((p.flight-g.t)/1000)+'s':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Drone')
-  $('#deploy').setAttribute('aria-pressed',active)
+  pressed($('#deploy'),active)
   $('#deploy').classList.toggle('cooling',!active&&p.ready>g.t)
   set(caption,text)
   if(!live&&(g.t-lastRadar>=56||g.t===0)){radar(g,p,units,patrol);lastRadar=g.t}

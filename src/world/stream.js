@@ -1,3 +1,5 @@
+import {cullStatic} from './strips.js'
+import {decodeBytes} from '../../assets.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
@@ -9,7 +11,7 @@ const bytes=new Map(),size=13
 const decoder=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const worldBytes=async path=>{
  const data=window.brWorld?.[path]
- if(data)return Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer
+ if(data)return decodeBytes(data).buffer
  const res=await fetch('/world/'+path)
  if(!res.ok)throw Error(path+' unavailable ('+res.status+')')
  return res.arrayBuffer()
@@ -95,7 +97,10 @@ export function zoneStream(city,root,quality,decorate){
     const original=await glb(city.city+'/'+name+'.glb')
     if(closed){release(original);return}
     const layer=compact(original,name)
-    for(const obj of layer.children)decorate(obj,name)
+    for(const obj of layer.children){
+      decorate(obj,name)
+      cullStatic(obj)
+    }
     layers.set(name,layer)
     root.add(layer)
   }catch(error){
@@ -127,7 +132,9 @@ export function zoneStream(city,root,quality,decorate){
    for(const name of ['facade','interiors']){
     const part=layers.get(name)
     if(!part)continue
-    for(const mesh of part.children)mesh.visible=mesh.geometry.boundingBox.distanceToPoint(camera)<(name==='interiors'?range:range*1.58)
+    part.visible=name!=='facade'||!quality.economical
+    if(part.visible)for(const mesh of part.children)
+      mesh.visible=mesh.geometry.boundingBox.distanceToPoint(camera)<(name==='interiors'?range:range*1.58)
    }
    if(d2>68**2&&layers.has('interiors')){
     const part=layers.get('interiors')

@@ -19,10 +19,12 @@ export function optics(canvas,gun,mods,motion,quality){
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
  let focal,cy,sy,cp,sp,view
  function resize(w,h){
-   launches.clear()
+   if(W!==w||H!==h)launches.clear()
    W=w;H=h
    const dpr=Math.min(devicePixelRatio,quality?.economical?1:1.65,Math.sqrt(2097152/(w*h)))
-   canvas.width=w*dpr;canvas.height=h*dpr
+   if(canvas.width!==Math.floor(w*dpr)||canvas.height!==Math.floor(h*dpr)){
+     canvas.width=w*dpr;canvas.height=h*dpr
+   }
    c.setTransform(dpr,0,0,dpr,0,0)
    scale=clip(h/670,.67,1.45)
  }

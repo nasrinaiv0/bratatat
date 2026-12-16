@@ -2,9 +2,11 @@ import {batch} from '../../shapes.js'
 
 // Camera-only glove rig. Dimensions are local illustration units, so a
 // weapon swap can keep both palms attached to the original art's grips.
-export function gloves(){
+export function gloves(detail=true){
  const fabric='#292933',rubber='#12151d',trim='#484951',seam='#363942'
- const rig=batch(({ball,box,pipe})=>{
+ const rig=batch(({ball:round,box,pipe})=>{
+  const ball=(x,y,z,w,h,d,color,rotation,segments=14)=>
+   round(x,y,z,w,h,d,color,rotation,detail?segments:Math.ceil(segments*.54))
   // Sleeves, cuffs, palm pads and curved fingers.
   for(const s of [-1,1]){
    const x=s*40

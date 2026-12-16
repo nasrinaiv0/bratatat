@@ -15,6 +15,10 @@ See the [camera guide](docs/camera.md) for multiplayer setup, privacy, tests and
 - For a private room, choose **Online → 10v10 battlefield** on the running service. Share the invite with other players on the same server. A full room has ten seats per side. Practice with CPU fill or use the smaller room option.
 - The [district and Blender guide](docs/urban-pipeline.md) covers controls, asset editing, the video-wall workflow, render budgets, reproducible 4K captures and validation. See the [engine evaluation](docs/engine.md) for device testing.
 
+## Mobile graphics
+
+Start with **Settings → Graphics → Auto**. Enable the FPS counter to see a local frame-time summary after a match. The [mobile rendering report](docs/mobile-rendering.md) covers camera lighting, frame pacing, game captures, measured costs, and how to repeat the tests.
+
 ## Mobile combat
 
 ![Practice mode in Palma Market with the tactical touch controls](docs/mobile-combat.jpg)

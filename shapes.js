@@ -1,3 +1,4 @@
+import {packRigid} from './src/rendering/rig-buffer.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -47,7 +48,7 @@ export function shapes(){
    geometry.setAttribute('normal',new T.BufferAttribute(normal,3))
    geometry.setAttribute('color',new T.BufferAttribute(colors,3))
    const mat=pieces===glow?new T.MeshBasicMaterial({vertexColors:true}):new T.MeshPhongMaterial({vertexColors:true,shininess:42,specular:0x30313d})
-   group.add(new T.Mesh(geometry,mat))
+   group.add(new T.Mesh(packRigid(geometry),mat))
   }
   return group
  }

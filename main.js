@@ -1,3 +1,4 @@
+import './styles.js'
 import {openLobby} from './lobbies.js'
 import {roomSession,scanRoom} from './src/ar/camera.js'
 import {cameraInvite,invitationCode} from './src/ar/invite.js'

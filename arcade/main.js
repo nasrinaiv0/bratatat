@@ -1,3 +1,4 @@
+import './styles.js'
 import { openLobby } from '../lobbies.js'
 import { endpoint, websocketURL, publicOrigin } from '../native.js'
 import { groups, roster } from '../characters/roster.js'

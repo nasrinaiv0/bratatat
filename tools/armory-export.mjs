@@ -1,6 +1,7 @@
 // The Blender source and runtime share the same original seven meshes.
 import {GLTFExporter} from 'three/addons/exporters/GLTFExporter.js'
 import {Scene} from 'three'
+import {validateBytes} from 'gltf-validator'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {blaster} from '../models.js'
 import {finish} from '../finishes.js'
@@ -19,4 +20,8 @@ for(let base=0;base<7;base++){
  scene.add(body)
 }
 mkdirSync('artifacts',{recursive:true})
-writeFileSync('artifacts/frames.glb',Buffer.from(await new GLTFExporter().parseAsync(scene,{binary:true})))
+const bytes=Buffer.from(await new GLTFExporter().parseAsync(scene,{binary:true}))
+const {issues}=await validateBytes(bytes)
+if(issues.numErrors)throw Error(JSON.stringify(issues.messages.filter(m=>m.severity===0).slice(0,3)))
+writeFileSync('artifacts/frames.glb',bytes)
+console.log(scene.children.length,'frames,',bytes.length,'bytes,',issues.numErrors,'errors,',issues.numWarnings,'warnings')

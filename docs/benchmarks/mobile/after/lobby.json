@@ -1,0 +1,28 @@
+{
+  "browser": "Chromium 156.0.8078.79",
+  "service_workers": false,
+  "scripts": [
+    {
+      "file": "/assets/index-C9D9FPUe.js",
+      "bytes": 1640,
+      "decoded": 3353
+    },
+    {
+      "file": "/assets/main-DqmD_d_0.js",
+      "bytes": 245655,
+      "decoded": 680437
+    },
+    {
+      "file": "/assets/effects-iS9dguhu.js",
+      "bytes": 164786,
+      "decoded": 648171
+    },
+    {
+      "file": "/assets/GLTFLoader-DQJKUEOZ.js",
+      "bytes": 13528,
+      "decoded": 45980
+    }
+  ],
+  "encoded_bytes": 425609,
+  "decoded_bytes": 1377941
+}

@@ -1,4 +1,4 @@
-import Decoder from './decoder.js?worker&inline'
+import Decoder from '#qr-worker'
 import {invitationCode} from './invite.js'
 
 const rear={video:{facingMode:{exact:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}

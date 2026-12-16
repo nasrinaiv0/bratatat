@@ -1,3 +1,4 @@
+import {decodeBytes} from '../../assets.js'
 import * as T from 'three'
 
 // A single muted, inline video for the district. Use a local Blob to keep
@@ -27,7 +28,7 @@ export function avenueFilm(){
  async function open(){
    const path='bgc/avenue.mp4',embedded=window.brWorld?.[path]
    try{
-     const payload=embedded?Uint8Array.from(atob(embedded),c=>c.charCodeAt(0)):
+     const payload=embedded?decodeBytes(embedded):
         await fetch('/world/'+path,{signal:controller.signal}).then(response=>{
           if(!response.ok)throw Error('Missing avenue film')
           return response.arrayBuffer()

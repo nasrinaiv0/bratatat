@@ -1,0 +1,19 @@
+{
+  "client": "Chromium 156.0.8078.79",
+  "renderer": "SwiftShader",
+  "physical_device": false,
+  "scene": "Two contexts, paired synthetic QR streams, one client sampled",
+  "viewport": [
+    800,
+    400
+  ],
+  "preset": "Medium, adaptive, reduced motion",
+  "frames": 53,
+  "fps": 10.87,
+  "median_ms": 83.29999999999927,
+  "p95_ms": 150.09999999999854,
+  "render_size": [
+    426,
+    213
+  ]
+}

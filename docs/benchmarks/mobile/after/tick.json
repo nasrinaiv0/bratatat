@@ -1,0 +1,14 @@
+{
+  "node": "v24.22.3",
+  "scene": "Ninth Grove",
+  "simulationOnly": true,
+  "rooms": 10,
+  "seatsPerRoom": 10,
+  "cpuPilotsPerRoom": 9,
+  "measuredTicks": 280,
+  "budgetMs": 25,
+  "medianMs": 0.602,
+  "p95Ms": 2.003,
+  "maxMs": 4.253,
+  "ticksOverBudget": 0
+}

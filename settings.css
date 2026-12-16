@@ -66,3 +66,8 @@ dialog:has(.hud-canvas) h2{display:none}
  .hud-palette small{margin:3px auto 6px}
 }
 
+
+.frame-report{background:#1414279c;padding:14px 16px;border-radius:14px;font-variant-numeric:tabular-nums}
+.frame-report strong{color:var(--lime);font-size:1.21em}
+.frame-report p{margin:5px 0 9px}
+.frame-report small{font-weight:700;color:#d0d5e6}
