@@ -42,3 +42,66 @@ dialog:has(.cam-menu,.cam-lobby,.cam-reader) h2{font-size:clamp(20px,6vmin,32px)
  .cam-seats p{font-size:12px}
  .cam-roster span{padding:5px}
 }
+
+.cam-format,.cam-format label,.cam-format label input{display:flex;align-items:center;gap:9px}
+.cam-format{justify-content:space-between}
+.cam-format label{font:700 clamp(12px,3vmin,16px) 'Exo 2',sans-serif;color:white;cursor:pointer}
+.cam-format label:first-child{border-radius:10px;padding-left:12px;background:#0d1023;color:var(--lime)}
+.cam-format select{max-width:40vmax;appearance:auto;cursor:pointer;border:0;outline-offset:2px;padding:7px 8px 7px 0;height:38px;min-width:0;background:#0d1023;color:#fff;font:inherit;border-radius:10px}
+.cam-format .align-option{padding:9px 12px;background:#ffffff0d;border-radius:10px}
+.cam-format input{appearance:auto;accent-color:var(--lime);width:16px;height:16px;margin:0}
+.cam-format .align-option:has(:checked){color:var(--lime);box-shadow:inset 0 0 0 1px currentColor}
+.cam-format small{color:#c1c5e3;font-size:.8em}
+.cam-menu p.cam-description{font-size:clamp(12px,2.9vmin,15px);margin:9px 0 11px}
+.cam-roster .crew-0{box-shadow:inset 3px 0 #62e5fa}
+.cam-roster .crew-1{box-shadow:inset 3px 0 #ff9878}
+.cam-lobby.large-room .cam-roster{gap:3px;margin:4px 0}
+.cam-lobby.large-room .cam-roster span{padding:4px 7px}
+.cam-lobby.large-room p{font-size:12px;margin:6px 0}
+@media(max-height:375px),(max-width:375px){
+ dialog:has(.cam-menu,.cam-lobby){padding:10px 20px}
+ .cam-format select{height:34px}
+ .cam-menu p.cam-description{margin:6px 0}
+ .cam-format .align-option{padding:7px;gap:5px}
+ .cam-alternates{margin-top:0}
+ .cam-options button{gap:3px;padding:8px 11px}
+ .cam-invite canvas{width:min(100%,44vmin)}
+ .cam-seats button{min-height:35px;padding:6px;font-size:14px}
+ .cam-lobby.large-room .cam-roster span{padding:2px 7px;font-size:12px}
+}
+
+/* Native AR owns one rear-camera session behind a transparent WebView. */
+html.native-ar,html.native-ar body,html.native-ar #game{background:transparent!important}
+html.native-ar :is(#sky,#particles,main,.scenery,#game video){display:none!important}
+dialog:has(.alignment){
+ width:100vmax!important;max-width:100vmax!important;height:100vmin;max-height:100vmin!important;
+ border:0;padding:0;border-radius:0;overflow:hidden;background:transparent;
+ box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;animation:none
+}
+dialog:has(.alignment)::backdrop{background:transparent!important;backdrop-filter:none;-webkit-backdrop-filter:none}
+dialog:has(.alignment) h2{display:none}
+dialog:has(.alignment) .close{z-index:3;top:4vmin;right:4vmax}
+.alignment{position:absolute;inset:0;font:700 clamp(12px,3.2vmin,16px) 'Exo 2',sans-serif}
+.alignment video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media (orientation:portrait){
+ .alignment video{inset:50% auto auto 50%;width:100vmin;height:100vmax;transform:translate(-50%,-50%) rotate(-90deg)}
+}
+.alignment :is(header,aside,footer){
+ position:absolute;padding:10px 14px;background:#0b1223d9;border-radius:12px;color:white;
+ line-height:1.35;display:flex;align-items:center;gap:13px
+}
+.alignment header{top:4vmin;left:4vmax;width:auto;min-height:0;height:auto}
+.alignment header strong{font-size:1.1em;color:var(--lime)}
+.alignment header span{color:#bdeaff;font-size:.9em}
+.alignment aside{top:50%;transform:translateY(-50%);right:4vmax;width:min(250px,29vmax);display:block;font-size:.96em}
+.alignment label{display:block;border-top:1px solid #ffffff52;margin-top:6px;padding-top:6px}
+.alignment b{color:var(--lime)}
+.alignment input{display:block;width:100%;height:24px;touch-action:pan-x;accent-color:var(--lime)}
+.alignment footer{bottom:max(3vmin,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);justify-content:space-between;width:min(92vmax,700px);text-align:center;padding:8px 12px}
+.alignment footer button{width:auto;min-width:85px;font-size:1em;margin:0;height:40px;padding:5px 11px;white-space:nowrap}
+.alignment .reset{background:#ffffff18;color:white;border-radius:9px}
+.alignment .mark:disabled{opacity:.55}
+.floor-reticle{position:absolute;top:50%;left:50%;width:46px;height:46px;border:2px solid white;box-shadow:0 0 7px #0008;transform:translate(-50%,-50%);border-radius:50%;display:grid;place-items:center}
+.floor-reticle:before{content:'';width:7px;height:7px;border-radius:50%;background:white;box-shadow:0 1px 4px #000a}
+.tracked .floor-reticle{border-color:var(--lime)}
+.aurora-unlocked{color:var(--lime)}

@@ -368,3 +368,34 @@ canvas.overlay{cursor:none;touch-action:none}
  #game.tactical{--hud-panel:#121b24;--surface:#1d2831}
  #game.tactical .stick{background:var(--surface)}
 }
+
+/* The live arena leaves the camera unobstructed between the thumb pads.
+   Hardware input, handedness and user layout overrides all share these nodes. */
+#game.anchored{--aqua:#7af6ff;--vital:#c6ff71}
+#game.anchored .layout-unit.health div{display:flex;gap:2px;width:clamp(10px,2.8vmin,18px);border:0;overflow:visible;border-radius:3px;background:#10192360}
+#game.anchored .health i{flex:1;background:var(--vital);box-shadow:0 1px 3px #05091459}
+#game.anchored .health i.armor-meter{background:var(--aqua)}
+#game.anchored :is(.vital-warning,.packs){font:800 clamp(10px,2.35vmin,13px) 'Exo 2';letter-spacing:.06em;line-height:1}
+#game.anchored .vital-warning{color:var(--vital)}
+#game.anchored .vital-warning:empty{height:1em}
+#game.anchored.critical{--vital:#ff8a80}
+#game.anchored.protected .health{--vital:var(--aqua)}
+#game.anchored .ammo.low .packs{color:#ffde92}
+#game.anchored :is(#shoot,#scope){font-weight:800;box-shadow:0 1px 5px #10182655,inset 0 0 6px #1018204d}
+#game.anchored #shoot::after,#game.anchored #scope::after{content:'';position:absolute;inset:-5px;pointer-events:none;border-radius:50%;border:2px solid transparent;border-top-color:var(--aqua);transform:rotate(-31deg)}
+#game.anchored #shoot::after{border-top-color:#ffbe80;transform:rotate(31deg)}
+#game.anchored #scope[aria-pressed=true]{background:#02374780;border-color:var(--aqua)}
+#game.anchored #shoot:active{background:#e476354d;border-color:#ffc381}
+#game.anchored .floor-hint,#game.anchored #collect{
+ position:absolute;left:50%;bottom:max(5vmin,env(safe-area-inset-bottom));transform:translateX(-50%);color:white;z-index:3;
+ font:700 clamp(12px,2.65vmin,17px) 'Exo 2';letter-spacing:.025em;border-radius:24px;white-space:nowrap;
+ background:#0b1828c9;text-shadow:var(--ink);max-width:54%;padding:.56em 1.1em
+}
+#game.anchored #collect{display:flex;align-items:center;gap:9px;min-height:44px;border:1px solid var(--pickup);background:#081421dc}
+#game.anchored #collect svg{color:var(--pickup)}
+#game.anchored #collect:active{background:#263a4bd9}
+#game.anchored .floor-hint{pointer-events:none}
+#game.anchored .floor-hint:empty,#game.anchored #collect[hidden],#game.anchored:is(.tools-open,.lost-lock) :is(#collect,.floor-hint){display:none}
+#game.anchored .status{white-space:nowrap;min-width:max-content;padding-inline:12px}
+#game.anchored #wave{color:var(--aqua)}
+#game.anchored .boss-bar{top:calc(var(--pad) + 49px);width:clamp(212px,35%,425px)}

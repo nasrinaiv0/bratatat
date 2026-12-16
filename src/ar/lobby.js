@@ -46,6 +46,9 @@ export function dropCameraSeat(r,m){
   if(!r.members.some(a=>a.until))delete r.zone
   return
  }
+ // Everyone must see identical terminal scores even if the first client
+ // has already closed its socket and sent leave.
+ if(r.game.over)return
  const p=r.game.players[m.id]
  Object.assign(p,{hp:0,revive:0,flight:0,input:{},left:true})
  if(!r.game.ar?.teams&&!r.game.ar?.coop)r.game.scores[p.team]=0

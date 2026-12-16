@@ -410,9 +410,9 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(stationary&&still&&still.x===x&&still.y===y&&still.zoom===zoom&&
      t>=still.t&&t-still.t<390)return still.origin
   invalidate()
-  const fov=zoomFov(zoom)
+  const fov=eye.fov?2*Math.atan(Math.tan(eye.fov*Math.PI/360)/zoom)*180/Math.PI:zoomFov(zoom)
   if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
-  cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
+  cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,eye.roll||0,'YXZ')
   for(const {rig} of humans.values())rig.visible=false
   for(const {obj} of vehicles.values())obj.visible=false
   for(const mob of objects.values())mob.visible=false

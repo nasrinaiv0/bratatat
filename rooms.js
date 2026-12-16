@@ -1,3 +1,4 @@
+import {compactCamera,cameraProtocol} from './src/ar/wire.js'
 import {cameraMode,playlists,seatLimit,seatTeam} from './src/ar/modes.js'
 import {updateOffset,wrapAngle} from './src/ar/anchors.js'
 import {cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './src/ar/lobby.js'
@@ -181,7 +182,9 @@ function operate(r,body,now,proof,matched){
     p.input={side:0,fwd:0,up:0,off:0,fire:valid&&body.fire===true,tap:valid&&body.tap===true,swap:body.swap===true}
     if(game.ar&&valid){
      p.input.guard=game.titan&&body.guard===true
-     if(Number.isInteger(body.collect))p.input.collect=body.collect
+     if(Number.isInteger(previous.collect))p.input.collect=previous.collect
+     else if(Number.isInteger(body.collect))p.input.collect=body.collect
+     p.input.swap||=previous.swap===true
     }
    }
    if(party){
@@ -208,14 +211,16 @@ function operate(r,body,now,proof,matched){
   }
  }
  if(r.game)me.stamp=r.game.t
- return roomSnapshot(r,me,now,num(body.since,0,1e9))
+ const reply=roomSnapshot(r,me,now,num(body.since,0,1e9))
+ return body.codec===cameraProtocol&&op==='input'&&reply.game?.ar&&!reply.game.over?
+   compactCamera(reply):reply
 }
 
 export async function handle(store,body){
  if(!body||typeof body!=='object'||typeof body.key!=='string'||!KEY.test(body.key))return {error:'Invalid session'}
  const camera=body.mode==='camera'
  const playlist=camera?(body.playlist??'classic'):''
- if(camera&&(!Object.hasOwn(playlists,playlist)||typeof playlist!=='string'))return {error:'Unknown Camera Party mode.'}
+ if(camera&&(typeof playlist!=='string'||!Object.hasOwn(playlists,playlist)))return {error:'Unknown Camera Party mode.'}
  if(camera&&body.floor===true&&(body.op==='quick'||playlist==='classic'))return {error:'Floor alignment is for private arena rooms.'}
  if(camera&&!store.findCamera)return {error:'Camera rooms need the Node game service.'}
  const proof=eligible(store.zones,body.proof,Date.now(),camera)
@@ -272,7 +277,8 @@ export function memoryStore(zones=[]){
    zones,
    voiceSeat(id,key){
     const r=rooms.get(id),m=r?.members.find(m=>m.key===key)
-    if(!active(m,Date.now())||!r.game||r.game.over||r.cancel||['duel','free','party','camera'].includes(r.mode))return
+    if(!active(m,Date.now())||!r.game||r.game.over||r.cancel||['duel','free','party'].includes(r.mode))return
+    if(r.mode==='camera'&&(!(r.game.ar?.coop||r.game.ar?.teams)||r.game.suspended||!cameraReady(m,Date.now())))return
     return {id:m.id,team:r.game.players[m.id].team}
    },
    blocked(id,a,b){

@@ -2,7 +2,9 @@ import './styles.js'
 import {openLobby} from './lobbies.js'
 import {roomSession,scanRoom} from './src/ar/camera.js'
 import {cameraInvite,invitationCode} from './src/ar/invite.js'
-import {choice,codeForm,notice,lobbyView,drawInvite} from './src/ar/party-ui.js'
+import {playlists} from './src/ar/modes.js'
+import {alignmentView,showAlignment} from './src/ar/tracking.js'
+import {choice,codeForm,lobbyView,drawInvite,bindFormat,publicQueue} from './src/ar/party-ui.js'
 import {session} from './src/ar/session.js'
 import {worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
@@ -474,7 +476,7 @@ function close() {
   if (['paused','leave','terminal','environment'].includes(modal)) {
     round?.resume()
   }
-  if (['queue','room','marker','scan'].includes(modal)){requestId++;disconnect();stopCamera();if(!stopSpin)render()}
+  if (['queue','room','marker','scan','align'].includes(modal)){requestId++;disconnect();stopCamera();if(!stopSpin)render()}
   if (modal === 'camera') requestId++
   modal = ''
   dialog.close()
@@ -487,6 +489,7 @@ function settings() {
       ['sound', 'Sound effects', Volume2],
       ['motion', 'Motion effects', Flame],
       ['electric','Neon electricity',Zap],
+      ...(state.aurora?[['auroraActive','Aurora core finish',Diamond]]:[]),
 
       ['vibration','Haptics on supported devices',Vibrate],
       ['gyro', 'Phone aim in Camera Rush', Camera],
@@ -578,6 +581,7 @@ function onlineAvailable(){
  return true
 }
 let stopScan,roomCamera,latestRoom,preparing=false,hasVenues=false
+let playlist='free',alignFloor=false
 function endScan(){
  stopScan?.();stopScan=null
 }
@@ -589,8 +593,9 @@ function cameraMenu(room=''){
   state.name=alias.value.replace(/[^A-Za-z0-9 _-]/g,'').trim().slice(0,14)||state.name
   save()
  }
- pop('cameraMenu',room?'Private invitation':'Camera Party',room?codeForm(room):choice(icon))
+ pop('cameraMenu',room?'Private invitation':'Camera Party',room?codeForm(room):choice(icon,playlist,alignFloor))
  if(room)bindCode()
+ else bindFormat(dialog,(mode,floor)=>{playlist=mode;alignFloor=floor})
 }
 function bindCode(){
  const input=$('#camera-code')
@@ -599,8 +604,10 @@ function bindCode(){
 }
 function showCameraRoom(data){
  latestRoom=data
+ if(data.roster.some(m=>m.id===data.seat&&m.ready))preparing=false
+ if(modal==='align')return
  const timer=Math.ceil((data.autoStart??-1000)/1000)
- const key=JSON.stringify([data.room,data.roster,data.owner,data.venueReady,timer,preparing])
+ const key=JSON.stringify([data.room,data.playlist,data.floor,data.roster,data.owner,data.venueReady,timer,preparing])
  if(modal==='room'&&roomDetail===key)return
  roomCode=data.room;roomDetail=key
  pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues))
@@ -623,10 +630,7 @@ async function cameraAction(op){
   endScan();pop('cameraMenu','Enter room code',codeForm());bindCode();return
  }
  if(op==='public'){
-  pop('cameraMenu','Public room',`<section class="cam-menu">
-   <p>Join up to five other players at your venue. A 10-second countdown begins when two people are ready. Aim at the floating rings.</p>
-   <p>${notice}</p><button class="primary wide" data-a="camera:quick">Agree & join public room</button>
-   <button class="secondary wide" data-a="party-menu">Back</button></section>`)
+  pop('cameraMenu','Public room',publicQueue(playlist))
   return
  }
  const room=op==='join'?$('#camera-code').value.trim().toUpperCase():undefined
@@ -636,7 +640,8 @@ async function cameraAction(op){
  if(needsCamera&&(!window.isSecureContext||!navigator.geolocation||!navigator.mediaDevices?.getUserMedia))return failed('Use HTTPS and enable camera and location permissions.')
  if(op==='ready'&&(!roomCamera||preparing))return
  const id=++requestId
- const permission=needsCamera&&state.gyro?allowTilt():false
+ const floor=op==='ready'&&latestRoom?.floor
+ const permission=needsCamera&&(state.gyro||floor)?allowTilt():false
  if(op!=='ready'){
   stopPreview()
   pop('queue',op==='quick'?'Public room':'Private room','<p>Connecting to Camera Party…</p><button class="secondary wide" data-a="close">Cancel</button>')
@@ -660,8 +665,14 @@ async function cameraAction(op){
   if(id!==requestId)return
   cameraStream=stream
   if(op==='quick')beginMatch(op,undefined,1,'camera')
-  else match.action('ready')
- })
+  else {
+   if(modal==='align'){modal='room';roomDetail='';showCameraRoom(latestRoom)}
+   match.action('ready')
+  }
+ },{gyro:gyroAllowed,align:floor?(tracking,video,done)=>{
+   pop('align','Align floor',alignmentView(tracking.native))
+   return showAlignment(dialog,tracking,video,done)
+ }:null})
 }
 function partyMenu(code=''){
  if(!onlineAvailable())return
@@ -773,6 +784,9 @@ function beginMatch(op,room,teamSize=2,kind='squad'){
   dialog.querySelector('p').textContent='Joining the lobby…'
  }
  const payload={mode:kind,consent:!!tracker||!!roomCamera,op,room,teamSize,district:field()?.id||'bucana',look:chosen(),name:state.name,rating:state.rating,gun:state.gun,drone:state.drone,mods:encodeMods(mods),reserve:state.reserve,reserveMods:encodeMods(loadout(collection[state.reserve]))}
+ if(kind==='camera'&&op!=='join'){
+  payload.playlist=playlist;payload.floor=op==='create'&&alignFloor
+ }
  match=connect(payload,()=>round?.packet(),(data,auth)=>{
   if(data.game){
     if(data.mode==='raid')mode=7
@@ -847,7 +861,7 @@ function pause() {
   pop(
     online() ? 'leave' : 'paused',
     online() ? 'Leave match?' : 'Paused',
-    `<p>${online() ? roomCamera?'Leaving removes your ring. The round continues if at least two players remain.':[1,5].includes(mode)?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':mode===4?'Turn or swipe to center a virtual drone. Tap AIM to zoom. Hold FIRE to shoot. Open the drone menu for utilities.':'Move with the left stick. Look with the right stick or drag Fire while shooting. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
+    `<p>${online() ? roomCamera?'Leaving removes your game target and stops camera and location access.':[1,5].includes(mode)?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':mode===4?'Turn or swipe to center a virtual drone. Tap AIM to zoom. Hold FIRE to shoot. Open the drone menu for utilities.':'Move with the left stick. Look with the right stick or drag Fire while shooting. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
   )
 }
 function finish({
@@ -858,13 +872,14 @@ function finish({
   theirs,
   rival,
   peakCombo,
-  cleared,victory,shots,hits,
+  cleared,victory,shots,hits,cameraResult,
 }) {
   const previous = rank(),
     before = state.xp,
     duel = mode === 1,
-    practice = mode === 2, titan=mode===6||mode===7
-  const result = titan?(victory?1:-1):online() ? Math.sign(mine - theirs) : 0
+    practice = mode === 2||cameraResult?.playlist==='range', titan=mode===6||mode===7||cameraResult?.playlist==='titan'
+  const reward=cameraResult?.reward
+  const result = reward?.result??(titan?(victory?1:-1):online() ? Math.sign(mine - theirs) : 0)
   const diff = duel
     ? Math.round(
         40 *
@@ -873,12 +888,14 @@ function finish({
     : 0
   const xp = practice
     ? 0
-    : kills * 5 + (titan?(victory?155:0):online() ? Math.max(result, 0) * 50 : cleared * 10)
+    : reward?.xp??kills * 5 + (titan?(victory?155:0):online() ? Math.max(result, 0) * 50 : cleared * 10)
   if(titan&&victory)state.titans=(state.titans||0)+1
   if (!practice && !online()&&!titan) state.best = Math.max(state.best, wave)
   state.rating = Math.max(1, state.rating + diff)
   state.xp += xp
-  state.coins += xp * 2
+  state.coins += reward?.coins??xp * 2
+  const unlocked=reward?.unlock==='aurora'&&!state.aurora
+  if(unlocked)state.aurora=true
   if (duel && result === 1) state.wins++
   const starCount = Math.max(
     0,
@@ -890,7 +907,7 @@ function finish({
   else tone(395, 0.5, 780)
   pop(
     'result',
-    titan ? victory?'Colossus down':'Titan standing':practice
+    cameraResult?.playlist==='survival'?(victory?'Waves cleared':'Survival over'):titan ? victory?'Colossus down':'Titan standing':practice
       ? 'Practice over'
       : online()
         ? result === 0
@@ -901,7 +918,8 @@ function finish({
         : 'Run complete',
     `
  <div class="summary">${badge(rank())}<div><strong>${rank() > previous ? 'Promoted to ' : ''}${ranks[rank()]}</strong>${starRow()}</div></div>
- <h3>${titan?'Titan Protocol • '+(state.titans||0)+' clears':online() ? mine + ' vs ' + theirs : practice ? 'Practice' : 'Wave ' + wave + ' • ' + score + ' points'}</h3>
+ ${unlocked?'<p class="aurora-unlocked">Aurora finish unlocked · Available in Settings</p>':''}
+ <h3>${cameraResult?playlists[cameraResult.playlist].name+' · '+(cameraResult.coop?mine+' team points':mine+' vs '+theirs):titan?'Titan Protocol • '+(state.titans||0)+' clears':online() ? mine + ' vs ' + theirs : practice ? 'Practice' : 'Wave ' + wave + ' • ' + score + ' points'}</h3>
  <p>${shots?Math.round(100*hits/shots)+'% accuracy • ':''}${kills} ${online()?'elimination'+(kills===1?'':'s'):'drone'+(kills===1?'':'s')+' destroyed'}${duel ? ' • ' + (diff >= 0 ? '+' : '') + diff + ' MMR' : peakCombo ? ' • Best combo ×' + peakCombo : ''}</p>
  ${practice ? '' : `<div class="rewards">+${xp} XP <span>${coin} +${2 * xp}</span>${starCount ? '★ +' + starCount + ' star' + (starCount === 1 ? '' : 's') : ''}</div>`}
  <button class="primary wide" data-a="start">Play again</button><button class="secondary wide" data-a="home">Lobby</button>`,
@@ -1040,12 +1058,13 @@ function act(action) {
       pop(
         'help',
         'How to play',
-        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Drag Fire to turn while shooting, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Three direct eliminations in one life earn a team scan outside camera modes. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>In City Patrol, follow the radar to all four terminals and a rooftop. Tap Open or press I by the console inside each store. Press G to ride, T to fly, X to switch weapons, F to jump, B to crouch and Shift to sprint.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. For multiplayer, choose Online → Camera Party. Create a room, scan a host’s QR code, or join a public room. Turn or swipe to aim at other players’ virtual rings.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
+        '<p>Move with the left stick or WASD. Look with the right stick or arrow keys. Drag Fire to turn while shooting, hold Space, or tap the target. Push the aim stick to its edge to fire automatically. You can turn that off in Settings.</p><p>Tap the ammo bar or R to reload. C opens the scope, Z changes zoom and L toggles the laser. Tap Drone or press Q for a 5-second scan. Three direct eliminations in one life earn a team scan outside camera modes. Cyan dots are teammates. Red dots mark rivals.</p><p>In Drone Rush, move away from the glowing shots and stop drones before their rings fill. Green drones restore a shield. Every fifth wave brings a boss. Practice is unranked.</p><p>In City Patrol, follow the radar to all four terminals and a rooftop. Tap Open or press I by the console inside each store. Press G to ride, T to fly, X to switch weapons, F to jump, B to crouch and Shift to sprint.</p><p>Camera Rush uses your rear camera and optional phone motion. Point at the center of your play space and tap Recenter. For multiplayer, choose Online → Camera Party. Create a room, scan a host’s QR code, or join a public room. Aim at marked shield cores or virtual enemies. Look down to collect supplies. Shared floor uses two common marks. Turn or swipe in virtual stations.</p><button class="secondary wide" data-a="settings">Back to settings</button>',
       )
       break
     case 'sound':
     case 'motion':
     case 'vibration':
+    case 'auroraActive':
     case 'electric':
     case 'edgeFire':
     case 'gyro':

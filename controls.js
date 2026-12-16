@@ -1,3 +1,4 @@
+import {cargo,needsSupply,supplyAt} from './src/ar/supplies.js'
 import {makeCompass,streetPlan} from './src/field/compass.js'
 import {matchFeed} from './src/field/feed.js'
 import {Spring} from './src/field/springs.js'
@@ -23,6 +24,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  const pref=profile(state)
  const tactical=pref.tactical&&!live
  root.classList.toggle('camera-play',live)
+ root.classList.toggle('anchored',live&&!!game.ar)
  root.classList.toggle('tactical',tactical)
  const action=(name,label,shape,txt)=>`<button id="${name}" class="round-btn" title="${label}" aria-label="${label}">${icon(shape)}<small>${txt}</small></button>`
  root.innerHTML=`<video autoplay muted playsinline></video><div class="scenery"></div><div class="shade"></div>
@@ -39,14 +41,16 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  <div class="status"><strong id="wave"></strong><span class="points"></span>
    ${tactical&&game.type!=='patrol'&&!game.titan?'<div class="heading" aria-hidden="true"></div>':''}
  </div>
- <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div></button>
+ <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div>${game.ar?'<small class="packs"></small>':''}</button>
  </div>
  ${tactical?'<div class="event-feed" aria-hidden="true"></div>':''}
  <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong>
    <div class="recon" role="meter" aria-label="Eliminations toward team scan" aria-valuemin="0" aria-valuemax="${reconGoal}">${'<i></i>'.repeat(reconGoal)}</div>
  </div>
  <div class="boss-bar" hidden><div><strong>COLOSSUS</strong><b></b></div><div class="boss-meter"><i></i></div><span></span></div>
- <div class="health ${online?'online':''}">${icon(online?Shield:Heart,17)}<span></span><div><i></i></div></div>
+ <div class="health ${online?'online':''}">${icon(online?Shield:Heart,17)}<span></span><div><i></i>${game.ar?'<i class="armor-meter"></i>':''}</div>${game.ar?'<small class="vital-warning"></small>':''}</div>
+ ${game.ar?`<div class="floor-hint"></div>
+ <button id="collect" aria-label="Collect supply" hidden>${icon(ScanLine,19)}<span></span></button>`:''}
  <button id="interact" hidden>${icon(Store,18)}<span></span></button>
  <div class="task-target" hidden>${icon(Navigation2,14)}<span></span></div>
  <div class="tip"></div><div class="flight-screen" hidden><div class="flight-details"><span></span><strong></strong><div><i></i></div></div></div>
@@ -274,6 +278,10 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  }
  bindMenuAction($('#interact'),()=>cmd('interact'),controller.signal)
  pressAction($('.ammo'),doReload)
+ let currentItem
+ if(game.ar)pressAction($('#collect'),()=>{
+   if(currentItem!==undefined)doCommand('collect',currentItem)
+ })
  bindMenuAction($('#pause'),pause,controller.signal)
  on(root,'contextmenu',e=>{e.preventDefault();if(e.target===overlay)cmd('scope')})
  on(window,'blur',clear)
@@ -303,7 +311,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
     padPrevious=pad.buttons.map(b=>b.pressed)
    }
    if(live){sx=sz=0;mouse=false}
-   if(game.type==='party')dx=dy=swipeX=swipeY=0
+   if(game.type==='party'||game.ar?.floor)dx=dy=swipeX=swipeY=0
    if(dx||dy)mouse=false
    sight.target=sniper?1:0
    const ads=state.motion?sight.step(dt*.001):sight.target
@@ -330,7 +338,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    if(dt>0){
      const scale=2.49/Math.max(H,210)
      p.yaw=wrap(p.yaw+(Math.sign(dx)*clip(dx**2,0,1)*dt*.00291+swipeX*scale)*pref.x*.01*sensitivity)
-     p.pitch=clip(p.pitch-(Math.sign(dy)*clip(dy**2,0,1)*dt*.00175+swipeY*scale*.74)*pref.y*.01*sensitivity,-.97,.97)
+     const pitchLimit=game.ar?1.51:.97
+     p.pitch=clip(p.pitch-(Math.sign(dy)*clip(dy**2,0,1)*dt*.00175+swipeY*scale*.74)*pref.y*.01*sensitivity,-pitchLimit,pitchLimit)
    }
    swipeX=swipeY=0
    const focal=focalPixels(H,mag)
@@ -420,7 +429,32 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  const feed=tactical?matchFeed($('.event-feed')):null
  let lastRadar=-100,lastRecon=-1,lastTint,lastAmmo
  const caption=$('.tip')
- function update(g,p,units,text,shop,patrol,latency){
+ function cameraOverlay(g,p,canCollect){
+   const {playlist,coop,teams,lives,waves}=g.ar
+   const score=g.scores[p.team]
+   set($('.points'),playlist==='survival'?'Wave '+g.wave+'/'+waves+'  ·  '+lives+' lives':
+    coop?score+' PTS':score+'  /  '+(teams?g.scores[1-p.team]:Math.max(0,...g.scores.filter((_,i)=>i!==p.team))))
+   $('.armor-meter').style.height=(p.armor/Math.max(p.maxArmor,1)*100)+'%'
+   root.classList.toggle('critical',p.hp>0&&p.hp<=p.max*.25)
+   root.classList.toggle('protected',p.shield>g.t)
+   set($('.vital-warning'),p.shield>g.t?'SHIELD':p.hp>0&&p.hp<=p.max*.25?'LOW HP':'')
+   set($('.packs'),playlist==='range'?'∞ MAGS':p.packs+' MAG'+(p.packs===1?'':'S'))
+   const item=canCollect?supplyAt(g,p):null
+   const useful=item&&needsSupply(g,p,item)
+   currentItem=useful?item.id:undefined
+   hide($('#collect'),!useful)
+   if(useful){
+     set($('#collect span'),'Collect '+cargo[item.kind].label.toLowerCase())
+     $('#collect').style.setProperty('--pickup','#'+cargo[item.kind].tone.toString(16))
+   }
+   const need=playlist!=='range'&&!p.packs
+   const tip=!p.hp||!g.t||g.suspended||g.over||useful?'':
+     item?cargo[item.kind].label+' full':
+     p.pitch<-.33?canCollect?'Center a supply to collect':'Find a level floor':
+     need?'Look down for magazines':''
+   set($('.floor-hint'),tip)
+ }
+ function update(g,p,units,text,shop,patrol,latency,canCollect=false){
   compass?.(g,p)
   feed?.update(g.t)
   if(!live&&lastRecon!==(p.recon||0)){
@@ -478,7 +512,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    $('.boss-bar').classList.toggle('alarm',['slam','charge'].includes(boss.action))
   }
   set($('#wave'),patrol?'Patrol':online?Math.max(0,Math.ceil((g.length-g.t)/1000))+'s':g.titan?'Titan Hunt':g.type==='practice'?'Practice':'Wave '+g.wave)
-  set($('.points'),patrol?patrol.count+' / '+patrol.total:online?g.scores[p.team]+'  /  '+(p.ring||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==p.team)):g.scores[1-p.team]):p.score.toLocaleString()+' PTS')
+  if(g.ar)cameraOverlay(g,p,canCollect)
+  else set($('.points'),patrol?patrol.count+' / '+patrol.total:online?g.scores[p.team]+'  /  '+(p.ring||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==p.team)):g.scores[1-p.team]):p.score.toLocaleString()+' PTS')
   set($('.health span'),g.type==='practice'?'∞':online?p.hp+' HP · '+p.armor+' AP':p.hp+' / '+p.max)
   $('.health i').style[live?'height':'width']=100*p.hp/p.max+'%'
   set($('.ammo span'),p.charge?'Reload':' '+p.ammo+' / '+def.capacity)
