@@ -1,6 +1,21 @@
+import {generateIR,IR_SPECS} from './src/field/acoustics.js'
+import {Rng} from './src/field/rng.js'
 // Synthesize the mix locally. The compressor keeps stacked impacts and combo tones in check.
 export function makeAudio(state) {
   let ctx, bus, noise, interrupted=false,pan=0,send
+  const tails=new Map()
+  let space='open',room
+  function setSpace(next) {
+    if(!Object.hasOwn(IR_SPECS,next)||next===space&&room)return
+    space=next
+    if(!ctx)return
+    if(!tails.has(space))tails.set(space,generateIR(ctx,new Rng(4382),IR_SPECS[space]))
+    if(room){send.disconnect(room);room.disconnect()}
+    room=ctx.createConvolver()
+    room.buffer=tails.get(space)
+    send.connect(room).connect(bus)
+    send.gain.setTargetAtTime(space==='room'?.17:space==='street'?.13:.075,ctx.currentTime,.025)
+  }
   function ready() {
     if (interrupted || !state.sound || !window.AudioContext) return false
     if (!ctx) {
@@ -10,15 +25,8 @@ export function makeAudio(state) {
       compressor.ratio.value = 7
       bus = ctx.createGain()
       bus.connect(compressor).connect(ctx.destination)
-      const room=ctx.createConvolver()
-      const ir=ctx.createBuffer(2,Math.floor(ctx.sampleRate*.34),ctx.sampleRate)
-      for(let channel=0;channel<2;channel++){
-        const samples=ir.getChannelData(channel)
-        for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*(1-i/samples.length)**3
-      }
-      room.buffer=ir
-      send=ctx.createGain();send.gain.value=.12
-      send.connect(room).connect(bus)
+      send=ctx.createGain();send.gain.value=0
+      setSpace(space)
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
       const samples = noise.getChannelData(0)
       for (let i = 0; i < samples.length; i++)
@@ -75,7 +83,14 @@ export function makeAudio(state) {
   function cue(event, n = 0) {
     if (!ready()) return
     pan=event==='flyby'||event==='motor'?n:0
-    if(event==='motor'){
+    if(event==='step'||event==='landing'){
+      pan=event==='step'?n*.19:0
+      const heavy=event==='landing',wet=space==='street'&&Math.abs(n)>1
+      const strength=heavy?.21:.078
+      tone(heavy?108:131,heavy?.21:.13,41,'sine',strength)
+      texture(space==='room'?1550:820,134,heavy?.18:.092,strength*1.4)
+      texture(wet?5500:3000,wet?1680:840,wet?.15:.09,wet?.09:.032,.024,'bandpass')
+    }else if(event==='motor'){
       tone(122,.36,128,'triangle',.04)
       texture(352,290,.36,.058,0,'bandpass')
     }else if(event==='quiet'){
@@ -145,5 +160,5 @@ export function makeAudio(state) {
     if(value)ctx.suspend().catch(()=>{})
     else if(state.sound)ctx.resume().catch(()=>{})
   }
-  return { tone, cue, volume,interrupt }
+  return { tone, cue, volume,interrupt,setSpace }
 }

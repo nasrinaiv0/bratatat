@@ -295,8 +295,10 @@ export function optics(canvas,gun,mods,motion,quality){
     if(sniper)arc(x,y,r+5*scale,'#fff9',1.15)
     if(t-shotAt<100)arc(x,y,r+3*scale,'#fff6',1)
     if(p.charge||p.ammo<=3)label(p.charge?'RELOADING':'LOW AMMO',W*.5,H*.64,13,gold)
-   }else if(sniper){
-    const radius=H*.436
+   }else if(control.ads>.08){
+    c.save()
+    c.globalAlpha=clip((control.ads-.08)/.74,0,1)
+    const radius=H*(.436+.18*(1-control.ads))
     c.fillStyle='rgba(4,6,12,.87)'
     c.beginPath();c.rect(0,0,W,H);c.arc(x,y,radius,0,tau,true);c.fill('evenodd')
     arc(x,y,radius,'#141328',11*scale)
@@ -311,15 +313,15 @@ export function optics(canvas,gun,mods,motion,quality){
      c.restore()
     }
     label(+control.mag.toFixed(1)+'×',x,y+radius*.67,16)
+    c.restore()
    }else{
-    const moving=['walk','sprint','strafe','backpedal','slide'].includes(p.gait)
-    const expansion=motion?(moving?2:0)+5*clip(1-(t-shotAt)/122,0,1):0
-    const r=(8+expansion)*scale
+    const gap=control.gap*scale
+    const length=scale*(8+Math.min(4,control.gap*.25))
     for(let i=0;i<4;i++){
      const a=i*tau/4
      const point=d=>({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d})
-     line(point(r*.62),point(r*1.72),'#100f23aa',4*scale)
-     line(point(r*.62),point(r*1.72),'#fff',2.2*scale)
+     line(point(gap),point(gap+length),'#100f23aa',4*scale)
+     line(point(gap),point(gap+length),'#fff',2.2*scale)
     }
    }
    if(laser){glow(x,y,13*scale,red,.82);fill(x,y,4*scale,'#ff264b')}

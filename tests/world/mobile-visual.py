@@ -18,7 +18,14 @@ def render(browser, weather, field, single):
     page.on('console',lambda m:errors.append(m.text[:2400]) if m.type=='error' else None)
     page.on('requestfailed',lambda req:errors.append(req.url[:120]))
     page.add_init_script("""window.addEventListener('benchmark',e=>window.f=e.detail,true)
-        localStorage.bratatat=JSON.stringify({field:'FIELD',weather:'WEATHER',sound:false,density:0})
+        window.spaces=[]
+        const native=AudioContext.prototype.createConvolver
+        AudioContext.prototype.createConvolver=function(){
+          const node=native.call(this)
+          spaces.push(node)
+          return node
+        }
+        localStorage.bratatat=JSON.stringify({field:'FIELD',weather:'WEATHER',sound:true,density:0})
     """.replace('FIELD',field).replace('WEATHER',weather))
     url=root+'/'
     if single:
@@ -32,7 +39,19 @@ def render(browser, weather, field, single):
         page.wait_for_function('window.f?.streamed>=6 && f.probes && f.time>880')
         if weather=='rain':
             page.wait_for_function('f.reflections>=2 && f.rain>.9')
+        assert page.evaluate('f.film && f.smoke>=12')
+        assert page.locator('.heading i.major').count()==33
+        assert page.locator('.heading strong').text_content()=='N 000°'
+        assert page.evaluate('''document.querySelector(".heading").getBoundingClientRect().bottom
+            <=document.querySelector(".tip").getBoundingClientRect().top''')
         page.screenshot(path=out/(field+'-'+weather+'.jpg'),quality=95)
+        assert page.evaluate('f.gauge===f.ammo && f.ammo>0')
+        assert page.evaluate('spaces.some(n=>Math.abs(n.buffer.duration-.56)<.001)')
+        if not single:
+            page.locator('#shoot').tap()
+            page.wait_for_function('f.shots>0 && f.gauge===f.ammo && f.ammo<24')
+            page.locator('#view').tap()
+            page.wait_for_function('document.querySelector("#game").dataset.view==="third" && f.film')
         assert not errors,errors
         print(field,weather,'standalone' if single else 'web',page.evaluate('[f.width,f.height,f.draws,f.textures]'),flush=True)
     finally:

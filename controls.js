@@ -1,3 +1,6 @@
+import {makeCompass,streetPlan} from './src/field/compass.js'
+import {matchFeed} from './src/field/feed.js'
+import {Spring} from './src/field/springs.js'
 import { bindAction, bindMenuAction } from './src/input/action.js'
 import {focalPixels,screenRay} from './src/physics/reticle.js'
 import {shields} from './src/shops/terminal.js'
@@ -34,10 +37,11 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
  </div>
  ${online?'<span class="ping"></span>':''}
  <div class="status"><strong id="wave"></strong><span class="points"></span>
-   ${tactical&&game.type!=='patrol'&&!game.titan?'<div class="heading" aria-hidden="true"><i></i><strong></strong><i></i></div>':''}
+   ${tactical&&game.type!=='patrol'&&!game.titan?'<div class="heading" aria-hidden="true"></div>':''}
  </div>
  <button class="ammo" aria-label="Reload"><div><span></span> ${icon(RotateCw,18)}</div><div class="charge"><i></i></div></button>
  </div>
+ ${tactical?'<div class="event-feed" aria-hidden="true"></div>':''}
  <div class="radar-unit"><canvas class="map" width="328" height="328"></canvas><strong></strong>
    <div class="recon" role="meter" aria-label="Eliminations toward team scan" aria-valuemin="0" aria-valuemax="${reconGoal}">${'<i></i>'.repeat(reconGoal)}</div>
  </div>
@@ -80,6 +84,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    else $('#swap').hidden=true
  }
  const map=$('.map'),ctx=map.getContext('2d')
+ const sight=new Spring(6.6,1)
  let magnification=1,W,H,aimX,aimY,mouse=false,held=false,zoom=1,sniper=false,laser=mods.laser
  const keys=new Set(),left={x:0,y:0},right={x:0,y:0},press=new Map()
  const controller=new AbortController(),options={signal:controller.signal}
@@ -113,6 +118,12 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
        pos.x=side?inset:w-inset
        pos.y=Math.min(h*.742,h-pos.width*.6-safeInsets(root).bottom)
      }
+   }
+   if(feed){
+     const box=positions.health,el=$('.event-feed')
+     el.style.top=box.y+box.height*.5+5+'px'
+     el.style.width=box.width+'px'
+     el.style.left=box.x-box.width*.5+'px'
    }
    const status=positions.status
    if(status&&Math.abs(status.x-W*.5)<W*.21&&status.y<H*.22)
@@ -294,6 +305,8 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    if(live){sx=sz=0;mouse=false}
    if(game.type==='party')dx=dy=swipeX=swipeY=0
    if(dx||dy)mouse=false
+   sight.target=sniper?1:0
+   const ads=state.motion?sight.step(dt*.001):sight.target
    const targetZoom=sniper?zoom*(mods.scope?2.5:2):zoom
    magnification=state.motion?magnification+(targetZoom-magnification)*(1-Math.exp(-dt/39)):targetZoom
    const mag=Math.abs(targetZoom-magnification)<.005?targetZoom:magnification
@@ -325,8 +338,9 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    const isFiring=!!(held||keys.has('Space')||press.size||padFire||!online&&pref.auto&&centred||!online&&state.edgeFire&&Math.hypot(right.x,right.y)>.95)
    const input={...oneShots,run:!!(sprinting||key('ShiftLeft')||key('ShiftRight')||Math.hypot(left.x,left.y)>.96),side:clip(sx,-1,1),fwd:clip(sz,-1,1),fire:isFiring,tap,off,up}
    tap=false;oneShots={}
-   return {input,live,x:aimX,y:aimY,laser,sniper,mag,focal}
+   return {input,live,ads,x:aimX,y:aimY,laser,sniper,mag,focal}
  }
+ let plan,planCity
  function radar(g,p,units,patrol){
    const city=mapOf(g)
    ctx.clearRect(0,0,328,328)
@@ -356,6 +370,13 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
       for(let j=0;j<pts.length;j+=2)ctx.lineTo(pts[j],pts[j+1])
       if(city.bridge){ctx.fillStyle='#beccfc4f';ctx.fill()}
       else{ctx.lineWidth=w;ctx.stroke()}
+    }
+    if(tactical&&city.urban){
+      if(planCity!==city){plan=streetPlan(city);planCity=city}
+      ctx.fillStyle='#596671'
+      ctx.strokeStyle='#9dabb1'
+      ctx.lineWidth=.23
+      ctx.fill(plan);ctx.stroke(plan)
     }
     ctx.restore()
     if(!online&&!g.titan&&city.urban){
@@ -394,18 +415,14 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    set($('.radar-unit strong'),g.t<until?'SCAN  '+Math.ceil((until-g.t)/1000)+'s':opacity?'FADING':'RADAR')
    $('.radar-unit').classList.toggle('scanning',opacity>0)
  }
- const recon=$('.recon'),heading=$('.heading strong')
- const directions=['N','NE','E','SE','S','SW','W','NW']
- let lastRadar=-100,lastBearing=-1,lastRecon=-1,lastTint,lastAmmo
+ const recon=$('.recon'),heading=$('.heading')
+ const compass=heading&&makeCompass(heading)
+ const feed=tactical?matchFeed($('.event-feed')):null
+ let lastRadar=-100,lastRecon=-1,lastTint,lastAmmo
  const caption=$('.tip')
  function update(g,p,units,text,shop,patrol,latency){
-  if(heading){
-    const bearing=(Math.round(p.yaw*180/Math.PI)+360)%360
-    if(lastBearing!==bearing){
-      lastBearing=bearing
-      set(heading,directions[Math.round(bearing/45)%8]+'  '+String(bearing).padStart(3,'0')+'°')
-    }
-  }
+  compass?.(g,p)
+  feed?.update(g.t)
   if(!live&&lastRecon!==(p.recon||0)){
     lastRecon=p.recon||0
     recon.setAttribute('aria-valuenow',lastRecon)
@@ -478,7 +495,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   set(caption,text)
   if(!live&&(g.t-lastRadar>=56||g.t===0)){radar(g,p,units,patrol);lastRadar=g.t}
  }
- return {read,resize,clear,update,buzz,gyroScale:pref.gyro/100,
+ return {read,resize,clear,update,buzz,report:feed?.report,gyroScale:pref.gyro/100,
    equip(next,data){gun=next;mods=data;sniper=false;laser=mods.laser;zoom=1;refresh()},
    destroy(){controller.abort()}}
 }

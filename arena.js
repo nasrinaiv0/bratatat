@@ -1,3 +1,5 @@
+import {fieldMotion} from './src/field/motion.js'
+import {insideShop} from './src/physics/urban.js'
 import {chaseRay} from './src/physics/chase.js'
 import {voicePanel} from './src/ar/voice.js'
 import {lightMeter} from './src/ar/light.js'
@@ -17,7 +19,7 @@ import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,d
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
-export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,roomCamera,location,district,look,getGun,loadout,cue,tone,finish,pause,openShop,stamp}){
+export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,roomCamera,location,district,look,getGun,loadout,cue,tone,setSpace,finish,pause,openShop,stamp}){
  const root=document.getElementById('game')
  root.hidden=false
  const params=new URLSearchParams(window.location.search)
@@ -31,7 +33,9 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
  let latency=info.latency||0,spring=0,velocity=0,lastImpulse=-1
  let W,H,raf,paused=false,leaving=false,stopped=false
  let last=performance.now(),sync=last,reported=g.t,count=info.countdown||0
- let lastShot=-1000,phase=0,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
+ const body=fieldMotion()
+ let acousticTime=-1
+ let lastShot=-1000,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
  const others=new Map()
  let def=stats(gun.id)
  const hint=(text,n=1400)=>{message=text;expires=g.t+n}
@@ -227,6 +231,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
      if(e.to===seat){cue('shock');ui.buzz(45)}
      break
     case 'burst':
+     ui.report?.(g,p,e)
      cue('boom',e.kind==='boss')
      if(me&&e.streak){
        cue('combo',e.streak)
@@ -330,14 +335,15 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   const city=mapOf(g)
   const units=city?all.filter(u=>!hiddenByBlock(city,p,u)):all
-  if(g.trip||p.vehicle>=0){aim.sniper=false;aim.mag=1;aim.laser=false}
+  if(g.trip||p.vehicle>=0){aim.sniper=false;aim.ads=0;aim.mag=1;aim.laser=false}
   const third=!!world&&(p.vehicle>=0||thirdView&&!aim.sniper)
   const eye=roomCamera?{x:0,y:0,z:0,yaw:p.yaw,pitch:p.pitch}:tracker?tracker.eye():chasePose(p,city,third)
   const view=p.vehicle>=0?'drive':third?'third':aim.sniper?'scope':'first'
   if(root.dataset.view!==view)root.dataset.view=view
   const events=online?pending:g.events
   if(events.some(e=>e.n>cursor&&e.type==='fire'&&e.from===seat))lastShot=g.t
-  if(lastShot!==lastImpulse&&lastShot>=0){
+  const shot=lastShot!==lastImpulse&&lastShot>=0
+  if(shot){
     lastImpulse=lastShot
     velocity+=[75,54,85,125,112,68,102][gun.base]
   }
@@ -346,8 +352,16 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   spring=(spring+a*time)*decay;velocity=(velocity-rate*a*time)*decay
   const recoil=state.motion?clip(spring,0,1.3):0
   const dip=p.switchAt>g.t?Math.sin(Math.PI*(p.switchAt-g.t)/380):p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
-  if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
-  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const active=!stream&&ready&&p.hp>0&&p.vehicle<0&&!g.trip
+  const gait=body.update(time,p,input,aim.ads,shot,state.motion,active)
+  aim.gap=gait.gap
+  if(now>=acousticTime){
+    acousticTime=now+300
+    setSpace(!stream&&city?.urban?(insideShop(city,p.x,p.z,p.y)?'room':'street'):'open')
+  }
+  if(gait.land>.13)cue('landing')
+  else if(gait.foot)cue('step',gait.foot*(state.weather==='rain'||state.weather==='downpour'?2:1))
+  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'
@@ -376,13 +390,14 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
  return {
   receive,packet,complete,zone:()=>mapOf(g),boss:g.titan,climate(){if(!online)initialize(g,mapOf(g),state)},
   pause(){meterFrames?.suspend();voice?.stop();ui.clear();queued={};leaving=online;paused=!online},
-  resume(){quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
+  resume(){body.reset();quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
   destroy(){
    if(meterFrames){
      document.removeEventListener('visibilitychange',meterFrames.suspend)
      const canvas=root.querySelector('.scene3d')
      if(canvas)meterFrames.finish(canvas,quality)
    }
+   setSpace('open')
    stopped=true;cancelAnimationFrame(raf);root.className='';watch.disconnect();world?.destroy()
    voice?.destroy();sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
   },

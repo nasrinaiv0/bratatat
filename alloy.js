@@ -79,7 +79,7 @@ export function surfaceDetail(model){
   m.needsUpdate=true
  }
 }
-export function finishRig(model,finish=0,monochrome=false,physical=true) {
+export function finishRig(model,finish=0,monochrome=false,physical=true,coat) {
  const sorted=[[],[]]
  let sort=0
  for(const child of model.children){
@@ -118,7 +118,7 @@ export function finishRig(model,finish=0,monochrome=false,physical=true) {
    const geo=mergeGeometries(parts,false)
    for(const g of parts)g.dispose()
    const options={vertexColors:true}
-   if(!index&&physical)options.map=alloyTexture(finish)
+   if(!index&&physical)options.map=coat??alloyTexture(finish)
    const mat=index?new T.MeshBasicMaterial(options):physical?
      new T.MeshStandardMaterial({...options,roughness:monochrome?.41:.32,metalness:monochrome?.51:.32}):
      new T.MeshPhongMaterial({...options,shininess:47,specular:0x393945})

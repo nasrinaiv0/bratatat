@@ -79,7 +79,7 @@ const state = {
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   weather:'local',density:2,stage:'auto',
   gyro:true,field:'palma',hero:0,operators:{},thirdPerson:false,sensitivity:100,
-  mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:true,vibration:true,
+  mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:false,fieldLook:true,vibration:true,
   name:'Cat '+(1000+Math.floor(Math.random()*9000)),
   ...progress,
 }
@@ -104,7 +104,7 @@ const save = () => {
     toast('Storage unavailable • Progress lasts this session')
   }
 }
-const { tone, cue, volume,interrupt } = makeAudio(state)
+const { tone, cue, volume,interrupt,setSpace } = makeAudio(state)
 const locations = [
   ['mayon', 'Mayon Volcano', 'Albay'],
   ['palawan', 'Big Lagoon', 'El Nido, Palawan'],
@@ -837,7 +837,7 @@ function launch(info = {},auth) {
     stream: cameraStream,gyroAllowed,tracker,roomCamera,
     district:mode===4||mode===5?'':(field()?.id||(mode===6?'bucana':'')),look:chosen(),getGun:id=>collection[id],loadout,
     location: locations[online()?4:state.scene],
-    cue,tone,finish,pause,openShop,stamp,
+    cue,tone,setSpace,finish,pause,openShop,stamp,
   })
   if(document.fullscreenElement)screen.orientation?.lock?.('landscape').catch(()=>{})
 }

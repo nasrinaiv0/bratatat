@@ -23,6 +23,7 @@ export function graphicsPanel(dialog,state,save,pop){
  <p>Actual FPS depends on your screen, performance and temperature.</p>
  ${toggle('adaptive','Adaptive graphics',state.adaptive!==false,'Reduce scene detail during heavy effects.')}
  <h3>Resolution</h3><div class="settings-grid">${[.65,.8,1].map(n=>`<button data-tune="resolution" data-value="${n}" aria-pressed="${(state.resolution||1)===n}">${n*100}%</button>`).join('')}</div>
+ ${toggle('fieldLook','Field lighting',state.fieldLook!==false,'Matte finishes. Adds cinematic color to districts on High and above.')}
  ${toggle('texture','Surface textures',state.texture!==false)}
  ${toggle('shadows','Dynamic shadows',state.shadows!==false)}
  ${toggle('reflections','Scene reflections',state.reflections!==false)}

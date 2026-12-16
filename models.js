@@ -50,7 +50,7 @@ function kit(compact=false){
  }
  return {plate,rect,tube,mirror,done}
 }
-export function blaster(gun,mods={},detailed=true){
+export function blaster(gun,mods={},detailed=true,field){
  const {plate:p,rect:r,tube:t,mirror:both,done}=kit(!detailed)
  const b=gun.base, variant=gun.skin, classic=b===0
  const h=gun.h??0,accentHue=gun.accent??0
@@ -192,7 +192,15 @@ export function blaster(gun,mods={},detailed=true){
  }else{
   r(268,47,0,96,10,52,dark,1)
   r(285,17,0,65,30,53,ink,4)
-  r(282,10,0,69,31,44,glow,2)
+  r(282,10,0,69,31,44,field?ink:glow,2)
+  if(field&&detailed){
+    both(s=>{
+      r(279,12,s*22,7,27,4,alloy,.8)
+      r(291,13,s*26,14,3,3,glow,.3)
+    })
+    r(279,9,0,6,4,41,dark,.6)
+    r(279,37,0,6,4,41,steel,.6)
+  }
   r(298,3,0,52,8,55,shell,1.5)
   both(s=>{
    p([271,37,281,19,333,17,348,5,358,5,351,47,288,46],s*26,7,edge,1.8)
@@ -313,7 +321,7 @@ export function blaster(gun,mods={},detailed=true){
      if(mat.specular)mat.specular.setRGB(.22,.22,.22)
    }
  }
- finishRig(model,variant,!gun.tier,detailed)
+ finishRig(model,variant,!gun.tier,detailed,field?.coat)
  const bounds=new T.Box3().setFromObject(model),center=bounds.getCenter(new T.Vector3())
  for(const m of model.children)m.position.sub(center)
  model.userData={width:bounds.max.x-bounds.min.x,height:bounds.max.y-bounds.min.y,center,tip:new T.Vector3(tip+(mods.silencer?202:84),-96,0).sub(center)}
@@ -371,7 +379,7 @@ export function droneModel(tier=0,kind='scout',ally=false,compact=false){
 }
 
 // Volt Cat's articulated support gauntlet in first-person view.
-export function gauntlet(gun,plasma,detail=true){
+export function gauntlet(gun,plasma,detail=true,coat){
  const {plate:p,rect:r,tube:t,mirror:both,done}=kit(!detail)
  const neon=gun.tier?'!'+plasma:'#818181',shell=gun.tier?'hsl('+gun.h+',88%,53%)':'#575757'
  t(-155,0,0,288,41,dark,'x',31,12)
@@ -392,5 +400,5 @@ export function gauntlet(gun,plasma,detail=true){
  p([-231,-39,-213,-55,-150,-54,-100,-38,-123,-20,-198,-19],0,59,white)
  r(-203,-57,0,78,5,28,dark,1)
  r(-198,-58,0,65,4,17,neon,.5)
- return finishRig(done(),0,false,detail)
+ return finishRig(done(),0,false,detail,coat)
 }
