@@ -37,6 +37,8 @@ Both captures play actual browser frames at a fixed simulation rate of eight fra
 
 ## Character lobby
 
+[All 21 models](art/validation/Roster.jpg) · [Bratatat portrait](art/validation/Bratatat-portrait.png) · [Volt portrait](art/validation/Volt-studio.png) · [Blender projects and optional gallery build](tools/blender/README.md#bratatat-and-the-character-gallery)
+
 New players start with **Bratatat**, a human hero with realistic proportions, red and white armor and a glowing orange chest core. Select the name under the model to open the 21-character roster. Bratatat has a separate entry above the original ten operators, five robots and mechs, and five drones. The game saves your choice by name, so returning players keep their selected character.
 
 Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.

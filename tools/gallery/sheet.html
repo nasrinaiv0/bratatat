@@ -1,0 +1,59 @@
+<!doctype html><meta charset=utf-8><title>BRATATAT · Character roster</title>
+<style>
+@font-face{font-family:Title;src:url(heading.woff2)}
+@font-face{font-family:Label;src:url(name.woff2)}
+*{box-sizing:border-box}
+body{background:white;color:#181d32;width:1380px;margin:0;font:20px Label}
+header,section h2,footer{display:flex;align-items:center}
+header{height:96px;color:#fff;background:#171d31;padding:0 42px;gap:16px}
+header b{font:52px Title;letter-spacing:-2.5px}
+header i,.flag{display:inline-block;width:10px;height:33px;background:#c1ff42;transform:skew(-20deg);box-shadow:-16px 0 #c1ff42;margin:2px 0 0 20px}
+header span{margin-left:auto;font:25px Label;text-transform:uppercase;letter-spacing:2px}
+header small{margin-left:10px;border-left:1px solid #505568;padding:3px 0 3px 24px;font:24px Label;color:#c1ff42}
+section{padding:0 28px 19px}
+section h2{font:31px Title;letter-spacing:-.9px;margin:0;padding:23px 12px 15px;text-transform:uppercase;gap:14px}
+section h2:before{content:"";height:21px;width:7px;transform:skew(-16deg);background:#ef3b42}
+section h2:after{content:"";height:2px;background:#d8dbe4;flex:1;margin:4px 0 0 6px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);row-gap:23px}
+figure{position:relative;text-align:center;min-width:0;margin:0}
+figure+figure{border-left:1px solid #d9dce4}
+figure:nth-of-type(5n+1){border:0}
+.stage{position:relative;overflow:hidden}
+.stage img{position:absolute;display:block}
+.stage:before{content:'';position:absolute;bottom:8px;left:25%;width:50%;height:8px;background:#12162a2b;filter:blur(5px);border-radius:100%}
+.drones .stage:before{background:#12162a1b;bottom:8px;left:21%;width:58%;height:6px}
+figcaption{font:24px Title;letter-spacing:-.45px;text-transform:uppercase;display:flex;align-items:center;gap:11px;justify-content:center;line-height:1.1;margin:10px 0 4px}
+figcaption:before,figcaption:after{content:"";display:block;width:5px;height:13px;background:var(--accent);transform:skew(-17deg)}
+figcaption:after{display:none}
+.hero,.mechs{background:#eef0f5}
+.hero{padding:24px 28px 22px}
+.hero .grid{align-items:center}
+.hero figcaption{font:16px Label;letter-spacing:2px;color:#545c70;margin-top:8px}
+.hero figcaption:before{display:none}
+.intro{padding:0 11px 0 12px}
+.intro b{font:45px Title;letter-spacing:-1.9px;display:block;margin:4px 0 14px}
+.intro small{font:17px Label;letter-spacing:1.5px;color:#515972}
+.intro span{display:block;font:18px Label;letter-spacing:1px;color:#515972}
+.intro em{display:block;width:51px;height:6px;transform:skew(-14deg);background:#ed3f45;margin:0 0 19px}
+.hero figure{border-left:1px solid #d6d9e3}
+footer{height:12px;background:#171d31}
+</style>
+<header><i></i><b>BRATATAT</b><span>Character roster</span><small>21</small></header>
+<main></main><footer></footer>
+<script>
+const frames=FRAMEDATA;
+const accents=['','#d92b3e','#8243b1','#478530','#ea7112','#0d9e99','#2460ac','#f34223','#5398c4','#cc187a','#bc8e25','#b7232c','#8239af','#f78714','#ed7513','#e04a26','#efb80f','#cf3034','#208ade','#54a12c','#dc6f0a']
+function figure(index,height,caption,air=false){
+ const f=frames[index],scale=Math.min((height-(air?30:18))/(f.y1-f.y0),244/(f.x1-f.x0))
+ const left=(f.x0+f.x1)/2*scale
+ const top=air?(height-10)/2-(f.y0+f.y1)/2*scale:height-11-f.y1*scale
+ const style='width:'+f.w*scale+'px;left:calc(50% - '+left+'px);top:'+top+'px'
+ return '<figure><div class="stage" style="height:'+height+'px"><img style="'+style+'" src="'+f.file+'"></div><figcaption style="--accent:'+accents[index]+'">'+(caption||f.name)+'</figcaption></figure>'
+}
+const main=document.querySelector('main')
+const hero='<div class="intro"><small>HERO</small><b>BRATATAT</b><em></em><span>360° VIEW</span></div>'
+main.innerHTML='<section class="hero"><div class="grid">'+hero+figure(0,299,'Front')+figure(21,299,'Three-quarter')+figure(23,299,'Side')+figure(22,299,'Back')+'</div></section>'
+for (const [label,cls,start,count,h] of [['Operators','operators',1,10,390],['Robots &amp; mechs','mechs',11,5,321],['Drones','drones',16,5,195]]) {
+ main.insertAdjacentHTML('beforeend','<section class="'+cls+'"><h2>'+label+'</h2><div class="grid">'+Array.from({length:count},(_,i)=>figure(start+i,h,null,cls==='drones')).join('')+'</div></section>')
+}
+</script>

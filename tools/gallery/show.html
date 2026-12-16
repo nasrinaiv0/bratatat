@@ -1,0 +1,130 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Bratatat · 21 characters</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+@font-face{font-family:Title;src:url(@@FONT1@@)}
+@font-face{font-family:Label;src:url(@@FONT2@@)}
+*{box-sizing:border-box}body{margin:0;color:#f8f9ff;background:#121425;font:16px Label,Arial,sans-serif;--lime:#c1ff42}
+main{max-width:1630px;margin:auto}header,.bar,.angles,.heading{display:flex;align-items:center}
+header{padding:0 4vw;height:9vh;min-height:62px;gap:21px;border-bottom:1px solid #303446}
+header i{width:7px;height:23px;background:var(--lime);box-shadow:-11px 0 var(--lime);margin-left:13px;transform:skew(-20deg)}
+header b{font:clamp(28px,3vw,48px) Title;letter-spacing:-.05em}header span{margin-left:auto;letter-spacing:.13em;font-size:13px}
+em{color:var(--lime);font-style:normal}h1,h2,p{margin:0}
+.layout{display:grid;grid-template-columns:45% 55%;align-items:center;gap:0;min-height:91vh}
+.left{text-align:center;min-width:0;position:sticky;top:0;align-self:start;padding-top:3.2vh}
+h1{font:clamp(34px,4vw,68px)/1.04 Title;text-transform:uppercase;letter-spacing:-.04em}
+.type{font-size:13px;letter-spacing:.18em;color:var(--lime);text-transform:uppercase;margin-bottom:5px}
+.view{height:min(64vh,66vw);position:relative;margin:1.4vh 0}
+.view img,.view canvas{width:100%;height:100%;position:absolute;inset:0;object-fit:contain;display:block}
+canvas{touch-action:none;cursor:grab;opacity:0}canvas:active{cursor:grabbing}
+.view.live canvas[aria-busy="false"]{opacity:1}
+.view.live:has(canvas[aria-busy="false"]) img{visibility:hidden}
+button{cursor:pointer;color:inherit;border:0;font:inherit;border-radius:12px;padding:0;background:#262c43}
+button:hover{background:#373f5e}button:focus-visible,canvas:focus-visible{outline:2px solid #fff;outline-offset:2px}
+button[aria-pressed=true]{background:#35453a;color:var(--lime);box-shadow:inset 0 0 0 2px var(--lime)}
+.angles{justify-content:center;gap:7px}.angles button{padding:11px 13px;font-size:14px}.hint{color:#c1c8e1;font:600 14px Arial,sans-serif;min-height:18px;margin-top:11px}
+.right{padding:14px 3.6vw 20px 0}.bar{width:100%;font:21px Title;letter-spacing:.02em;justify-content:space-between;padding:11px 18px}
+.bar span{font:12px Label;letter-spacing:.15em}
+.heading{margin:1.55vh 0 1vh;gap:9px;text-transform:uppercase;font:18px Title}
+.heading:before{content:'';background:var(--lime);width:5px;height:13px;transform:skew(-15deg)}
+.row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.row button{overflow:hidden;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:87px;height:clamp(90px,13.3vh,190px);padding:6px 2px 9px}
+.row img{display:block;width:100%;height:calc(100% - 20px);object-fit:contain;margin-bottom:4px}
+.row span{font-size:clamp(10px,1vw,16px);line-height:1.1;white-space:nowrap}
+.row .drone img{transform:scale(1.32) translateY(3%);pointer-events:none}
+.view:not(.live) canvas{visibility:hidden}
+[hidden]{display:none!important}
+@media(max-width:820px){.layout{display:block}.left{background:#121425;z-index:1;padding:10px 0 14px;box-shadow:0 12px 12px #12142599}.view{height:36vh;margin:3px 0}.right{padding:12px 3vw 30px}.type{font-size:10px}header{min-height:48px;height:7vh;gap:15px}header span{font-size:10px}.row button{height:105px}.angles{gap:4px}.angles button{padding:9px 8px;font-size:12px}.hint{font-size:12px;margin-top:6px}.row span{white-space:normal}.row{gap:5px}.row .drone img{transform:scale(1.16)}}
+</style>
+<main><header><i></i><b>BRATATAT</b><span>CHARACTERS &nbsp; <em>21</em></span></header>
+<div class="layout">
+<section class="left"><p class="type"></p><h1 aria-live="polite"></h1>
+<div class="view"><img alt=""></div>
+<div class="angles"><button>Front</button><button>¾ view</button><button>Side</button><button>Back</button><button>Blender</button></div>
+<p role="status" class="hint"></p></section>
+<section class="right" aria-label="Choose a character"><button class="bar">BRATATAT <span>HERO</span></button></section>
+</div></main>
+<script>window.brAssets=@@TEXTURES@@;</script>
+<script>@@VIEWER@@</script>
+<script>
+const names = @@ROSTER@@, groups = @@GROUPS@@
+const images = @@ART@@, portraits = @@PORTRAITS@@
+const get = selector => document.querySelector(selector)
+const stage = get('.view'), preview = get('.view img'), bar = get('.bar')
+const controls = Array.from(get('.angles').children)
+const choices = [bar], pictures = [0, names.length, names.length + 2, names.length + 1]
+const turn = [0, -45, 90, 180]
+const portrait = turn.length
+let current = 0, live = true
+
+bar.onclick = () => choose(0)
+for (const [category, entries] of Object.entries(groups)) {
+  const heading = document.createElement('div')
+  heading.className = 'heading'
+  heading.textContent = category
+  get('.right').append(heading)
+  const row = document.createElement('div')
+  row.className = 'row'
+  get('.right').append(row)
+  for (const name of entries) {
+    const id = names.indexOf(name)
+    const btn = document.createElement('button'), img = new Image(), label = document.createElement('span')
+    img.alt = ''
+    img.src = images[id]
+    label.textContent = name
+    if (category === 'Drones') btn.className = 'drone'
+    btn.append(img, label)
+    btn.onclick = () => choose(id)
+    row.append(btn)
+    choices[id] = btn
+  }
+}
+
+function show(index) {
+  const name = names[current]
+  const studio = index === portrait
+  const canvas = stage.querySelector('canvas')
+  stage.classList.toggle('live', live && !studio)
+  controls.forEach((button, k) => button.setAttribute('aria-pressed', k === index))
+  if (studio) {
+    preview.src = portraits[name]
+    preview.alt = name + ' in Blender Cycles'
+    get('.hint').textContent = 'Blender 5.3 · Cycles portrait'
+    return
+  }
+  preview.src = images[current || pictures[index]]
+  preview.alt = name + ' · ' + controls[index].textContent
+  if (live) {
+    const key = key => canvas.dispatchEvent(new KeyboardEvent('keydown', { key }))
+    key('Home')
+    for (let i = 0; i < Math.abs(turn[index]); i += 15)
+      key(turn[index] < 0 ? 'ArrowLeft' : 'ArrowRight')
+  }
+  get('.hint').textContent = live ? 'Drag the model to rotate 360°' :
+    current ? 'In-game model · Front view' : 'Four views from the game'
+}
+
+function choose(id) {
+  current = id
+  const name = names[id]
+  get('h1').textContent = name
+  get('.type').textContent = !id ? 'Hero' : groups.Operators.includes(name) ? 'Operator' :
+    groups.Drones.includes(name) ? 'Drone' : groups['Robots & mechs'].indexOf(name) < 2 ? 'Robot' : 'Mech'
+  choices.forEach((button, k) => button.setAttribute('aria-pressed', id === k))
+  if (live) live = Viewer.showCharacter(stage, name, { id: 0 })
+  controls.forEach((button, k) => {
+    button.hidden = k === portrait ? !portraits[name] : (!live && id !== 0 && k !== 0)
+  })
+  get('.angles').hidden = !live && id !== 0 && !portraits[name]
+  show(portraits[name] ? portrait : 0)
+}
+
+controls.forEach((button, k) => button.onclick = () => show(k))
+function markCustomAngle() {
+  controls.forEach(button => button.setAttribute('aria-pressed', false))
+}
+stage.addEventListener('pointermove', e => { if (e.buttons) markCustomAngle() })
+stage.addEventListener('keydown', e => { if (e.isTrusted) markCustomAngle() }, true)
+choose(0)
+</script></html>

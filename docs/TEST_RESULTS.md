@@ -29,7 +29,17 @@ python tests/tidebreak.py --offline --mission --record /tmp/mission-frames
 python tests/tide-benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
 ```
 
-## Results
+## Blender 5 character pass on 16 December 2026
+
+Checked the integrated build based on `822a0a9` with Three.js 0.187.0. Standard builds produced the hosted game and standalone HTML. Vite still reports a large bundle.
+
+- All five `npm run test:logic` scripts and all 87 `npm run test:world` cases passed. The integrated browser checks passed rotation, fallback, 390 × 844 and 1440 × 900 button fills, and hosted and offline lobby navigation.
+- `python tests/tidebreak.py --mission --offline` linked all three relays in 146 simulated frames. `python tests/tidebreak.py --level 1 --record /tmp/volt-frames` exercised the updated near mesh and returned to idle after rain, a dive and a swim. The [recording](../art/validation/Tidebreak.mp4) contains 135 gameplay frames at 896 × 504 and 8 fps. This is fixed-step playback. See [performance](PERFORMANCE_REPORT.md) for wall-clock results.
+- `node tests/turntable.mjs` checked finite positions, normals, index ranges, UVs, material data and painted plate winding. All 21 exports passed. The [roster sheet](../art/validation/Roster.jpg) contains 24 unclipped WebGL captures. Checked the review gallery with live WebGL in Chromium and with WebGL disabled and networking offline at phone width.
+- `tests/studio.py` reopened the Blender 5.3.1 [hero project](../art/Bratatat.blend) and matched the 69 groups against the current JavaScript geometry. Texture packing, two UV maps and adaptive 500-sample Cycles settings passed. The [studio instructions](../tools/blender/README.md#bratatat-and-the-character-gallery) include the exact command. Ghost, Pyra, Shield Drone and Colossus were also checked with five-sample proofs.
+- The [Volt rig](../art/Volt.blend) produced finite deformed positions in nine samples from each of the five actions. Khronos glTF Validator reported zero errors, four warnings and seven informational notices. Two warnings cover the runtime tangent frames and two cover the skinned children of the identity `VoltRig` node. Three.js computes the frame from the UVs and surface derivatives. The pose solver moves the common scene root. Unsampled poses and other renderers still need review.
+
+## Earlier results
 
 The fresh-checkout pass through `f361160` repeated the production build, five logic suites, offline mission, hosted movement script and `npm test`. The arcade smoke test reached Wave 6. Opening the committed `art/Volt.blend` with script auto-execution disabled in Blender 5.3.1 confirmed four meshes, 19 bones, five actions and 500 adaptive Cycles samples. The remaining results below describe earlier checks on the same draft.
 
@@ -53,7 +63,7 @@ The fresh-checkout pass through `f361160` repeated the production build, five lo
 
 ## Visual evidence and limitations
 
-The four Tidebreak screenshots and complete mission replay show the flat controls from `deb140a`. The shorter movement and emotes video documents the earlier UI.
+The four Tidebreak screenshots and complete mission replay show the flat controls from `deb140a`. The shorter movement and emotes video shows the updated Volt model on Medium.
 
 - [High preset](../art/validation/Tidebreak-high.jpg), [front orbit with the pulse prop](../art/validation/Tidebreak-orbit.jpg), [portrait touch](../art/validation/Tidebreak-phone.jpg) and [gameplay video](../art/validation/Tidebreak.mp4). The video is a sequence of 135 actual browser screenshots with an explicitly stepped animation clock. Playback is 8 fps, lasting 16.875 seconds. It has no audio track.
 - [Complete mission replay](../art/validation/Mission.mp4) and [skimmer frame](../art/validation/Tidebreak-skimmer.jpg). The 146 frames include the initial idle and final result. FFprobe reported 896 × 504 H.264, 8 fps and 18.25 seconds of playback. The test advances the game clock in 125 ms intervals. For measured frame times see the [performance report](PERFORMANCE_REPORT.md).

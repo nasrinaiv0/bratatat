@@ -146,3 +146,87 @@ blender -b --factory-startup -t 2 --python-exit-code 1 --python tools/blender/sa
 ```
 
 The smoke check requires a nontrivial surface mesh, falling rigid body and movement at the free edge of the pennant. The still uses a Cycles device probe and a 500-sample adaptive cap. Disable `--still` for simulation measurements only. Omit both `--bake` and `--still` to build a scene without evaluating the simulation.
+
+## Volt armor close-up
+
+The master and near mesh share beveled armor inserts, sloped straps and
+a sculpted brow, nose and mouth. Edit the outlines and high points in
+`volt.py` in the same sheet coordinates as the underlying suit. The far
+mesh retains the original topology and the game uses the same four packed
+images. The master adds fine twill and enamel grain to the normal map
+after GLB export, so the game pays no extra shader cost for that detail.
+
+To reproduce the [studio portrait](../../art/validation/Volt-studio.png)
+from the repository root, use the same Cycles probe, adaptive 500-sample
+limit and studio lighting as the full-body views.
+
+```sh
+blender -b --factory-startup -t 2 --disable-autoexec art/Volt.blend --python-exit-code 1 --python-expr '
+import bpy, sys
+sys.path.insert(0, "tools/blender")
+from render import studio, configure_cycles, probe
+scene = bpy.context.scene
+backend, devices = configure_cycles(scene)
+print(backend, devices)
+pose = studio(scene, 440)
+scene.view_settings.exposure = -0.68
+scene.world.color = (0.09, 0.13, 0.21)
+pose(0)
+probe(scene, backend)
+pose(-22)
+scene.camera.data.ortho_scale = 0.92
+scene.camera.location.z += 0.478
+scene.render.resolution_x = 392
+scene.render.filepath = "//validation/Volt-studio.png"
+bpy.ops.render.render(write_still=True)
+'
+```
+
+## Bratatat and the character gallery
+
+[Bratatat.blend](../../art/Bratatat.blend) is the posed hero with a packed
+texture, raised panels, studio sweep, six area lights and a perspective
+camera. [Volt.blend](../../art/Volt.blend) is the editable rig for gameplay.
+The two projects serve different purposes.
+
+With Node dependencies installed, use Blender 5.3.1 from the repository root.
+Choose an output stem without a file extension. The saved project uses a
+relative render path and the CLI writes the PNG next to the stem.
+
+```sh
+node tests/turntable.mjs
+blender -b --factory-startup --disable-autoexec -t 4 --python-exit-code 1 \
+  --python tools/blender/lobby.py -- --height 920 --angle -22 --save --output /tmp/Bratatat
+blender -b --factory-startup --disable-autoexec art/Bratatat.blend \
+  --python-exit-code 1 --python tests/studio.py
+```
+
+To check another character, add `--name "Recon Drone" --framing full`.
+Names match the [roster](../../characters/roster.js). Framing options are
+`full`, `portrait`, and `head`. The angle is in degrees around the upright
+axis. Use `--proof` for a five-sample lighting check. Saving happens before
+that override, so a saved master retains the 500-sample adaptive limit.
+The studio probes the actual device before rendering. `--device optix`,
+`--device cuda`, and `--device gpu` require compatible hardware.
+
+The export reads the same posed triangles as the lobby, including mirrored
+winding, vertex colors, profile UVs and blend weights. It uses physical
+lights, a Principled shader and compositor glare in place of real-time
+lighting. The poses are static, so this export does not add a field rig.
+Painted light, limited face resolution and inferred hidden contours still
+affect the close-ups.
+
+With Chromium and Python Playwright installed, run the optional review build
+after `npm run build`. It captures the actual game models, checks their
+bounds and creates `dist/characters.html` alongside the PNG and JPEG
+roster sheets. The next production build clears those optional files.
+
+```sh
+python tools/gallery/capture.py
+npm start
+```
+
+At [the gallery](http://localhost:3000/characters.html) choose **Front**
+to enter the WebGL view, then drag or use the arrow keys. **Blender**
+shows the offline studio portrait for Bratatat or Volt. Without WebGL 2
+the gallery displays the saved stills and four angles for Bratatat.

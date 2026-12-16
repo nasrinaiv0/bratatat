@@ -13,6 +13,12 @@ Choose **Settings → Tidebreak graphics** before starting the mission. `main.js
 
 The ocean grid counts cells. Mirror rates are targets in simulation time, limited to one refresh per rendered frame. The mirror begins after the first main pass has initialized the shadow uniforms. It turns off below the waterline.
 
+## Arcade turntable and studio
+
+The Arcade viewer merges the chosen pose by finish, then redraws on selection, resize and rotation. New plates sample the same cross sections as the suit. Their UVs stay in the original front and rear paint islands, and the lower guards follow the leg transforms. The viewer estimates skin, shell and metal regions from linear texture values. It uses derivatives for fine relief, analytic studio reflections on hard surfaces and a soft additive glow around luminous parts. These material masks are artistic judgments.
+
+The [Blender studio](../tools/blender/README.md#bratatat-and-the-character-gallery) maps the same pose to metre units, preserves winding under mirrors and reconstructs the two UV projections. The studio uses Cycles area lights, procedural scuffs, emissive geometry and glare. Volt's animated field mesh is exported independently with baked material maps, skin weights and reduced detail for lower settings.
+
 ## Frame sequence
 
 1. `tide/game.js` advances gameplay at 60 fixed steps per simulation second. It updates the follow camera, weather, foliage, suit materials and water before drawing. Low forces Volt's distant mesh. Other presets switch to it beyond 5.2 world units. Suit texture anisotropy requests rise from 1× through 2× and 4× to 8× at Ultra and above.
