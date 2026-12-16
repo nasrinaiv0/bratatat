@@ -4,8 +4,8 @@
 
 | Characters | Lobby | Tidebreak |
 | --- | --- | --- |
-| Volt | Two-handed pose and 360° turntable | Controllable 1.82 m humanoid with 19 joints, skin weights, two LODs and separate collision envelope |
-| Bratatat | Human-scale adaptation of the red, white and orange hero sheet | No field rig yet |
+| Volt | Two-handed pose, modeled earpieces, guards and 360° turntable | Controllable 1.82 m humanoid with 19 joints, skin weights, two LODs and separate collision envelope |
+| Bratatat | [Posed human-scale hero](../art/Bratatat.blend) with a layered core, raised armor and separate helmet fittings | No field rig yet |
 | Ghost, Nova, Bulwark, Glitch, Echo, Pyra, Frost, Rift, Sol | Individual operator silhouettes, materials and accessories | No field rigs yet |
 | Robotic Soldier, Elite Android, Titan Guardian, Mini Titan, Colossus | Mechanical viewer models | No field rigs yet |
 | Recon Drone | Rotatable viewer | Two independently animated patrols using the roster chassis, spinning fans, banking, light signals, dodges and temporary disable state |

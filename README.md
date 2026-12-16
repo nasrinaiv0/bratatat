@@ -50,4 +50,4 @@ See [map licensing](maps/LICENSE.md) and [font and icon credits](public/credits.
 
 ## Arcade and Tidebreak
 
-Open **Game mode** and choose **Arcade** for the 21-character viewer, classic drone games and live duels, or **Tidebreak** for the 3D lagoon mission. In Arcade, choose **Main lobby** in the mode menu to return to city and camera modes. The two lobbies store loadouts and progress separately. Forward both `/arena` and `/duel` WebSocket paths to the Node server. See [Arcade controls and tests](ARCADE.md).
+Open **Game mode** and choose **Arcade** for the 21-character viewer, classic drone games and live duels, or **Tidebreak** for the 3D lagoon mission. In Arcade, choose **Main lobby** in the mode menu to return to city and camera modes. The two lobbies store loadouts and progress separately. Forward both `/arena` and `/duel` WebSocket paths to the Node server. See [Arcade controls and tests](ARCADE.md), the [character roster](art/validation/Roster.jpg) and the [Blender 5 studio](tools/blender/README.md#bratatat-and-the-character-gallery).

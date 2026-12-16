@@ -61,9 +61,6 @@ def surface_maps():
     emission = glow[:, :, None] * np.array([0.12, 0.91, 1.0])
     luma = r * 0.28 + g * 0.58 + b * 0.14
     plate = np.maximum(paint, ramp(luma, 0.16, 0.39)) * (1 - skin)
-    metallic = (0.09 + plate * 0.66 - paint * 0.43) * (1 - glow) * (1 - skin)
-    roughness = 0.83 - 0.37 * plate - 0.08 * paint - 0.29 * skin - 0.18 * glow
-
     # Relief in UV space. The four directions sample successively wider
     # horizons for the occlusion channel around seams and inset plates.
     height = 0.32 * plate + 0.56 * luma + 0.06 * paint
@@ -74,9 +71,17 @@ def surface_maps():
             for direction in (-radius, radius)
         ])
         occlusion -= np.maximum(horizon - height, 0) * (0.26 / radius) * (1 - skin)
-    orm = np.stack((occlusion, roughness, metallic), axis=-1)
     dy, dx = np.gradient(height)
-    relief = 0.82 - 0.74 * skin
+    # Exposed steel glints along the lighter edges of the enamel. Resist
+    # turning the whole red finish into a mirror. The undersuit absorbs
+    # light and the exposed skin retains a broad, non-metallic highlight.
+    wear = ramp(np.hypot(dx, dy), .065, .25) * ramp(luma, .23, .58)
+    metal = np.maximum(plate * (1 - paint), wear)
+    metallic = (.02 + .84*metal + .10*paint) * (1 - glow) * (1 - skin)
+    roughness = .85 - .45*plate - .04*paint - .09*wear - .13*glow
+    roughness = roughness * (1 - skin) + .54 * skin
+    orm = np.stack((occlusion, roughness, metallic), axis=-1)
+    relief = 1.02 - .96 * skin
     normal = np.stack((-dx * relief, -dy * relief, np.ones_like(dx)), axis=-1)
     normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
     return {
@@ -123,3 +128,49 @@ def volt_material():
     node.location = (-160, 380)
     link(channels.outputs['Red'], node.inputs['Occlusion'])
     return material
+
+
+def master_finish(material):
+    """High-frequency fabric and finish details for close Cycles shots.
+
+    The packed textures already carry the game-scale relief. Work in UVs so
+    the fine weave follows the rig. Fade it out over smooth hard surfaces.
+    """
+    nodes = material.node_tree.nodes
+    link = material.node_tree.links.new
+    bsdf = nodes.get('Principled BSDF')
+    channels = nodes.get('Separate Color')
+    normal = nodes.get('Normal Map')
+
+    def node(kind, x, y):
+        item = nodes.new(kind)
+        item.location = x, y
+        return item
+
+    uv = node('ShaderNodeTexCoord', -1140, -830)
+    weave = node('ShaderNodeTexWave', -850, -940)
+    weave.label = 'Diagonal graphite twill'
+    weave.bands_direction = 'DIAGONAL'
+    weave.inputs['Scale'].default_value = 450
+    weave.inputs['Distortion'].default_value = .14
+    link(uv.outputs['UV'], weave.inputs['Vector'])
+    texture = node('ShaderNodeTexNoise', -850, -1360)
+    texture.label = 'Paint grain'
+    texture.inputs['Scale'].default_value = 810
+    texture.inputs['Detail'].default_value = 2
+    link(uv.outputs['UV'], texture.inputs['Vector'])
+    fabric = node('ShaderNodeMapRange', -500, -620)
+    fabric.label = 'Rough fabric mask'
+    fabric.inputs['From Min'].default_value = .59
+    fabric.inputs['From Max'].default_value = .83
+    link(channels.outputs['Green'], fabric.inputs['Value'])
+    mixed = node('ShaderNodeMixRGB', -270, -700)
+    link(fabric.outputs[0], mixed.inputs['Fac'])
+    link(texture.outputs['Fac'], mixed.inputs[1])
+    link(weave.outputs['Fac'], mixed.inputs[2])
+    bump = node('ShaderNodeBump', -65, -400)
+    bump.inputs['Distance'].default_value = .00014
+    bump.inputs['Strength'].default_value = .34
+    link(mixed.outputs[0], bump.inputs['Height'])
+    link(normal.outputs[0], bump.inputs['Normal'])
+    link(bump.outputs[0], bsdf.inputs['Normal'])

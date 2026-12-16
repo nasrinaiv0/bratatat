@@ -17,7 +17,7 @@ from mathutils import Quaternion
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from volt_materials import volt_material
+from volt_materials import master_finish, volt_material
 from render import configure_cycles
 
 SCALE = 1.82 / (930 - 38)
@@ -122,7 +122,7 @@ class Builder:
         self.indices.append(mat)
 
     def shell(self, rows, chain, side=1, center=None, exponent=.85,
-              material=0, sculpt=None, count=None, seam=.63):
+              material=0, sculpt=None, count=None, seam=.63, slope=0):
         # Each row is y, x offset, half width, back/front depths and
         # optional side-view y, x and half width of that row in profile.
         n = count or self.rings
@@ -140,10 +140,11 @@ class Builder:
                 w = weights(y, chain) if isinstance(chain, list) else chain
                 if isinstance(chain, list) and chain[0].startswith('Thigh') and y > 865:
                     w = weights(z, ['Foot'+chain[0][-1], (37, 81, 'Toe'+chain[0][-1])])
-                index = self.vertex(x, y, z, w)
+                height = y + rx*dx*side*slope
+                index = self.vertex(x, height, z, w)
                 u = side*cx + .94*rx*dx
-                front_uv = ((194+u)/1024, 1-y/1024)
-                back_uv = ((578-u)/1024, 1-y/1024)
+                front_uv = ((194+u)/1024, 1-height/1024)
+                back_uv = ((578-u)/1024, 1-height/1024)
                 if profile:
                     py, px, pr = profile
                     side_uv = ((768+px+pr*dz)/1024, 1-py/1024)
@@ -162,6 +163,15 @@ class Builder:
             prev = row
         self.face([v[0] for v in reversed(prev)], material or 1)
 
+    def strap(self, anchor, radius, band, bone, side, slope, center=None):
+        """Raised fabric fastening band, tapered under the skin at its edges."""
+        x, y, z = anchor
+        rx, rz = radius
+        rows = []
+        for dy, inset in [(-.5, 4), (-.38, 0), (.38, 0), (.5, 4)]:
+            rows.append((y+dy*band, x, rx-inset, z-rz+inset, z+rz-inset))
+        self.shell(rows, bone, side, center, exponent=.75, count=16, slope=slope)
+
     def pad(self, anchor, width, height, depth, bone, mat=1, rim=.24):
         # Chamfered rectangles. Only solid-color finishes are used on rims.
         x, y, z = anchor
@@ -170,6 +180,48 @@ class Builder:
             d = .5*depth*factor
             rows.append((y + ty*height*.5, x, width*.5*factor, z-d, z+d))
         self.shell(rows, bone, exponent=.32, material=mat, count=8)
+
+    def plate(self, outline, ridge, chain, side=1, rear=False, depth=8,
+              offset=0, edge=3, face=0):
+        """Closed armor insert. Trace the perimeter and high point in sheet units.
+
+        The cut edge wraps around to a dark gasket inside the body. Keep UVs
+        registered to the turnaround even on the bevel and across bent knees.
+        """
+        direction = -1 if rear else 1
+        cx, cy, cz = ridge
+        # Folded or degenerate triangles disappear with backface culling.
+        areas = [(a[0]-cx)*(b[1]-cy) - (a[1]-cy)*(b[0]-cx) for a, b in
+                 zip(outline, outline[1:] + outline[:1])]
+        if min(areas) <= 0 <= max(areas):
+            raise ValueError(f'Invalid plate perimeter at {ridge}')
+        if areas[0] * direction * side > 0:
+            outline = outline[::-1]
+
+        def point(x, y, z):
+            influence = weights(y, chain) if isinstance(chain, list) else chain
+            index = self.vertex(x*side, y, z*direction, influence)
+            u = (578 if rear else 194) + direction*side*(x + offset)
+            return index, (u/1024, 1-y/1024)
+
+        def polygon(vertices, material):
+            self.face([v[0] for v in vertices], material,
+                      [v[1] for v in vertices] if material == 0 else None)
+
+        previous = None
+        for inset, recess, material in [(0, depth, 1), (0, 1.6, 1),
+                                         (.065, .3, edge), (.15, 0, face)]:
+            row = [point(x + inset*(cx-x), y + inset*(cy-y),
+                         z + inset*(cz-z) - recess) for x, y, z in outline]
+            if previous is None:
+                polygon(row[::-1], 1)
+            else:
+                for i in range(len(row)):
+                    polygon([previous[i-1], previous[i], row[i], row[i-1]], material)
+            previous = row
+        peak = point(cx, cy, cz)
+        for i in range(len(row)):
+            polygon([row[i-1], row[i], peak], face)
 
     def disk(self, anchor, radius, thickness, side, bone, mat, facets=12):
         """Axial hardware for the circular housings on either side."""
@@ -218,13 +270,18 @@ class Builder:
         return obj
 
 
-def face_depth(x, y, z):
+def face_depth(x, y, z, details):
     if z < 0:
         return 0
     nose = 9 * exp(-((x/7.5)**2 + ((y-123)/11)**2))
     sockets = -3.5 * exp(-(((abs(x)-15)/8)**2 + ((y-104)/5)**2))
     cheeks = 3 * exp(-(((abs(x)-19)/9)**2 + ((y-114)/7)**2))
-    return nose + sockets + cheeks
+    if not details:
+        return nose + sockets + cheeks
+    brow = 2.0 * exp(-(((abs(x)-15)/12)**2 + ((y-98)/4)**2))
+    lips = 2.3 * exp(-((x/11)**2 + ((y-134)/4)**2))
+    bridge = 3.2 * exp(-((x/5)**2 + ((y-111)/12)**2))
+    return nose + sockets + cheeks + brow + lips + bridge
 
 
 def visor(body):
@@ -252,19 +309,30 @@ def helmet(body):
         (114,0,46,-49,56,127,186,55), (123,0,43,-43,56,137,190,50),
         (132,0,40,-38,56,147,192,47), (139,0,32,-18,57,153,193,41),
         (151,0,22,13,57,166,208,24), (156,0,10,28,50,173,218,12),
-    ], 'Head', exponent=.96, sculpt=face_depth, seam=.42)
+    ], 'Head', exponent=.96, sculpt=lambda x, y, z: face_depth(x, y, z, body.details),
+       seam=.42)
     body.shell([(128,0,30,-36,27),(144,0,34,-36,36),(154,0,39,-41,45),
                 (164,0,42,-44,40),(186,0,43,-43,45),(202,0,39,-43,43)],
                ['Neck', (161,184,'Chest')])
     if body.details:
         visor(body)
+        # Crown, brow and side latches surround the existing clear shield.
+        body.plate([(-14,56,53), (14,56,53), (10,74,70), (-10,74,70)],
+                   (0,65,67), 'Head', edge=1)
         for s, _ in SIDES:
+            body.plate([(12,45,38),(21,50,38),(24,63,55),(15,77,68),
+                        (10,74,70),(13,62,60)], (17,63,62), 'Head', s)
+            body.plate([(27,72,60),(40,66,34),(49,78,23),(48,90,34),
+                        (38,83,50),(25,88,66)], (37,79,56), 'Head', s, edge=1)
+            body.plate([(13,56,40),(28,57,32),(43,77,28),(41,94,36),
+                        (20,85,55),(12,73,51)], (26,73,48), 'Head', s, rear=True)
             body.disk((48*s,102,-2),19,9,s,'Head',1)
             body.disk((52*s,102,-2),16,4,s,'Head',3)
             body.disk((54*s,102,-2),12,3,s,'Head',1)
             body.disk((56*s,102,-2),7,2,s,'Head',4)
             body.disk((57*s,102,-2),5.2,2,s,'Head',1)
-        body.pad((0,80,69),12,4,2,'Head',4)
+        body.pad((0,80,69),21,12,7,'Head')
+        body.pad((0,79,73),12,3,2,'Head',4)
         body.pad((0,147,55),18,8,6,'Head',1)
         body.pad((0,146,58),9,2,2,'Head',3)
 
@@ -282,22 +350,45 @@ def vest(body):
     if not body.details:
         return
     # Raised front and back energy strips, rear plate and belt hardware.
-    body.pad((0,254,69),34,13,6,'Chest',1)
-    body.pad((0,254,72),24,4,3,'Chest',4)
+    body.plate([(-28,206,58),(28,206,58),(23,230,67),(-23,230,67)],
+               (0,222,71), 'Chest', depth=11)
+    body.plate([(-19,239,68),(19,239,68),(27,252,68),(17,264,69),
+                (-17,264,69),(-27,252,68)], (0,251,75), 'Chest', edge=1)
+    body.pad((0,254,74),34,12,6,'Chest',1)
+    body.pad((0,254,77),24,4,3,'Chest',4)
     body.shell([(181,0,18,-52,-42),(194,0,32,-69,-43),(220,0,36,-76,-52),
                 (263,0,31,-75,-51),(287,0,21,-67,-46),(306,0,14,-59,-40)],
                'Chest', exponent=.52)
+    body.plate([(-24,208,75),(24,208,75),(13,248,79),(0,256,80),
+                (-13,248,79)], (0,222,84), 'Chest', rear=True, depth=12)
+    body.plate([(-10,218,84),(10,218,84),(0,237,84)],
+               (0,224,86), 'Chest', rear=True, depth=4, edge=1)
+    body.pad((0,289,-68),18,11,7,'Chest')
+    body.pad((0,289,-72),11,3,3,'Chest',4)
+    body.strap((0,370,1), (78,56), 24, 'Hips', 1, 0)
     body.pad((0,370,54),29,25,8,'Hips',3)
     body.pad((0,370,59),18,16,3,'Hips',1)
     for s, _ in SIDES:
+        body.plate([(28,204,57),(48,191,49),(63,209,47),(54,226,60),
+                    (39,234,65),(24,228,68)], (43,215,65), 'Chest', s)
+        body.plate([(39,240,66),(62,227,52),(68,245,48),(51,269,56),
+                    (45,267,60)], (55,245,64), 'Chest', s)
+        body.plate([(11,268,68),(27,261,66),(38,276,60),(23,303,56),
+                    (9,298,60)], (21,280,68), ['Chest',(275,319,'Spine')], s)
+        body.plate([(27,214,74),(40,194,60),(60,205,51),(57,228,57),
+                    (40,241,66),(29,234,75)], (42,220,70), 'Chest', s, rear=True)
+        body.plate([(26,227,76),(42,244,66),(26,302,56),(14,301,65),
+                    (15,266,76)], (26,259,76), 'Chest', s, rear=True)
         for x, z in [(48,43),(78,16),(78,-17),(47,-48)]:
             body.shell([(347,x,9,z-10,z+10),(352,x,12,z-14,z+14),
                         (399,x,12,z-14,z+14),(406,x,10,z-12,z+12)],
                        'Hips',s,exponent=.34,count=12)
             body.pad((s*x,367,z+13),13,26,4,'Hips',1)
             body.pad((s*x,374,z+15),5,7,3,'Hips',2)
-        body.pad((s*48,183,42),14,21,8,'Chest',1)
-        body.pad((s*48,184,48),9,4,3,'Chest',2)
+        body.plate([(48,158,27),(69,165,22),(55,205,53),(36,199,56)],
+                   (52,183,50), 'Chest', s, depth=17)
+        body.pad((s*52,183,50),15,9,5,'Chest',1)
+        body.pad((s*52,184,53),10,3,2,'Chest',2)
 
 
 def lower_body(body, s, side):
@@ -330,6 +421,24 @@ def lower_body(body, s, side):
     ], [thigh, (615,668,shin), (836,881,foot)], s, center, exponent=.79)
     if not body.details:
         return
+    # The thigh shell stops at the cinch straps. The flexible cup follows
+    # both bones, while the greave stays rigid on the shin.
+    body.plate([(52,451,54),(66,437,47),(76,446,40),(85,483,37),
+                (56,487,57)], (66,465,57), thigh, s, offset=4)
+    body.plate([(62,550,51),(83,541,41),(84,582,36),(59,578,51)],
+               (72,563,51), thigh, s, offset=8)
+    body.plate([(40,625,54),(46,614,56),(67,615,54),(74,635,56),
+                (64,673,48),(49,673,49),(38,644,54)],
+               (56,638,69), [thigh,(615,668,shin)], s, offset=12, depth=12)
+    body.plate([(37,673,40),(49,686,48),(68,686,48),(78,673,39),
+                (73,750,30),(68,806,26),(50,806,26),(44,748,32)],
+               (58,716,49), shin, s, offset=18, depth=10)
+    body.plate([(76,685,39),(88,681,24),(94,710,13),(90,734,19),
+                (75,751,29)], (84,714,36), shin, s, offset=17)
+    body.pad((s*57,692,49),21,12,6,shin)
+    body.pad((s*57,692,52),14,5,2,shin,4)
+    body.plate([(42,685,38),(74,685,38),(82,708,44),(71,770,34),
+                (52,770,35),(37,710,45)], (58,720,55), shin, s, rear=True, offset=17)
     # Distinct thigh pouches, paired fastening bands, hinge and boot treads.
     body.shell([(454,102,8,-15,16,466,184,17),(461,104,11,-23,27,475,184,20),
                 (485,105,12,-24,28,498,184,21),(547,108,12,-24,28,564,184,20),
@@ -338,11 +447,14 @@ def lower_body(body, s, side):
     body.pad((s*107,484,4),5,31,21,thigh)
     body.pad((s*110,481,4),3,12,4,thigh,4)
     for y in (496,539):
+        body.strap((54 if y == 496 else 61, y, 1 if y == 496 else 4),
+                   (48,58) if y == 496 else (43,53), 18, thigh, s, -.32, center)
         body.pad((s*74,y,38),11,15,12,thigh,3)
         body.pad((s*74,y,44),6,9,4,thigh)
     body.disk((s*87,642,6),15,7,s,shin,1)
     body.disk((s*91,642,6),11,4,s,shin,3)
     body.disk((s*93,642,6),7,3,s,shin,1,8)
+    body.strap((82,829,0), (27,36), 22, shin, s, 0, center)
     body.pad((s*61,829,-33),19,16,7,shin)
     body.pad((s*61,829,-36),12,4,3,shin,4)
     for i in range(7):
@@ -383,6 +495,29 @@ def arms(body, s, side):
                 (498,136,5,20,29),(502,136,3,21,26)],
                hand,s,material=1,count=8)
     if body.details:
+        # Three separately modeled layers leave the shoulder seam and
+        # the small diagonal light channel visible in profile.
+        body.strap((104,293,-3), (29,30), 19, upper, s, -.41)
+        body.strap((157,430,3), (19,20), 16, lower, s, -.24)
+        body.plate([(87,188,26),(97,179,18),(112,189,20),(122,206,28),
+                    (98,211,44),(86,204,40)], (102,196,40), upper, s)
+        body.plate([(80,207,35),(91,197,36),(109,201,33),(124,211,30),
+                    (135,237,15),(130,244,24),(114,229,45),(87,219,43)],
+                   (105,213,48), upper, s, edge=1, depth=10)
+        body.plate([(79,207,36),(95,184,27),(115,192,22),(131,221,19),
+                    (132,241,20),(112,229,42),(88,222,44)],
+                   (104,209,45), upper, s, rear=True)
+        body.plate([(103,226,45),(108,226,45),(118,245,34),(114,245,39)],
+                   (110,235,45), upper, s, edge=1, face=4, depth=5)
+        body.plate([(131,347,24),(141,332,14),(156,355,15),(154,376,21),
+                    (138,385,27),(130,367,25)], (143,362,28),
+                   [upper,(310,354,lower)], s)
+        body.plate([(142,384,24),(157,372,18),(170,425,18),(157,430,24),
+                    (151,423,23)], (157,401,25), lower, s, edge=1)
+        body.plate([(129,348,30),(148,349,23),(161,380,18),(164,421,18),
+                    (151,418,19),(131,376,28)], (147,371,29), lower, s, rear=True)
+        body.plate([(154,446,25),(164,448,23),(170,474,20),(160,477,29)],
+                   (163,462,31), hand, s, edge=1)
         body.pad((s*171,461,7),6,23,26,hand,2)
         body.pad((s*164,398,2),11,38,17,lower,1)
         body.pad((s*169,395,2),4,25,4,lower,4)
@@ -490,9 +625,9 @@ def build():
     rig = skeleton()
     materials = [
         volt_material(),
-        surface('Graphite rubber', (.013,.014,.022), .08, .65),
-        surface('Red lacquer', (.53,.018,.023), .31, .34),
-        surface('Titanium', (.135,.143,.15), .68, .41),
+        surface('Graphite rubber', (.013,.014,.022), .02, .76),
+        surface('Red lacquer', (.53,.018,.023), .09, .35),
+        surface('Titanium', (.19,.21,.24), .85, .31),
         surface('Cyan status light', (.028,.82,1), .08, .26, 3.5),
         surface('Coated visor', (.075,.22,.35), .2, .19),
     ]
@@ -521,6 +656,7 @@ def build():
         export_extras=True, export_yup=True, export_materials='EXPORT',
     )
     validate(path)
+    master_finish(materials[0])
     animation_takes(rig)
     for obj in (near, far, collider):
         obj.hide_render = obj.hide_viewport = True

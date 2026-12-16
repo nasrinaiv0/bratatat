@@ -3,7 +3,8 @@ import {
 } from 'three'
 import { group, oval, tube } from './parts.js'
 import { arms } from './arms.js'
-import { heroHead, heroTorso, heroSleeve, heroLeg, heroDetails } from './hero.js'
+import { heroHead, heroTorso, heroSleeve, heroLeg, heroDetails, chestRelief } from './hero.js'
+import { legGuards, voltDetails } from './guards.js'
 import { heads } from './head-shapes.js'
 import { torsos, sleeves } from './body-shapes.js'
 import { legs } from './leg-shapes.js'
@@ -33,24 +34,49 @@ export function suitTextures(name) {
 
 function suitMaterial([map, profile]) {
   if (!map) return new MeshStandardMaterial({ color: 0x647591 })
-  const material = new MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.09 })
+  const material = new MeshStandardMaterial({ map, roughness: 0.78, metalness: 0.04 })
   // The second UV set blends in the profile around the edges of each
   // plate. Weights stay attached to the surface throughout the turn.
   material.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute vec3 sideUV; varying vec3 vSideUV;\n' +
+    shader.vertexShader = 'attribute vec3 sideUV; varying vec4 vSideUV;\n' +
       shader.vertexShader.replace('#include <uv_vertex>', `
         #include <uv_vertex>
-        vSideUV = sideUV;
+        vSideUV = vec4(sideUV, position.y);
       `)
     shader.uniforms.profileMap = { value: profile || map }
-    shader.fragmentShader = 'uniform sampler2D profileMap; varying vec3 vSideUV;\n' +
+    shader.fragmentShader = 'uniform sampler2D profileMap; varying vec4 vSideUV;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', `
         vec3 side = vSideUV.z < 0.0
           ? texture2D(map, vSideUV.xy).rgb
           : texture2D(profileMap, vSideUV.xy).rgb;
         vec3 paint = mix(texture2D(map, vMapUv).rgb, side, abs(vSideUV.z));
-        diffuseColor.rgb *= paint * 0.52;
-        totalEmissiveRadiance += paint * 0.49;
+        // The painted sheets have no material channels. Estimate masks
+        // in linear light, keeping warm skin on the face non-metallic.
+        float value = max3(paint);
+        float low = min(paint.r, min(paint.g, paint.b));
+        float colorRange = value - low;
+        float skin = smoothstep(154., 159., vSideUV.w)
+          * smoothstep(.0, .07, paint.r - paint.b)
+          * smoothstep(.15, .36, paint.g / max(.001, paint.r));
+        float shell = smoothstep(.04, .22, value) * (1. - skin);
+        float steel = shell * (1. - smoothstep(.06, .25, colorRange));
+        float led = smoothstep(.8, .98, value) * smoothstep(.36, .72, max(paint.b, paint.g))
+          * (1. - skin);
+        diffuseColor.rgb *= paint;
+        totalEmissiveRadiance += paint * led * .82;
+      `).replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, .42, shell) - .06 * steel - .17 * skin;
+      `).replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        metalnessFactor = (metalnessFactor * (1. - skin) + .16 * shell + .27 * steel) * (1. - led);
+      `).replace('#include <normal_fragment_maps>', `
+        #include <normal_fragment_maps>
+        // Shallow relief at plate seams using derivatives of the existing
+        // sample. Orthographic view axes are aligned with screen X and Y.
+        float height = sqrt(value);
+        vec3 slope = vec3(dFdx(height), dFdy(height), 0.);
+        normal = normalize(normal - slope * (.35 * shell * (1. - led)));
       `)
   }
   return material
@@ -65,7 +91,7 @@ function shell(parent, { name, atlas, finish, profile }, rows, {
   // Bratatat's Z measurements are absolute coordinates in the main atlas.
   const origin = name === 'Bratatat' ? 760 : 0
   const positions = [], uv = [], sideUV = [], indices = []
-  const segments = 16
+  const segments = part === 'head' && nose ? 36 : 16
   const curve = n => Math.sign(n) * Math.abs(n) ** squareness
   for (const half of [1, -1]) {
     for (const [row, [y, center, radius, near = 0, far = 0]] of rows.entries()) {
@@ -114,7 +140,9 @@ function shell(parent, { name, atlas, finish, profile }, rows, {
   geo.setAttribute('sideUV', new Float32BufferAttribute(sideUV, 3))
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  parent.add(new Mesh(geo, finish))
+  const mesh = new Mesh(geo, finish)
+  mesh.name = part || 'Torso'
+  parent.add(mesh)
 }
 
 // Texture coordinates along each gauntlet from elbow to cuff.
@@ -164,6 +192,32 @@ function sleeve(root, suit, side, wrist) {
   })
 }
 
+// Refine just the face. The painted nose, brows, lips and cheekbones
+// would otherwise fall between rings of the original helmet contour.
+function faceRows(rows, nose) {
+  if (!nose) return rows
+  const out = [rows[0]]
+  for (let i = 1; i < rows.length; i++) {
+    const a = rows[i - 1], b = rows[i]
+    if (b[0] > nose - 34 && a[0] < nose + 34) {
+      const n = Math.ceil((b[0] - a[0]) / 2.5)
+      for (let j = 1; j < n; j++)
+        out.push(a.map((v,k) => v + (b[k] - v) * j/n))
+    }
+    out.push(b)
+  }
+  return out
+}
+
+function features(x, y) {
+  x = Math.abs(x)
+  const hill = (cx, cy, w, h) => Math.exp(-(((x-cx)/w)**2 + ((y-cy)/h)**2))
+  return 6 * hill(0,-9,5,15) + 8 * hill(0,0,6,5) + 3.1 * hill(6,1,4,4)
+    + 2.6 * hill(16,-26,12,4) - 3.3 * hill(16,-19,10,5) + 3.4 * hill(22,-9,9,8)
+    + 1.8 * hill(0,11,12,3) + 2 * hill(0,16,11,3) - 1.9 * hill(0,21,10,4)
+    + 2.3 * hill(0,28,11,6)
+}
+
 export function operator(name, textures = []) {
   const atlas = suits[name]
   const [, , , top, ground, nose] = atlas
@@ -175,35 +229,31 @@ export function operator(name, textures = []) {
   const root = group()
   const body = group(root)
   body.scale.setScalar(cm)
-  shell(body, suit, heads[name] || heroHead, {
+  shell(body, suit, faceRows(heads[name] || heroHead, nose), {
     squareness: 0.96, part: 'head',
     shape(x, y, z, dx, dz) {
-      // Project the nose and recess the eyes beneath the brow.
-      if (nose && dz > 0) {
-        z += 9 * Math.exp(-((x / 7) ** 2 + ((y - nose) / 11) ** 2))
-        z -= 3 * Math.exp(-(((Math.abs(x) - 16) / 9) ** 2 + ((y - nose + 19) / 5) ** 2))
-      }
+      if (nose && dz > 0) z += features(x, y - nose) * Math.min(1, dz * 2)
       return [x, ground - y, z]
     },
   })
   shell(body, suit, torsos[name] || heroTorso, {
     shape(x, y, z) {
       if (name === 'Bratatat' && z > 0)
-        z += 12 * Math.exp(-((x / 34) ** 2 + ((y - 246) / 34) ** 2))
+        z += chestRelief(x, y)
       return [x, ground - y, z]
     },
   })
-  if (name === 'Bratatat') heroDetails(body, ground)
+  if (name === 'Bratatat') heroDetails(body, suit)
+  if (name === 'Volt') voltDetails(body, suit)
   for (const side of [-1, 1]) {
     const leg = group(body)
     leg.scale.x = side
-    shell(leg, suit, legs[name] || heroLeg, {
-      side, part: 'leg',
-      shape(x, y, z) {
-        const stance = (y - 400) / (ground - 400)
-        return [x + 0.12 * stance * z, ground - y, z - side * stance * 18]
-      },
-    })
+    function pose(x, y, z) {
+      const stance = (y - 400) / (ground - 400)
+      return [x + 0.12 * stance * z, ground - y, z - side * stance * 18]
+    }
+    shell(leg, suit, legs[name] || heroLeg, { side, part: 'leg', shape: pose })
+    legGuards(leg, suit, side, pose)
   }
   root.add(arms((parent, side, wrist) => sleeve(parent, suit, side, wrist)))
   return root

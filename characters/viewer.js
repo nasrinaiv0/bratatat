@@ -1,7 +1,7 @@
 import {
   DirectionalLight, HemisphereLight, Mesh, OrthographicCamera,
   CanvasTexture, Float32BufferAttribute, RepeatWrapping, MathUtils,
-  Scene, WebGLRenderer, SRGBColorSpace, TextureLoader,
+  Scene, WebGLRenderer, SRGBColorSpace, TextureLoader, ACESFilmicToneMapping, AdditiveBlending,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { asset } from '../assets.js'
@@ -18,7 +18,7 @@ function patina() {
   const random = MathUtils.seededRandom
   random(42)
   for (let i = 0; i < pixels.data.length; i += 4) {
-    pixels.data.fill(135 + 120 * random(), i, i + 3)
+    pixels.data.fill(165 + 90 * random(), i, i + 3)
     pixels.data[i + 3] = 255
   }
   ctx.putImageData(pixels, 0, 0)
@@ -33,6 +33,29 @@ function patina() {
   const map = new CanvasTexture(canvas)
   map.wrapS = map.wrapT = RepeatWrapping
   return map
+}
+
+// Two broad studio panels reflected in the hard surfaces. Feed their
+// radiance into the standard PBR BRDF without a cubemap or extra pass.
+function studioPanels(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+    #include <normal_fragment_maps>
+    // Reuse the patina in the roughness channel for fine surface relief.
+    float grain = roughnessFactor / max(.001, roughness);
+    normal = normalize(normal - .16 * vec3(dFdx(grain), dFdy(grain), 0.));
+  `).replace('#include <lights_fragment_maps>', `
+    #include <lights_fragment_maps>
+    vec3 ray = reflect(-geometryViewDir, geometryNormal);
+    float softness = material.roughness * material.roughness;
+    float spread = .06 + softness;
+    float leftPanel = dot(ray, vec3(-.74, .42, .52));
+    float rightPanel = dot(ray, vec3(.89, .09, -.45));
+    radiance += (1. - softness) * (
+      vec3(1.22, 1.16, 1.08) * smoothstep(.96 - spread, .96, leftPanel)
+      + vec3(.72, 1.21, 1.65) * smoothstep(.98 - spread, .98, rightPanel)
+    );
+    radiance += vec3(.22, .24, .28) * smoothstep(-.35, .25, ray.y);
+  `)
 }
 
 // Bake the fixed pose once. Draw one mesh per finish instead of issuing
@@ -63,6 +86,16 @@ function model(pose, map) {
         uv.setXY(i, (p.getX(i) + p.getZ(i) * 0.6) / 36, (p.getY(i) - p.getZ(i) * 0.7) / 36)
       geometry.setAttribute('uv', uv)
     }
+    if (material.vertexColors && material.blending === AdditiveBlending) {
+      // The grayscale halo attribute is a radial fade. Apply it to alpha
+      // so tone mapping and gamma conversion don't harden its outer edge.
+      material.onBeforeCompile = shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+          diffuseColor.rgb += vec3(.12 * pow(vColor.r, 8.));
+          diffuseColor.a *= smoothstep(0., 1., vColor.r);
+        `)
+      }
+    }
     const mesh = new Mesh(geometry, material)
     mesh.castShadow = mesh.receiveShadow = !material.transparent
     result.add(mesh)
@@ -75,6 +108,8 @@ function createViewer() {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
   if (!context) return null
   const renderer = new WebGLRenderer({ canvas, context, alpha: true })
+  renderer.toneMapping = ACESFilmicToneMapping
+  renderer.toneMappingExposure = .96
   const scene = new Scene()
   const camera = new OrthographicCamera(-100, 100, 100, -100, 1, 800)
   camera.position.set(0, 124, 430)
@@ -82,12 +117,15 @@ function createViewer() {
   const map = patina()
   const shared = new Set(Object.values(materials))
   for (const material of shared) {
-    if (!material.emissive.getHex()) material.map = material.roughnessMap = map
+    if (!material.emissive.getHex()) {
+      material.map = material.roughnessMap = map
+      material.onBeforeCompile = studioPanels
+    }
   }
   const textures = new Map()
   const loader = new TextureLoader()
   let selection, character
-  scene.add(new HemisphereLight(0xfff7ff, 0xd4c6ff, 1.25))
+  scene.add(new HemisphereLight(0xe7f3ff, 0xc8aea3, 1.1))
   function light(color, power, x, y, z) {
     const lamp = new DirectionalLight(color, power)
     lamp.position.set(x * 40, 90 + y * 40, z * 40)
@@ -95,15 +133,15 @@ function createViewer() {
     scene.add(lamp, lamp.target)
     return lamp
   }
-  const key = light(0xfff5eb, 3.3, -3, 5, 5)
+  const key = light(0xfff2e5, 3.4, -4, 5, 5)
   renderer.shadowMap.enabled = key.castShadow = true
   Object.assign(key.shadow.camera, { left: -90, right: 90, top: 110, bottom: -110 })
   key.shadow.mapSize.set(1024, 1024)
   key.shadow.normalBias = 0.22
   key.shadow.radius = 2
-  light(0xc7deff, 1.4, 4, 1, 2)
-  light(0x94dcff, 5, 3, 3, -4)
-  light(0xffa1af, 3.8, -3, 1, -2)
+  light(0xcbdfff, 1.25, 4, 1, 3)
+  light(0x8fd4ff, 6, 3, 3, -4)
+  light(0xffbc91, 3.2, -3, 1, -4)
 
   let angle = 0, drag, frame
   function draw() {

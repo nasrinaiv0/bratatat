@@ -4,7 +4,11 @@ Reviewed 14 December 2026 UTC. This is a source and compatibility review for BRA
 
 **Decision.** Keep Three.js on WebGL 2, the existing DOM interface and the existing WebSocket transport. Build the playable model in stable Blender, then deliver a local glTF 2.0 binary. This preserves the hosted game, offline download and current browser controls. Prioritize measurements of texture memory, character deformation and water passes before changing renderers.
 
-## Evidence for the current build
+## Integrated character pass on 16 December 2026
+
+The merged game uses Three.js 0.187.0 from the integrated lockfile. See [notices](../../THIRD_PARTY_NOTICES.md). The studio and gallery use the same installed renderer and existing Playwright workflow. The [updated GLB](../../public/volt.glb) has SHA-256 `5f92b0c19ba0deabfdddfe29ca078666ffdd38005a6c32ff85a400c4694ecace`. Its six near primitives contain 16,598 position entries and 20,046 triangles. The four embedded PNGs use 1,554,790 bytes of 2,748,164. The far and collision counts in the original review are unchanged. See [validation notes](../TEST_RESULTS.md).
+
+## Evidence for the original Arcade build
 
 | Component | What was checked | Implication |
 | --- | --- | --- |

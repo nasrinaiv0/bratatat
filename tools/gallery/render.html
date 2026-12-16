@@ -1,0 +1,40 @@
+<!doctype html><meta charset="utf-8">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<style>body{margin:0}canvas{display:block;width:760px;height:808px}</style>
+<div id="view"></div>
+<script type="module">
+import {roster,groups} from '/characters/roster.js'
+import {showCharacter} from '/characters/viewer.js'
+const display = document.querySelector('#view')
+window.catalog = {roster,groups}
+window.shot = async (i,angle) => {
+  const name = roster[i]
+  if(!showCharacter(display,name,{id:0})) throw Error('WebGL 2 unavailable')
+  const canvas = display.querySelector('canvas')
+  if(canvas.getAttribute('aria-busy')!=='false') {
+    await new Promise(resolve=>{
+      const ready=new MutationObserver(()=>{
+        if(canvas.getAttribute('aria-busy')==='false'){ready.disconnect();resolve()}
+      })
+      ready.observe(canvas,{attributes:true,attributeFilter:['aria-busy']})
+    })
+  }
+  canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'Home'}))
+  for(let a=0;a<Math.abs(angle);a+=15)
+    canvas.dispatchEvent(new KeyboardEvent('keydown',{key:angle>0?'ArrowRight':'ArrowLeft'}))
+  return new Promise((resolve,reject)=>requestAnimationFrame(()=>{
+    try {
+      const gl=canvas.getContext('webgl2')
+      const w=canvas.width,h=canvas.height
+      const data=new Uint8Array(w*h*4)
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      let x0=w,x1=0,y0=h,y1=0
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[((h-1-y)*w+x)*4+3]>18){
+        x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)
+      }
+      if(x0>=x1 || y0>=y1)throw Error('Empty frame')
+      resolve({name,angle,w,h,x0,x1,y0,y1,png:canvas.toDataURL()})
+    }catch(e){reject(e)}
+  }))
+}
+</script>

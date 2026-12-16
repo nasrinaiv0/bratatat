@@ -1,12 +1,12 @@
 # Project Titan roadmap
 
-Last checked 14 December 2026. Development continues on [draft PR 2](https://github.com/nasrinaiv0/bratatat/pull/2), branch `codex/character-roster-360`. The first playable 3D slice is **Tidebreak**, a solo mission on a small tropical coast. The 21 entries in the lobby have distinct viewer models. Only Volt has a playable humanoid rig.
+Last checked 16 December 2026. The first playable 3D slice is **Tidebreak**, a solo mission on a tropical coast. All 21 characters have distinct lobby models. Volt is the only playable humanoid in Tidebreak.
 
 ## Integration status
 
-The draft started from `5036c0c`. While it was in development, [PR 3](https://github.com/nasrinaiv0/bratatat/pull/3) and [PR 4](https://github.com/nasrinaiv0/bratatat/pull/4) landed on `main`. A read-only merge check against `2ac16e6` found conflicts in 12 files, including the lobby, movement, server, dependency lock and tests. This branch's [mission replay](../art/validation/Mission.mp4) and measurements apply only to the draft.
+[PR 2](https://github.com/nasrinaiv0/bratatat/pull/2) merged into the city and camera build. The Blender 5.3.1 character pass starts from `822a0a9`, including [PR 7](https://github.com/nasrinaiv0/bratatat/pull/7). Choose **Game mode → Arcade** for the [updated roster](../art/validation/Roster.jpg) or **Tidebreak** for the [playable Volt rig](../art/Volt.blend).
 
-Before merging, preserve Titan Protocol's city battles, native clients, reticle changes and multiplayer server while integrating the 3D lobby and coastal mission. Recheck the standalone build, both test suites and shared save data after reconciling the two app versions.
+The [Bratatat studio](../art/Bratatat.blend) imports the real turntable geometry. Volt has an updated close mesh and baked materials. The other characters share the lighting work. The next art review should focus on close facial detail, high-motion joints and matching the other suits against the original sheets.
 
 ## Repository audit
 
