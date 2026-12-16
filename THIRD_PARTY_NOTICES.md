@@ -4,6 +4,12 @@ This inventory covers the Arcade branch before integration. Its [original npm lo
 
 The [integrated lockfile](package-lock.json) uses Three.js 0.187.0 under the MIT license. Its updated 2010–2026 copyright notice is included in [the game credits](public/credits.txt). The integrated version also includes the city, camera and native dependencies listed in [package.json](package.json).
 
+## Claude of Duty
+
+[Claude of Duty, revision d9b237b](https://github.com/mshumer/Claude-of-Duty/tree/d9b237b75c9304ab8d9ef4cfa0c3568c7c11a853) by mshumer is licensed under the MIT license reproduced in [public/credits.txt](public/credits.txt). The same notice travels with the hosted, native and single-file builds.
+
+The modules in `src/field` adapt selected parts of `player/springs.js`, `player/camera.js`, `core/rng.js`, `audio/ir.js`, `render/lut.js`, `fx/noise.js`, `ui/crosshair.js`, `ui/killfeed.js` and `ui/compass.js`. The mobile versions use the Bratatat clock and coordinate system, smaller GPU and audio buffers, and Bratatat’s own game events, art and input layout.
+
 ## Browser distribution
 
 Keep [public/credits.txt](public/credits.txt) with the hosted build. The [offline packager](offline.js) inserts its text in the standalone HTML source. The complete installed license texts for the four browser packages below were checked against that credits file. Preserve the credits, including Lucide’s separate Feather notices, when redistributing either build. Retain the Vite MIT notice below with generated helpers.

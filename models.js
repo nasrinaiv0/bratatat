@@ -6,7 +6,7 @@ import {droneBay} from './rules.js'
 // Mesh construction in illustration coordinates. The same object is used by
 // the turntable and the first-person scene, including both sides and the top.
 const dark='#1a1932',ink='#0c0b1b',alloy='#494561',steel='#938da7',white='#f2f4ff'
-function kit(){
+function kit(compact=false){
  const parts=new Map()
  const make=(geo,color,x=0,y=0,z=0,rotate=0)=>{
   geo.rotateX(rotate);geo.translate(x,-y,z)
@@ -23,11 +23,13 @@ function kit(){
   make(geo,color,0,0,z-width/2)
  }
  function rect(x,y,z,w,h,d,c,b=1.5){
+  if(compact&&Math.min(w,h,d)<14)b=0
   if(!b)return make(new T.BoxGeometry(w,h,d),c,x+w/2,y+h/2,z)
   const k=Math.min(w/4,h/4,b*2)
   plate([x+k,y,x+w-k,y,x+w,y+k,x+w,y+h-k,x+w-k,y+h,x+k,y+h,x,y+h-k,x,y+k],z,d,c,b)
  }
  function tube(x,y,z,len,r,c,dir='x',r2=r,n=16){
+  if(compact)n=Math.min(n,r<11?6:10)
   const geo=new T.CylinderGeometry(r2,r,len,n)
   if(dir==='x')geo.rotateZ(-Math.PI/2)
   if(dir==='z')geo.rotateX(Math.PI/2)
@@ -48,8 +50,8 @@ function kit(){
  }
  return {plate,rect,tube,mirror,done}
 }
-export function blaster(gun,mods={},detailed=true){
- const {plate:p,rect:r,tube:t,mirror:both,done}=kit()
+export function blaster(gun,mods={},detailed=true,field){
+ const {plate:p,rect:r,tube:t,mirror:both,done}=kit(!detailed)
  const b=gun.base, variant=gun.skin, classic=b===0
  const h=gun.h??0,accentHue=gun.accent??0
  const color=variant?'hsl('+h+',95%,56%)':['#8e30ff','#ff298f','#ff8322','#2acffa','#fe304f','#ffbc21','#9acb14'][b]
@@ -190,7 +192,15 @@ export function blaster(gun,mods={},detailed=true){
  }else{
   r(268,47,0,96,10,52,dark,1)
   r(285,17,0,65,30,53,ink,4)
-  r(282,10,0,69,31,44,glow,2)
+  r(282,10,0,69,31,44,field?ink:glow,2)
+  if(field&&detailed){
+    both(s=>{
+      r(279,12,s*22,7,27,4,alloy,.8)
+      r(291,13,s*26,14,3,3,glow,.3)
+    })
+    r(279,9,0,6,4,41,dark,.6)
+    r(279,37,0,6,4,41,steel,.6)
+  }
   r(298,3,0,52,8,55,shell,1.5)
   both(s=>{
    p([271,37,281,19,333,17,348,5,358,5,351,47,288,46],s*26,7,edge,1.8)
@@ -311,7 +321,7 @@ export function blaster(gun,mods={},detailed=true){
      if(mat.specular)mat.specular.setRGB(.22,.22,.22)
    }
  }
- finishRig(model,variant,!gun.tier,detailed)
+ finishRig(model,variant,!gun.tier,detailed,field?.coat)
  const bounds=new T.Box3().setFromObject(model),center=bounds.getCenter(new T.Vector3())
  for(const m of model.children)m.position.sub(center)
  model.userData={width:bounds.max.x-bounds.min.x,height:bounds.max.y-bounds.min.y,center,tip:new T.Vector3(tip+(mods.silencer?202:84),-96,0).sub(center)}
@@ -325,8 +335,8 @@ export function blaster(gun,mods={},detailed=true){
  return model
 }
 
-export function droneModel(tier=0,kind='scout',ally=false){
- const {plate:p,rect:r,tube:t,mirror:both,done}=kit()
+export function droneModel(tier=0,kind='scout',ally=false,compact=false){
+ const {plate:p,rect:r,tube:t,mirror:both,done}=kit(compact)
  const main=ally?droneBay[tier].color:({boss:'#fa33cc',medic:'#49ff8b',swift:'#ff466b',armor:'#4ccaff',pilot:'#ff5132'})[kind]||'#ff712f'
  const light='!'+main
  t(0,0,0,44,34,dark,'z',33,10)
@@ -355,7 +365,7 @@ export function droneModel(tier=0,kind='scout',ally=false){
   r(-22,56,0,44,10,40,main)
   t(0,65,0,10,15,light,'y')
  }
- const rig=finishRig(done(),0,false,kind==='wing')
+ const rig=finishRig(done(),0,false,kind==='wing'&&!compact)
  if(kind==='wing'){
    const blade=new T.BoxGeometry(46,1.4,4)
    const finish=new T.MeshStandardMaterial({metalness:.62,roughness:.35,color:main})
@@ -369,8 +379,8 @@ export function droneModel(tier=0,kind='scout',ally=false){
 }
 
 // Volt Cat's articulated support gauntlet in first-person view.
-export function gauntlet(gun,plasma){
- const {plate:p,rect:r,tube:t,mirror:both,done}=kit()
+export function gauntlet(gun,plasma,detail=true,coat){
+ const {plate:p,rect:r,tube:t,mirror:both,done}=kit(!detail)
  const neon=gun.tier?'!'+plasma:'#818181',shell=gun.tier?'hsl('+gun.h+',88%,53%)':'#575757'
  t(-155,0,0,288,41,dark,'x',31,12)
  t(-207,0,0,150,53,ink,'x',41,12)
@@ -390,5 +400,5 @@ export function gauntlet(gun,plasma){
  p([-231,-39,-213,-55,-150,-54,-100,-38,-123,-20,-198,-19],0,59,white)
  r(-203,-57,0,78,5,28,dark,1)
  r(-198,-58,0,65,4,17,neon,.5)
- return finishRig(done(),0,false,true)
+ return finishRig(done(),0,false,detail,coat)
 }

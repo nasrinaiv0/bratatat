@@ -1,3 +1,4 @@
+import {cameraProtocol,expandCamera} from './src/ar/wire.js'
 import {endpoint,websocketURL} from './native.js'
 // Both transports exchange one authoritative snapshot per input. At most one
 // request per client is in flight. Event cursors make a retry idempotent.
@@ -49,7 +50,7 @@ function transport(){
 export function connect(join,read,receive,lost,tracker){
  const conn=transport()
  const key=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
- let lastOpen=0,rtt=0
+ let baseline,lastOpen=0,rtt=0
  let room=join.room,seq=0,since=0,stopped=false,playing=false,busy=true,timer,failures=0
  const queue=[join]
  const plan=(ms)=>{
@@ -69,7 +70,10 @@ export function connect(join,read,receive,lost,tracker){
    const command=queue.shift()||(playing?{...read(),seq:++seq,op:'input'}:{op:'poll'})
    const message={mode:join.mode,...command,room,key,since,...conn.identity(),...tracker?.packet(!playing&&command.op!=='poll'||failures>0)}
    try{
-     const reply=await conn.send(message)
+     if(baseline&&!failures)message.codec=cameraProtocol
+     let reply=await conn.send(message)
+     if(reply.codec)reply=expandCamera(reply,baseline)
+     else if(reply.game?.ar)baseline=reply
      if(stopped)return
      busy=false
      if(reply.error||reply.cancel)return lost(reply.cancel?'The other player left.':reply.error)
@@ -86,6 +90,7 @@ export function connect(join,read,receive,lost,tracker){
      const interval=playing?(reply.teamSize===10?(conn.fast()?60:150):conn.fast()?32:105):tracker?260:540
      plan(queue.length?0:Math.max(5,Math.max(interval,Math.min(130,rtt*1.1))-(performance.now()-start)))
    }catch{
+     baseline=null
      busy=false
      if(stopped)return
      if(++failures>3||!room)return lost('Could not reach the game server.')

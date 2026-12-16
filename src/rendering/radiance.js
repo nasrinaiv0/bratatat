@@ -20,7 +20,7 @@ export function radiance(city,quality){
  const faces=new Set()
  let closed=false,palette,started=false,delta=0
  function plaster(mat){
-   if(!mat.isMeshStandardMaterial||mat.name!=='Stone')return
+   if(quality.texture===false||!mat.isMeshStandardMaterial||mat.name!=='Stone')return
    if(!palette){
      faces.add(mat)
      mat.addEventListener('dispose',()=>faces.delete(mat))
@@ -41,13 +41,14 @@ export function radiance(city,quality){
  function start(){
    if(started||closed||quality.economical)return
    started=true
-   glb('shared/surfaces.glb').then(group=>{
+   if(quality.texture!==false)glb('shared/surfaces.glb').then(group=>{
      if(closed){release(group);return}
      group.traverse(n=>{if(n.isMesh){palette=n.material;n.geometry.dispose()}})
      if(!palette)return
      for(const m of faces)plaster(m)
      faces.clear()
    }).catch(e=>console.warn('Using vertex tint',e.message))
+   if(quality.reflections===false)return
    for(const key of ['day','night']){
     sample(city.city+'/'+key+'.webp').then(tex=>{
      if(closed){tex.dispose();return}

@@ -1,3 +1,5 @@
+import {gzip} from 'node:zlib'
+import {promisify} from 'node:util'
 import { bindDuels } from './arcade/server.js'
 import http from 'node:http'
 import fs from 'node:fs'
@@ -22,6 +24,17 @@ function admit(body,address){
 setInterval(()=>store.tick(),25).unref()
 setInterval(store.purge,15000).unref()
 const types={mp4:'video/mp4',glb:'model/gltf-binary',json:'application/json',md:'text/plain',js:'text/javascript',css:'text/css',html:'text/html',txt:'text/plain',woff:'font/woff',woff2:'font/woff2',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'}
+// The asset names contain a Vite content hash. Share in-flight work and
+// compress each script once off the simulation thread, including the worker.
+const compress=promisify(gzip),bundles=new Map()
+function compressed(file){
+ if(!bundles.has(file)){
+   if(bundles.size>=32)bundles.delete(bundles.keys().next().value)
+   bundles.set(file,fs.promises.readFile(file).then(data=>compress(data))
+      .catch(error=>{bundles.delete(file);throw error}))
+ }
+ return bundles.get(file)
+}
 const server=http.createServer(async (req,res)=>{
  const path=req.url.split('?')[0]
  if(path.startsWith('/api/')){
@@ -45,7 +58,24 @@ const server=http.createServer(async (req,res)=>{
  if(path==='/api/transport')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({websocket:true,camera:true,venues:!!store.zones.length,party:store.zones.some(z=>z.tags),...security.issue()}))
  const file='dist'+(path==='/'?'/index.html':path)
  if(!/^dist\/(?:(?:assets|maps|world\/(?:shared|davao|bgc))\/)?[\w.-]+$/.test(file)||!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return res.writeHead(404).end()
- res.writeHead(200,{'Content-Type':types[file.split('.').pop()]||'application/octet-stream','Cache-Control':'no-cache'})
+ const hashed=/^dist\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css|woff2?)$/.test(file)
+ const headers={'Content-Type':types[file.split('.').pop()]||'application/octet-stream',
+   'Cache-Control':hashed?'public, max-age=31536000, immutable':'no-cache'}
+ if(hashed&&/\.(js|css)$/.test(file)){
+   headers.Vary='Accept-Encoding'
+   const accepts=(req.headers['accept-encoding']||'').split(',').some(value=>{
+     const match=value.match(/^\s*gzip\s*(?:;\s*q=([0-9.]+))?\s*$/i)
+     return match&&(match[1]==null||Number(match[1])>0)
+   })
+   if(accepts){
+     try{
+       const data=await compressed(file)
+       res.writeHead(200,{...headers,'Content-Encoding':'gzip','Content-Length':data.length})
+       return res.end(data)
+     }catch{return res.writeHead(500).end()}
+   }
+ }
+ res.writeHead(200,headers)
  fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res)
 })
 const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:{threshold:1536,serverNoContextTakeover:true,zlibDeflateOptions:{level:2}}})

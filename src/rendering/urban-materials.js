@@ -1,3 +1,4 @@
+import {streetLight,mobileRoad} from './street-light.js'
 import {cloudField} from './clouds.js'
 import {abrasion} from './paint.js'
 import {facadeGLSL,plasterFinish} from './facades.js'
@@ -150,6 +151,7 @@ function cableWind(mat,u){
 
 export function cityMaterials(weather,quality,city,mirror){
  const lighting=radiance(city,quality)
+ const ground=streetLight(city,quality)
  const luminous=new Set(),memo=new WeakMap()
  function decorate(obj,layer){
    const original=obj.material
@@ -182,11 +184,13 @@ export function cityMaterials(weather,quality,city,mirror){
        mat=new T.MeshPhongMaterial({name:kind,transparent:true,opacity:.43,depthWrite:false,vertexColors:true,side:T.FrontSide,shininess:97})
        original.dispose()
      }
-     if(glass||water||road)reflections(mat,weather.u,glass,water,lighting,!quality.economical,mirror)
+     if(road&&quality.economical)mobileRoad(mat,weather.u)
+     else if(glass||water||road)reflections(mat,weather.u,glass,water,lighting,!quality.economical,mirror)
      if(kind==='Stone'&&layer!=='skyline'){
        lighting.plaster(mat)
        plasterFinish(mat,weather,!quality.economical)
      }
+     if(road||kind==='Stone'&&layer!=='skyline')ground.finish(mat,road)
      mat.side=THREE_SIDE(kind)
      if(mat!==original)original.dispose()
      memo.set(original,mat)
@@ -211,7 +215,7 @@ export function cityMaterials(weather,quality,city,mirror){
     else mat.color.setScalar(.79+.39*light)
    }
  }
- return {decorate,update,lighting,clear(){lighting.dispose();luminous.clear()}}
+ return {decorate,update,lighting,clear(){ground.dispose();lighting.dispose();luminous.clear()}}
 }
 function THREE_SIDE(key){return key==='Asphalt'||key==='Water'?T.DoubleSide:T.FrontSide}
 

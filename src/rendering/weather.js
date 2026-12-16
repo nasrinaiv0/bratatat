@@ -65,9 +65,9 @@ function skyDome(u){
     }
     if(d.y>.009){
       vec2 p=bankPoint(cameraPosition,d);
-      float density=bankDensity(mist,p,true);
+      float density=bankDensity(mist,p,cloudTier>=2.);
       float a=bankAlpha(density,alt);
-      float shade=clamp(.47+3.*(density-bankDensity(mist,p+sun.xz*.28,false)),.0,1.);
+      float shade=cloudTier<2.?.54:clamp(.47+3.*(density-bankDensity(mist,p+sun.xz*.28,false)),.0,1.);
       vec3 base=mix(horizon*.52,top*1.2,.4);
       vec3 bright=mix(vec3(.98),beam,.65);
       vec3 cloudCol=mix(base,bright,shade);
@@ -148,7 +148,7 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    level=tier
    const enabled=tier>=1&&quality.shadows!==false
    renderer.shadowMap.enabled=enabled
-   renderer.shadowMap.type=T.PCFShadowMap
+   renderer.shadowMap.type=tier<2?T.BasicShadowMap:T.PCFShadowMap
    key.castShadow=enabled
    key.shadow.autoUpdate=false
    key.shadow.map?.dispose();key.shadow.map=null
@@ -213,7 +213,7 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    if(bounce){bounce.color.setHex(0xffd6bd);bounce.intensity=.19;bounce.position.set(.36,.36,.83)}
    sky.position.copy(camera)
    fog.density=mix('density');fog.color.copy(u.horizon.value)
-   const interval=[1000,200,110,48,32,14][level]
+   const interval=[1000,440,156,74,42,23][level]
    if(t<time||t-lastShadow>=interval||previous!==desired||time===-1){
      // Snap the shadow camera in light space, keeping the texel grid on the street.
      const pitch=2*key.shadow.camera.right/Math.max(1,key.shadow.mapSize.x)

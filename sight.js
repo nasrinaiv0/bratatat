@@ -1,3 +1,4 @@
+import {arenaHUD} from './src/ar/hud.js'
 import {angle,wrap,clip,distance} from './rules.js'
 import {effects} from './effects.js'
 import {plasma} from './electric.js'
@@ -9,25 +10,28 @@ const drone=new Image()
 drone.src=asset('drone')
 
 // The HUD and pulse effects share the perspective camera's 55° field of view.
-export function optics(canvas,gun,mods,motion,quality){
+export function optics(canvas,gun,mods,motion,quality,damageFx='Standard'){
  const c=canvas.getContext('2d')
  const fx=effects(c,motion,quality),floating=[],sparks=[],cells=[]
  const launches=new Map()
- let lastContact,damageBearing,confirmation
+ const damageScale=damageFx==='Off'?0:damageFx==='Reduced'?.33:1
+ let lastContact,damageBearing,confirmation,total=0,hitTint=red
  let impactColor=gold
  let energy=gun.tier?plasma(gun):'#ffca7d'
  let W,H,scale,p,control,origin,t,hitAt=-1e4,damageAt=-1e4,shotAt=-1e4,flash=0
- let focal,cy,sy,cp,sp,view
+ let focal,cy,sy,cp,sp,cr,sr,view
  function resize(w,h){
-   launches.clear()
+   if(W!==w||H!==h)launches.clear()
    W=w;H=h
    const dpr=Math.min(devicePixelRatio,quality?.economical?1:1.65,Math.sqrt(2097152/(w*h)))
-   canvas.width=w*dpr;canvas.height=h*dpr
+   if(canvas.width!==Math.floor(w*dpr)||canvas.height!==Math.floor(h*dpr)){
+     canvas.width=w*dpr;canvas.height=h*dpr
+   }
    c.setTransform(dpr,0,0,dpr,0,0)
    scale=clip(h/670,.67,1.45)
  }
  function setup(pilot,aim,tip,time,eye){
-  view=eye
+  view=eye;cr=Math.cos(eye.roll||0);sr=Math.sin(eye.roll||0)
   p=pilot;control=aim;origin=tip;t=time
   focal=control.focal;cy=Math.cos(eye.yaw);sy=Math.sin(eye.yaw);cp=Math.cos(eye.pitch);sp=Math.sin(eye.pitch)
   c.clearRect(0,0,W,H)
@@ -38,7 +42,7 @@ export function optics(canvas,gun,mods,motion,quality){
    const right=dx*cy-dz*sy,forward=dx*sy+dz*cy,up=y*cp-forward*sp
    const depth=forward*cp+y*sp
    const factor=focal/Math.max(.001,depth)
-   const x=W/2+right*factor,sy2=H/2-up*factor
+   const x=W/2+(right*cr+up*sr)*factor,sy2=H/2-(up*cr-right*sr)*factor
    return {x,y:sy2,r:Math.min(.4*H,(u.size||1)*factor),depth,visible:depth>.16&&x>-5&&x<W+5&&sy2>-5&&sy2<H+5}
  }
  function arc(x,y,r,color,width=1,a=0,b=tau){
@@ -75,6 +79,16 @@ export function optics(canvas,gun,mods,motion,quality){
    }
    if(e.type==='miss')return
    const strike=e.type==='burst'
+   if(p.core&&e.dmg>0){
+     if(e.from!==p.id)return
+     const prior=floating.find(a=>a.to===e.to&&t-a.t<570&&!a.strike)
+     const value=(prior?.value||0)+e.dmg
+     const point={x:x+32*scale,y:y-36*scale,t,text:value,to:e.to,value,
+       color:strike?gold:e.absorbed?blue:'#fff',strike}
+     if(prior)Object.assign(prior,point)
+     else floating.push(point)
+     return
+   }
    const text=e.type==='dodge'?'EVADE':strike?e.points?'+'+e.points:'DRONE DOWN':e.dmg
    if(text!=null&&!(strike&&e.from===p.id&&e.points&&!control.live)){
     floating.push({x:x+r*.45,y:y-r*.46,t,text,color:e.type==='dodge'?blue:strike?gold:e.auto?green:'#fff',strike})
@@ -98,24 +112,26 @@ export function optics(canvas,gun,mods,motion,quality){
      }
      launches.delete(e.shot)
    }
+   if(e.type==='block'&&e.to===p.id){damageAt=t;hitTint=blue}
    if(e.type==='block'&&e.from===p.id){
     const v=project(e.contact||e)
     if(v.visible)floating.push({x:v.x,y:v.y,t,text:'SHIELD',color:blue})
    }
    if((e.type==='escape'||e.type==='wound')&&e.to===p.id||((e.type==='burst'||e.type==='hit')&&e.to===p.id)){
-     damageAt=t
+     damageAt=t;hitTint=p.core&&e.absorbed&&p.armor>0?'#4fdaff':red
      damageBearing=control.live?undefined:e.bearing
      return
    }
    if(e.type==='burst'||e.type==='hit'){
      if(e.from===p.id){
        const down=e.type==='burst'
+       total+=e.dmg||0
        if(!e.auto){
          hitAt=t;lastContact=e.contact||e
          impactColor=down?'#ff6549':e.absorbed?'#77e7ff':'#fff'
        }
-       if(down&&e.points&&!control.live){
-         const result=e.auto?'DRONE ASSIST':e.kind==='titan'?'TITAN DOWN':e.streak>1?'COMBO ×'+e.streak:'ELIMINATION'
+       if(down&&e.points&&(!control.live||p.core)){
+         const result=e.auto?'DRONE ASSIST':e.kind==='titan'?'TITAN DOWN':e.kind==='wing'?'DRONE DOWN':e.streak>1?'COMBO ×'+e.streak:'ELIMINATION'
          confirmation={t,result,points:e.points}
        }
      }
@@ -241,7 +257,8 @@ export function optics(canvas,gun,mods,motion,quality){
  }
  function paint(g,units,gl){
    for(const [id,start] of launches)if(t-start.t>110)launches.delete(id)
-   if(g.type==='camera')for(const rival of g.players){
+   if(g.ar)arenaHUD(c,g,p,control,project,scale,arc,label)
+   else if(g.type==='camera')for(const rival of g.players){
     if(rival.id!==p.id&&rival.hp>0)playerRing(rival)
    }
    if(g.flags)for(const f of g.flags){
@@ -283,18 +300,26 @@ export function optics(canvas,gun,mods,motion,quality){
      const a=floating[i],age=t-a.t
      if(age>680){floating.splice(i,1);continue}
      c.save();c.globalAlpha=clip((670-age)/225,0,1)
-     label(a.text,a.x,a.y-(motion?age*.082:14),a.strike?27:19,a.color)
+     label(a.text,a.x,a.y-(motion?age*.082:14),a.strike?27:a.value?24:19,a.color)
      c.restore()
    }
    if(p.vehicle>=0)return
    if(control.live){
     // The lens stays clear in both camera poses.
     const r=(sniper?5:7)*scale
+    if(g.ar)for(let i=0;i<4;i++){
+     const a=i*tau/4,dx=Math.cos(a),dy=Math.sin(a),length=(sniper?5:8)*scale
+     const pos=d=>({x:x+d*dx,y:y+d*dy})
+     line(pos(r),pos(r+length),'#0b1629b2',3.3*scale)
+     line(pos(r),pos(r+length),'#fffe',1.6*scale)
+    }
     if(sniper)arc(x,y,r+5*scale,'#fff9',1.15)
     if(t-shotAt<100)arc(x,y,r+3*scale,'#fff6',1)
-    if(p.charge||p.ammo<=3)label(p.charge?'RELOADING':'LOW AMMO',W*.5,H*.64,13,gold)
-   }else if(sniper){
-    const radius=H*.436
+    if(p.charge||p.ammo<=3&&(!g.ar||p.packs))label(p.charge?'RELOADING':'LOW AMMO',W*.5,H*.64,13,gold)
+   }else if(control.ads>.08){
+    c.save()
+    c.globalAlpha=clip((control.ads-.08)/.74,0,1)
+    const radius=H*(.436+.18*(1-control.ads))
     c.fillStyle='rgba(4,6,12,.87)'
     c.beginPath();c.rect(0,0,W,H);c.arc(x,y,radius,0,tau,true);c.fill('evenodd')
     arc(x,y,radius,'#141328',11*scale)
@@ -309,15 +334,15 @@ export function optics(canvas,gun,mods,motion,quality){
      c.restore()
     }
     label(+control.mag.toFixed(1)+'×',x,y+radius*.67,16)
+    c.restore()
    }else{
-    const moving=['walk','sprint','strafe','backpedal','slide'].includes(p.gait)
-    const expansion=motion?(moving?2:0)+5*clip(1-(t-shotAt)/122,0,1):0
-    const r=(8+expansion)*scale
+    const gap=control.gap*scale
+    const length=scale*(8+Math.min(4,control.gap*.25))
     for(let i=0;i<4;i++){
      const a=i*tau/4
      const point=d=>({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d})
-     line(point(r*.62),point(r*1.72),'#100f23aa',4*scale)
-     line(point(r*.62),point(r*1.72),'#fff',2.2*scale)
+     line(point(gap),point(gap+length),'#100f23aa',4*scale)
+     line(point(gap),point(gap+length),'#fff',2.2*scale)
     }
    }
    if(laser){glow(x,y,13*scale,red,.82);fill(x,y,4*scale,'#ff264b')}
@@ -357,11 +382,12 @@ export function optics(canvas,gun,mods,motion,quality){
      arc(W/2,H/2,radius,'#fff5d2',2*scale,direction-.19,direction+.19)
      c.restore()
    }
-   if(t-damageAt<415){
+   const amount=control.live?damageScale:1
+   if(amount&&t-damageAt<415){
      const shade=c.createRadialGradient(W/2,H/2,H*.24,W/2,H/2,W*.56)
-     shade.addColorStop(0,'#ff326000');shade.addColorStop(1,red)
-     c.globalAlpha=.65*(1-(t-damageAt)/415);c.fillStyle=shade;c.fillRect(0,0,W,H);c.globalAlpha=1
+     shade.addColorStop(0,hitTint+'00');shade.addColorStop(1,hitTint)
+     c.globalAlpha=amount*.65*(1-(t-damageAt)/415);c.fillStyle=shade;c.fillRect(0,0,W,H);c.globalAlpha=1
    }
  }
- return {resize,setup,event,paint,project,equip(next,data){launches.clear();gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
+ return {resize,setup,event,paint,project,get damage(){return total},equip(next,data){launches.clear();gun=next;mods=data;energy=gun.tier?plasma(gun):'#ffca7d';shotAt=-1e4}}
 }

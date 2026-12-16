@@ -1,9 +1,13 @@
+import {cargo} from './src/ar/supplies.js'
+import {playlists} from './src/ar/modes.js'
+import {fieldMotion} from './src/field/motion.js'
+import {insideShop} from './src/physics/urban.js'
 import {chaseRay} from './src/physics/chase.js'
 import {voicePanel} from './src/ar/voice.js'
 import {lightMeter} from './src/ar/light.js'
 import {initialize,cityTitle} from './src/missions/scenario.js'
 import {nearbyTerminal,checkVisit,supplies,stations,patrolReward} from './src/shops/patrol.js'
-import {graphics} from './graphics.js'
+import {graphics,frameMeter} from './graphics.js'
 import {device} from './native.js'
 import {pilotStats,aircraft} from './pilots.js'
 import {mapOf,destination,districts,hiddenByBlock} from './districts.js'
@@ -17,32 +21,39 @@ import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,d
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
-export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,roomCamera,location,district,look,getGun,loadout,cue,tone,finish,pause,openShop,stamp}){
+export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,roomCamera,location,district,look,getGun,loadout,cue,tone,setSpace,finish,pause,openShop,stamp}){
+ const spatial=roomCamera?.spatial,live=!!(stream||spatial?.native)
  const root=document.getElementById('game')
  root.hidden=false
  const params=new URLSearchParams(window.location.search)
  const bench=params.has('benchmark')&&params.get('quality')
  const quality=graphics(bench?{...state,graphics:bench,adaptive:false}:state,device,navigator)
  const online=!!info.game,seat=info.seat??0
- let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage,liveCamera:!!stream})
+ let g=info.game||createGame(mode===6?'hunt':mode===2?'practice':mode===8?'patrol':'solo',[assignKit(createPilot(0,0,gun.id,state.drone,state.name,false,look),state.reserve,encodeMods(mods),encodeMods(loadout(getGun(state.reserve))))],district,{density:state.density,stage:state.stage,liveCamera:live})
  const mine=()=>g.players[seat]
  let p=online?{...mine()}:mine()
  let nextMotor=0
  let latency=info.latency||0,spring=0,velocity=0,lastImpulse=-1
  let W,H,raf,paused=false,leaving=false,stopped=false
  let last=performance.now(),sync=last,reported=g.t,count=info.countdown||0
- let lastShot=-1000,phase=0,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
+ const body=fieldMotion()
+ let acousticTime=-1
+ let lastShot=-1000,latest=readyInput(),queued={},cursor=0,pending=[],message='',expires=0,ready=false
  const others=new Map()
  let def=stats(gun.id)
  const hint=(text,n=1400)=>{message=text;expires=g.t+n}
- let thirdView=state.thirdPerson&&!stream,previousDistrict=g.district
+ let thirdView=state.thirdPerson&&!live,previousDistrict=g.district
  const canFly=!!g.district&&!g.titan&&(!online||g.type==='squad'&&info.owner)
- const ui=controls({root,online,gun,mods,state,pause,cue,game:g,canFly,live:!!stream,
-  doCommand(id){
+ const ui=controls({root,online,gun,mods,state,pause,cue,game:g,canFly,live,
+  doCommand(id,item){
    if(!p.hp||paused||g.trip)return
+   if(id==='collect'&&g.ar&&ready&&Number.isInteger(item)){
+     if(!spatial||spatial.pose()?.surface)queued.collect=item
+     return
+   }
    if(id==='interact')return interact()
    if(id==='center'&&sensor){sensor.center(p);cue('tap');return}
-   if(id==='view'&&!stream){
+   if(id==='view'&&!live){
     thirdView=!thirdView
     cue('tap');hint(thirdView?'Third person':'First person',730);return
    }
@@ -59,6 +70,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   },
   doReload(){
     if(!p.hp||paused||p.charge)return
+    if(g.ar&&!p.packs&&g.ar.playlist!=='range')return hint('Look down for a magazine',1300)
     if(p.ammo===def.capacity)return hint('Ammo full',650)
     if(online)queued.reload=true
     else reload(g,p)
@@ -75,24 +87,27 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
     else deploy(g,p)
   }})
  const voice=online&&auth?voicePanel(root,info,auth):null
- const sensor=stream&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint,ui.gyroScale):null
+ const sensor=stream&&!spatial&&(mode===4||mode===5)?cameraControls(root,gyroAllowed,hint,g.ar?1:ui.gyroScale):null
  if(tracker)root.querySelector('#center').hidden=true
  if(tracker)root.querySelector('video').replaceWith(tracker.video)
  const scene=root.querySelector('.scenery'),video=root.querySelector('video')
  scene.style.backgroundImage='url("'+asset(location[0])+'")'
- if(stream){
+ if(spatial?.native){scene.hidden=true;video.hidden=true}
+ else if(stream){
   if(roomCamera)roomCamera.attach(video)
   else if(!tracker)video.srcObject=stream
   video.play().then(()=>{scene.hidden=true}).catch(()=>{video.hidden=true})
  }else video.hidden=true
- const meter=stream&&lightMeter(video)
+ const meter=spatial?.native?()=>spatial.light:stream&&lightMeter(video)
  const surface=stream?video:scene
  const fallback=root.querySelector('.no-gl')
  const diagnostics=document.createElement('span')
  diagnostics.className='performance'
  if(state.showFps)root.append(diagnostics)
- const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion,quality)
- const world=battlefield(root,gun,mods,online,!!stream,g.district,getGun,quality,state)
+ const lens=optics(root.querySelector('.overlay'),gun,mods,state.motion,quality,state.damageFx)
+ const world=battlefield(root,gun,mods,online,live,g.district,getGun,quality,state)
+ const meterFrames=state.showFps&&world?frameMeter():null
+ if(meterFrames)document.addEventListener('visibilitychange',meterFrames.suspend)
  const loading=document.createElement('div')
  loading.className='world-wait';loading.hidden=true
  root.append(loading)
@@ -188,7 +203,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
    for(const r of g.players){
      if(!r.hp)continue
      const ally=r.team===p.team
-     if(!tracker&&!r.ring&&r.id!==seat)add({...r,key:'pilot'+r.id,kind:'pilot',tier:r.drone,size:1.04,ally})
+     if(!tracker&&!r.ring&&!r.core&&r.id!==seat)add({...r,key:'pilot'+r.id,kind:'pilot',tier:r.drone,size:1.04,ally})
      if(r.flight>g.t&&r.wing?.hp)add({...r.wing,key:'wing'+r.id,ally,companion:true,name:ally?droneBay[r.drone].name:'Drone'})
    }
    return list
@@ -201,7 +216,9 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   switch(e.type){
     case 'block':if(me||e.to===seat)tone(840,.24,1480,'triangle',.12);break
     case 'assist':if(me)tone(600,.12,860);break
-    case 'pickup':if(me){hint(e.kind==='ammo'?'Ammo restored':'Health restored');cue('scan')}break
+    case 'pickup':if(me){hint(g.ar?'+ '+cargo[e.kind].label:e.kind==='ammo'?'Ammo restored':'Health restored',950);cue('scan');ui.buzz(22)}break
+    case 'return':if(me)hint('Drone returning',900);break
+    case 'guard':if(me){cue('scan');hint('Guarded',700)}break
     case 'capture':hint(e.team===p.team?'Flag captured':'Rival captured flag');cue('scan');break
     case 'foot':ui.buzz(36);tone(88,.2,38,'triangle',.14);break
     case 'danger':tone(330,.49,210,'triangle',.19);break
@@ -225,15 +242,17 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
      if(e.to===seat){cue('shock');ui.buzz(45)}
      break
     case 'burst':
+     ui.report?.(g,p,e)
      cue('boom',e.kind==='boss')
      if(me&&e.streak){
        cue('combo',e.streak)
-       if(e.streak>1&&stream)hint('Combo ×'+e.streak,870)
+       if(e.streak>1&&live)hint('Combo ×'+e.streak,870)
        if(e.kind==='medic')hint('+1 shield',900)
      }
+     if(me&&g.ar&&e.kind==='pilot')hint('Core offline  ·  +'+e.points,980)
      if(e.to===seat+50)hint('Drone down',1300)
      break
-    case 'clear':cue('win');hint('Wave '+(e.wave-1)+' cleared  •  +1 shield',1700);break
+    case 'clear':cue('win');hint('Wave '+(e.wave-1)+' cleared'+(g.ar?'  •  Armor restored':'  •  +1 shield'),1700);break
     case 'boss':cue('shock');hint('Boss incoming',1340);break
     case 'recon':
      if(e.team===p.team){
@@ -242,7 +261,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
      break
     case 'deploy':
      if(e.team===p.team){
-       cue('scan');hint((me?droneBay[p.drone].name+' online':'Team scan')+'  •  Enemies revealed',1420)
+       cue('scan');hint((me?droneBay[p.drone].name+' online':'Team drone online')+(g.ar?'':'  •  Enemies revealed'),1420)
      }
      break
     case 'zap':cue('wing');break
@@ -253,7 +272,8 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
    if(stopped)return
    const final=mine()
    finish({victory:g.victory,shots:final.shots||0,hits:final.hits||0,wave:g.wave,kills:final.kills,score:final.score,peakCombo:final.best,cleared:g.wave-1,
-    mine:g.scores[final.team],theirs:final.ring||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==final.team)):g.scores[1-final.team],rival:info.roster?.find(o=>o.id!==seat)?.rating??1000})
+    cameraResult:g.ar?{...g.ar,reward:final.reward}:null,
+    mine:g.scores[final.team],theirs:final.ring||final.core||g.type==='free'?Math.max(0,...g.scores.filter((_,i)=>i!==final.team)):g.scores[1-final.team],rival:info.roster?.find(o=>o.id!==seat)?.rating??1000})
  }
  function tick(now){
   if(stopped)return
@@ -266,33 +286,40 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
     loading.hidden=stage==='ready'
     loading.textContent=stage==='loading'?'Loading '+(mapOf(g)?.area||'district')+'…':'Could not load the district. Pause to exit.'
     if(stage==='ready')quality.reset()
+    meterFrames?.suspend()
   }
   if(stage!=='ready'&&!online){last=now;return}
   if(quality.observe(now)){
     root.classList.toggle('economy',quality.economical)
-    world?.fit(W,H)
+    world?.fit(W,H);lens.resize(W,H)
   }
   if(state.showFps&&quality.observed&&diagnostics.dataset.rate!==String(quality.observed)){
     diagnostics.dataset.rate=quality.observed
     diagnostics.textContent=quality.observed+' FPS'
   }
   const dt=clip(now-last,0,110);last=now
-  const countdown=online?Math.max(0,count-(now-sync)):0
+  const countdown=online&&count>0?Math.max(0,count-Math.max(0,now-sync)):0
   if(online&&!g.suspended)g.t=Math.min(g.length,reported+Math.min(320,Math.max(0,now-sync-count)))
   if(!ready&&!countdown){ready=true;if(online)cue('start')}
   const sway=sensor?.step(tracker?{yaw:0,pitch:0}:p,dt)
   if(tracker)tracker.heading(sensor?.heading)
   if(roomCamera)roomCamera.motion(!sensor?.stale)
-  const lost=stream&&(roomCamera&&(!roomCamera.locked()||g.suspended||now-sync>1200)||video.paused||video.readyState<2||!stream.active||stream.getVideoTracks()[0]?.muted||
+  const tracked=spatial?.pose()
+  const lost=live&&(roomCamera&&(!roomCamera.locked()||g.suspended||now-sync>1200)||
+   !spatial?.native&&(video.paused||video.readyState<2||!stream.active||stream.getVideoTracks()[0]?.muted)||
    (tracker?!tracker.locked()||g.suspended||now-sync>1200:sensor?.stale))
-  if(stream)root.classList.toggle('lost-lock',!!lost)
+  if(live)root.classList.toggle('lost-lock',!!lost)
   if(lost){
+   meterFrames?.suspend()
    ui.clear();queued={};latest=readyInput()
-   ui.update(g,p,[],roomCamera&&roomCamera.locked()?'Paused • Waiting for players or connection':tracker?(tracker.locked()?'Paused • Waiting for rival or connection':'Paused • Find the other player’s tag'):'Paused • Check camera and motion',null,null,latency)
+   ui.update(g,p,[],spatial&&!tracked?spatial.status:roomCamera&&roomCamera.locked()?'Paused • Waiting for players or connection':tracker?(tracker.locked()?'Paused • Waiting for rival or connection':'Paused • Find the other player’s tag'):'Paused • Check camera and motion',null,null,latency)
    return
   }
+  if(tracked)Object.assign(p,{x:tracked.x,y:tracked.y,z:tracked.z,yaw:tracked.yaw,pitch:tracked.pitch})
   const aim=ui.read(p,leaving||!ready||!p.hp?0:dt,g)
   const input=ready&&p.hp&&!leaving?aim.input:readyInput()
+  if(tracked)aim.focal=H*.5*aim.mag/Math.tan(tracked.fov*Math.PI/360)
+  aim.ground=!spatial||!!tracked?.surface
   if(world&&thirdView&&!aim.sniper&&!g.trip&&p.vehicle<0&&(input.fire||input.tap)){
     const city=mapOf(g),targets=enemies(g,p)
     for(const u of g.players)if(u.team!==p.team&&u.flight>g.t&&u.wing?.hp)targets.push(u.wing)
@@ -300,6 +327,8 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   if(online){
     latest={...input}
+    if(tracked)latest.offset=tracked.offset
+    if(g.ar&&g.titan)latest.guard=aim.sniper
     for(const flag of ['tap','jump','crouch','ride','swap'])if(latest[flag]){queued[flag]=true;delete latest[flag]}
     if(tracker){
      const ray=tracker.ray()
@@ -326,13 +355,15 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   const city=mapOf(g)
   const units=city?all.filter(u=>!hiddenByBlock(city,p,u)):all
-  if(g.trip||p.vehicle>=0){aim.sniper=false;aim.mag=1;aim.laser=false}
+  if(g.trip||p.vehicle>=0){aim.sniper=false;aim.ads=0;aim.mag=1;aim.laser=false}
   const third=!!world&&(p.vehicle>=0||thirdView&&!aim.sniper)
-  const eye=roomCamera?{x:0,y:0,z:0,yaw:p.yaw,pitch:p.pitch}:tracker?tracker.eye():chasePose(p,city,third)
-  root.dataset.view=p.vehicle>=0?'drive':third?'third':aim.sniper?'scope':'first'
+  const eye=tracked||(g.ar?p:roomCamera?{x:0,y:0,z:0,yaw:p.yaw,pitch:p.pitch}:tracker?tracker.eye():chasePose(p,city,third))
+  const view=p.vehicle>=0?'drive':third?'third':aim.sniper?'scope':'first'
+  if(root.dataset.view!==view)root.dataset.view=view
   const events=online?pending:g.events
   if(events.some(e=>e.n>cursor&&e.type==='fire'&&e.from===seat))lastShot=g.t
-  if(lastShot!==lastImpulse&&lastShot>=0){
+  const shot=lastShot!==lastImpulse&&lastShot>=0
+  if(shot){
     lastImpulse=lastShot
     velocity+=[75,54,85,125,112,68,102][gun.base]
   }
@@ -341,34 +372,57 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   spring=(spring+a*time)*decay;velocity=(velocity-rate*a*time)*decay
   const recoil=state.motion?clip(spring,0,1.3):0
   const dip=p.switchAt>g.t?Math.sin(Math.PI*(p.switchAt-g.t)/380):p.charge?Math.sin(Math.PI*clip((p.charge-g.t)/rechargeOf(p),0,1)):0
-  if(state.motion)phase+=Math.min(1,Math.hypot(input.side,input.fwd))*dt*.012
-  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,walk:phase,scope:aim.sniper,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const active=!live&&ready&&p.hp>0&&p.vehicle<0&&!g.trip
+  const gait=body.update(time,p,input,aim.ads,shot,state.motion,active)
+  aim.gap=gait.gap
+  if(now>=acousticTime){
+    acousticTime=now+300
+    setSpace(!live&&city?.urban?(insideShop(city,p.x,p.z,p.y)?'room':'street'):'open')
+  }
+  if(gait.land>.13)cue('landing')
+  else if(gait.foot)cue('step',gait.foot*(state.weather==='rain'||state.weather==='downpour'?2:1))
+  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'
   }
-  const ox=-Math.sin(p.yaw)*4.8-p.x*.14,oy=p.pitch*8.2
-  if(!stream)surface.style.transform='translate('+ox+'%,'+oy+'%) scale('+aim.mag*1.18+')'
-  else surface.style.setProperty('--zoom',aim.mag)
+  if(spatial?.native)spatial.zoom(aim.mag)
+  else if(stream){
+    if(surface.style.getPropertyValue('--zoom')!==String(aim.mag))surface.style.setProperty('--zoom',aim.mag)
+  }else if(!world||!districts[g.district]?.urban){
+    const ox=-Math.sin(p.yaw)*4.8-p.x*.14,oy=p.pitch*8.2
+    surface.style.transform='translate('+ox+'%,'+oy+'%) scale('+aim.mag*1.18+')'
+  }
   lens.setup(p,aim,tip,g.t,eye)
   for(const e of events)feedback(e)
   if(online)pending=[]
   if(!g.trip)lens.paint(g,units,!!world)
-  const text=countdown?(roomCamera?'Turn or swipe to aim at rings  •  ':'Ready  •  ')+Math.ceil(countdown/1000):!p.hp?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
+  const intro=g.ar?playlists[g.ar.playlist].name:roomCamera?'Turn or swipe to aim at rings':'Ready'
+  const text=countdown?intro+'  •  '+Math.ceil(countdown/1000):
+    !p.hp?(p.revive?'Respawn in '+Math.max(1,Math.ceil((p.revive-g.t)/1000)):'Core offline • Waiting for team'):
+    online&&now-sync>1800?'Reconnecting…':g.t<expires?message:''
   const shop=!online&&!g.titan&&!g.trip&&nearbyTerminal(city,p)
-  ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null,latency)
+  ui.update(g,p,all,text,shop,g.type==='patrol'?visits():null,latency,aim.ground&&ready&&p.hp>0&&!leaving)
+  if(meterFrames&&stage==='ready'&&!leaving)meterFrames.sample(now)
   if(world?.metrics){
    const pulse=g.bolts.findLast(b=>b.from===p.id&&b.type==='pulse')
    const sample={x:aim.x,y:aim.y,origin:tip,zoom:aim.mag,scope:aim.sniper,laser:aim.laser,pulse:pulse&&lens.project(pulse)}
-   root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),aim:sample,time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
+   root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),camera:g.ar?{mode:g.ar.playlist,surface:aim.ground,cores:g.players.filter(t=>t.core&&!t.left).length,
+     packs:p.packs,armor:p.armor,damage:lens.damage,items:g.supplies.map(a=>a.ready)}:undefined,aim:sample,time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
   }
  }
  raf=requestAnimationFrame(tick)
  return {
   receive,packet,complete,zone:()=>mapOf(g),boss:g.titan,climate(){if(!online)initialize(g,mapOf(g),state)},
-  pause(){voice?.stop();ui.clear();queued={};leaving=online;paused=!online},
-  resume(){quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
+  pause(){meterFrames?.suspend();voice?.stop();ui.clear();queued={};leaving=online;paused=!online},
+  resume(){body.reset();quality.reset();sensor?.resume();last=performance.now();paused=false;leaving=false;ui.clear()},
   destroy(){
+   if(meterFrames){
+     document.removeEventListener('visibilitychange',meterFrames.suspend)
+     const canvas=root.querySelector('.scene3d')
+     if(canvas)meterFrames.finish(canvas,quality)
+   }
+   setSpace('open')
    stopped=true;cancelAnimationFrame(raf);root.className='';watch.disconnect();world?.destroy()
    voice?.destroy();sensor?.destroy();ui.destroy();video.srcObject=null;root.innerHTML='';root.hidden=true
   },

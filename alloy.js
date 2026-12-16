@@ -1,3 +1,5 @@
+import {asset} from './assets.js'
+import {packRigid} from './src/rendering/rig-buffer.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
@@ -60,7 +62,7 @@ function shade(shader){
 const packed=new Map()
 function fieldTexture(name){
  if(packed.has(name))return packed.get(name)
- const t=new T.TextureLoader().load(window.brAssets?.[name]||'/'+name+'.webp')
+ const t=new T.TextureLoader().load(asset(name))
  t.wrapS=t.wrapT=T.RepeatWrapping
  t.userData.managedByDistrict=true
  packed.set(name,t)
@@ -77,7 +79,7 @@ export function surfaceDetail(model){
   m.needsUpdate=true
  }
 }
-export function finishRig(model,finish=0,monochrome=false,physical=true) {
+export function finishRig(model,finish=0,monochrome=false,physical=true,coat) {
  const sorted=[[],[]]
  let sort=0
  for(const child of model.children){
@@ -97,9 +99,9 @@ export function finishRig(model,finish=0,monochrome=false,physical=true) {
      const rim=!glow&&(Math.abs(nz)>.13&&Math.abs(nz)<.92||Math.abs(ny)>.2&&Math.abs(ny)<.8)
      const cavity=glow?1:.65+.35*channel
      const wear=rim?.026:0
-     colors[i*3]=color.r*cavity+wear
-     colors[i*3+1]=color.g*cavity+wear
-     colors[i*3+2]=color.b*cavity+wear
+     colors[i*3]=Math.min(1,color.r*cavity+wear)
+     colors[i*3+1]=Math.min(1,color.g*cavity+wear)
+     colors[i*3+2]=Math.min(1,color.b*cavity+wear)
      // Separate coincident trims from the panels under them on mobile depth buffers.
      const d=(sort+1)*.017
      pos.setXYZ(i,x+nx*d,y+ny*d,z+nz*d)
@@ -116,13 +118,13 @@ export function finishRig(model,finish=0,monochrome=false,physical=true) {
    const geo=mergeGeometries(parts,false)
    for(const g of parts)g.dispose()
    const options={vertexColors:true}
-   if(!index&&physical)options.map=alloyTexture(finish)
+   if(!index&&physical)options.map=coat??alloyTexture(finish)
    const mat=index?new T.MeshBasicMaterial(options):physical?
      new T.MeshStandardMaterial({...options,roughness:monochrome?.41:.32,metalness:monochrome?.51:.32}):
      new T.MeshPhongMaterial({...options,shininess:47,specular:0x393945})
    if(!index&&physical)mat.onBeforeCompile=shade
    mat.name=index?'Luminous strips':monochrome?'Graphite':'Anodized alloy'
-   const mesh=new T.Mesh(geo,mat)
+   const mesh=new T.Mesh(packRigid(geo),mat)
    mesh.name=mat.name
    mesh.castShadow=mesh.receiveShadow=!index
    model.add(mesh)

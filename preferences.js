@@ -1,4 +1,4 @@
-import {fpsOptions,presets,recommended} from './graphics.js'
+import {fpsOptions,presets,recommended,lastPerformance,clearPerformance} from './graphics.js'
 import {names,controlNames,layout,overlaps,profile,saveProfile,place,safeInsets} from './profiles.js'
 import {point} from './view3d.js'
 import {device} from './native.js'
@@ -10,20 +10,29 @@ export function graphicsPanel(dialog,state,save,pop){
  const options=['Auto',...presets.map(t=>t.name)]
  const chosen=options.includes(state.graphics)?state.graphics:'Auto'
  const target=fpsOptions.includes(state.fps)?state.fps:60
+ const stats=state.showFps&&lastPerformance
  const choices=(id,current,rows)=>rows.map(v=>`<button data-tune="${id}" data-value="${v}" aria-pressed="${v===current}">${v}</button>`).join('')
  pop('graphics','Graphics',`<div class="pref-pane">
  <section><h3>Scene quality</h3><div class="settings-grid visual-quality">${choices('graphics',chosen,options)}</div>
- <p>Auto recommends ${auto.name} for this device.</p></section>
+ <p>Auto recommends ${auto.name} for this device.</p>
+ ${stats?`<div class="frame-report"><h3>Last match</h3>
+ <strong>${stats.fps} FPS</strong> average over ${stats.seconds} s
+ <p>95th percentile frame time · ${stats.p95>1000?'over 1 s':stats.p95+' ms'}.</p>
+ <small>Final quality · ${stats.preset} · ${stats.width} × ${stats.height}</small></div>`:''}</section>
  <section><h3>Frame rate limit</h3><div class="settings-grid">${choices('fps',target,fpsOptions)}</div>
  <p>Actual FPS depends on your screen, performance and temperature.</p>
  ${toggle('adaptive','Adaptive graphics',state.adaptive!==false,'Reduce scene detail during heavy effects.')}
  <h3>Resolution</h3><div class="settings-grid">${[.65,.8,1].map(n=>`<button data-tune="resolution" data-value="${n}" aria-pressed="${(state.resolution||1)===n}">${n*100}%</button>`).join('')}</div>
- ${toggle('texture','Detailed alloy textures',state.texture!==false)}
+ <h3>Camera damage effects</h3>
+ <div class="settings-grid">${choices('damageFx',state.damageFx||'Standard',['Off','Reduced','Standard'])}</div>
+ <p>Adjust the red edge effect. Health and shield readouts stay visible.</p>
+ ${toggle('fieldLook','Field lighting',state.fieldLook!==false,'Matte finishes. Adds cinematic color to districts on High and above.')}
+ ${toggle('texture','Surface textures',state.texture!==false)}
  ${toggle('shadows','Dynamic shadows',state.shadows!==false)}
- ${toggle('reflections','Planar reflections',state.reflections!==false)}
+ ${toggle('reflections','Scene reflections',state.reflections!==false)}
  ${toggle('particles','Combat particles',state.particles!==false)}
  ${toggle('aa','Anti-aliasing on High and above',state.aa!==false)}
- ${toggle('showFps','FPS counter',state.showFps)}
+ ${toggle('showFps','FPS counter',state.showFps,'After play, see frame times here until you close the game.')}
  </section></div>
  <button class="primary wide" data-a="settings">Done</button>`)
  for(const btn of dialog.querySelectorAll('[data-tune],[data-pref]')){
@@ -35,6 +44,10 @@ export function graphicsPanel(dialog,state,save,pop){
      }else{
       const newValue=btn.getAttribute('aria-pressed')!=='true'
       state[btn.dataset.pref]=newValue
+      if(btn.dataset.pref==='showFps'&&!newValue){
+        clearPerformance()
+        dialog.querySelector('.frame-report')?.remove()
+      }
       btn.setAttribute('aria-pressed',newValue)
      }
      save()

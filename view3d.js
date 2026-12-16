@@ -1,3 +1,7 @@
+import {chargeDisplay} from './src/field/display.js'
+import {fieldFinish,fieldTexture,filmPass} from './src/field/film.js'
+import {battlefieldSmoke} from './src/field/smoke.js'
+import {environment} from './src/rendering/environment.js'
 import {viewRig} from './src/rendering/first-person.js'
 import {verticalFov,zoomFov} from './src/physics/reticle.js'
 import {gloves} from './src/ar/hands.js'
@@ -14,7 +18,7 @@ import {blocked,districts,travelTime} from './districts.js'
 import * as T from 'three'
 import {blaster,droneModel,gauntlet} from './models.js'
 import {electric,chargeBlaster,plasma} from './electric.js'
-import {clip} from './rules.js'
+import {clip,stats} from './rules.js'
 let device,antialias
 function renderer(aa){
  if(device===null)return null
@@ -32,8 +36,8 @@ function renderer(aa){
   return device
  }catch{device=null;return null}
 }
-function stage(mono=false){
- if(mono){
+function stage(mono=false,compact=false){
+ if(mono||compact){
    const scene=new T.Scene()
    scene.add(new T.HemisphereLight(0xffffff,0x929292,1.6))
    for(const [x,y,z,i] of [[1,4,3,2.2],[-1,-1,-2,1.9]]){
@@ -238,20 +242,31 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  gl.shadowMap.enabled=false
  const scene=stage(),cam=new T.PerspectiveCamera(verticalFov,1,.041,870),fps=new T.PerspectiveCamera(52,1,.01,100)
  const palm=new T.Vector3()
- let hand,model,spark,arm,armPower,ratio,flash
- const kits=new Map()
+ let hand,model,spark,arm,armPower,ratio,flash,display
+ const kits=new Map(),skyLight=environment()
+ const field=prefs.fieldLook!==false
+ let film,coat,smoke
+ let still,detailLevel,casts
+ const castHand=()=>live&&quality.shadows&&quality.current.detail>=3&&(navigator.deviceMemory||4)>2
+ const invalidate=()=>{still=undefined}
+ gl.domElement.addEventListener('webglcontextrestored',invalidate)
  function equip(next,data){
+   invalidate()
    gun=next;mods=data
-   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer].join(':')
+   const detail=detailLevel=!quality.economical
+   casts=castHand()
+   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer,+mods.electric,+detail,+casts].join(':')
    if(kits.has(key)){
-      ;({hand,model,spark,arm,armPower,ratio,flash}=kits.get(key))
+      ;({hand,model,spark,arm,armPower,ratio,flash,display}=kits.get(key))
       return
    }
-   const detail=!quality.economical
-   hand=stage(!gun.tier)
-   model=blaster(gun,mods,detail)
+   hand=stage(!gun.tier,!detail)
+   const matte=field&&(!gun.skin||!gun.tier)
+   if(matte&&detail&&quality.texture)coat??=fieldTexture()
+   const finish=matte?{coat:quality.texture?coat:null}:null
+   model=blaster(gun,mods,detail,finish)
    if(detail&&quality.texture)surfaceDetail(model)
-   if(live&&quality.shadows&&quality.current.detail>=3){
+   if(casts){
      configureLighting(hand,gl,!gun.tier,2,true)
      const key=hand.children.find(o=>o.isDirectionalLight)
      key.shadow.mapSize.setScalar(512)
@@ -259,7 +274,17 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    }
    hand.add(model)
    spark=!live&&mods.electric&&chargeBlaster(model,gun)
-   arm=live?gloves():gauntlet(gun,plasma(gun))
+   arm=live?gloves(detail):gauntlet(gun,plasma(gun),detail,finish?.coat)
+   if(matte){
+     fieldFinish(model,gun)
+     if(!live)fieldFinish(arm,gun)
+   }
+   display=matte&&detail&&!live&&!mods.scope&&gun.base!==3?
+     chargeDisplay(model,stats(gun.id).capacity):null
+   if(detail){
+     skyLight.bind(model)
+     skyLight.bind(arm)
+   }
    arm.scale.setScalar(.0022)
    hand.add(arm)
    armPower=!live&&mods.electric&&electric(arm,[
@@ -275,7 +300,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    model.scale.setScalar(ratio)
    flash=new T.PointLight(0xffb567,0,3)
    hand.add(flash)
-   kits.set(key,{hand,model,spark,arm,armPower,ratio,flash})
+   kits.set(key,{hand,model,spark,arm,armPower,ratio,flash,display})
    if(kits.size>2){
       const first=kits.keys().next().value
       release(kits.get(first).hand);kits.delete(first)
@@ -356,31 +381,38 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  root.insertBefore(gl.domElement,root.querySelector('.overlay'))
  let W,H
  const fit=(w,h)=>{
+  invalidate()
+  if(detailLevel===quality.economical||casts!==castHand())
+    equip(gun,mods)
+  if(live)gl.shadowMap.enabled=casts
   W=w;H=h
-  gl.setPixelRatio(quality.ratio(W,H,devicePixelRatio))
-  gl.setSize(w,h,false)
+  const scale=quality.ratio(W,H,devicePixelRatio)
+  if(gl.domElement.width!==Math.floor(W*scale)||gl.domElement.height!==Math.floor(H*scale)||gl.getPixelRatio()!==scale)
+    gl.setDrawingBufferSize(w,h,scale)
+  else gl.setViewport(0,0,w,h)
   cam.aspect=fps.aspect=w/h;fps.updateProjectionMatrix();cam.updateProjectionMatrix()
  }
  function add(key,type,tier,ally){
-  if(objects.has(key))return objects.get(key)
-  const idx=type+':'+tier+':'+ally
-  if(!sources.has(idx))sources.set(idx,droneModel(tier,type,ally))
+  const idx=type+':'+tier+':'+ally+':'+quality.economical
+  const previous=objects.get(key)
+  if(previous?.name===idx)return previous
+  if(previous)scene.remove(previous)
+  if(!sources.has(idx))sources.set(idx,droneModel(tier,type,ally,quality.economical))
   const mob=sources.get(idx).clone()
-  objects.set(key,mob);scene.add(mob);return mob
+  mob.name=idx;objects.set(key,mob);scene.add(mob);return mob
  }
- function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,walk,scope,sway,light,t,motion}){
+ function draw({p,g,events,eye,third,input,units,zoom,recoil,dip,x,y,gait,ads,sway,light,t,motion}){
   if(instrument)gl.info.reset()
-  if(light){
-    for(const group of [hand,scene]){
-      const sky=group.children[0],sun=group.children[1]
-      sky.intensity=1.6*light.brightness
-      sun.intensity=2.95*light.brightness
-      sun.color.setRGB(1+light.warmth*.52,1,1-light.warmth*.52)
-    }
-  }
-  cam.fov=zoomFov(zoom)
-  cam.updateProjectionMatrix()
-  cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,0,'YXZ')
+  // Video, UI, tracking and world simulation keep their own clocks. If
+  // only a stationary hand is visible, the compositor can reuse its canvas.
+  const bare=live&&!units.length&&!g.trip&&!terrain&&!third&&!floor
+  const stationary=bare&&!motion&&!dip&&!recoil
+  if(stationary&&still&&still.x===x&&still.y===y&&still.zoom===zoom&&
+     t>=still.t&&t-still.t<390)return still.origin
+  invalidate()
+  const fov=eye.fov?2*Math.atan(Math.tan(eye.fov*Math.PI/360)/zoom)*180/Math.PI:zoomFov(zoom)
+  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
+  cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,eye.roll||0,'YXZ')
   for(const {rig} of humans.values())rig.visible=false
   for(const {obj} of vehicles.values())obj.visible=false
   for(const mob of objects.values())mob.visible=false
@@ -395,6 +427,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(craft)craft.visible=false
   changeCity(g.district)
   terrain?.animate(cam.position,motion?t:0,g,cam,events)
+  skyLight.update(hand,scene,terrain,cam,light,quality)
   if(!terrain?.hasRides)for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
   for(const u of units){
@@ -421,10 +454,18 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
     mob.lookAt(cam.position)
     if(motion)mob.rotateZ(.12*Math.sin(t/580+u.id*12)+(u.evade?.55*Math.sin(clip((t-u.evade)/770,0,1)*Math.PI*2):0))
   }
+  if(field&&!live&&!quality.economical&&quality.current.particles&&motion)
+    smoke??=battlefieldSmoke(scene)
+  smoke?.update(g,events,terrain?.climate,quality,motion)
   terrain?.reflect?.(cam,g.t)
+  if(field&&!live&&terrain&&quality.current.detail>=3){
+    film??=filmPass()
+    film.begin(gl,quality.current.aa)
+  }else if(film){film.dispose();film=null}
   gl.clear()
-  gl.render(scene,cam)
+  if(!bare)gl.render(scene,cam)
   if(third){
+   film?.end(gl,motion?t:0)
    const gear=humans.get(p.id)?.gear
    if(!gear?.visible)return {x,y}
    palm.copy(gear.userData.tip);gear.localToWorld(palm).project(cam)
@@ -434,16 +475,16 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   const bank=motion&&sway?sway.bank:0,lift=motion&&sway?sway.lift:0
   // Both camera and arena layouts share the reticle projection. Change the
   // camera pose as zoom blends in, keeping the aiming pixel fixed.
-  const blend=clip((zoom-1)*1.65,0,1),mini=gun.base===5
+  const blend=ads,mini=gun.base===5
   const pose=live?{
     x:(mini?.122:.136)*(1-blend)-bank*.12+dip*.029,
     y:-(mini?.15:.21)+blend*(mini?.055:.08)+(motion?Math.sin(t*.0027)*.0028:0)-lift*.09-dip*.055,
     z:(mini?-1.3:-1.39)+recoil*.036+blend*.064,
     roll:.008+dip*.58
   }:{
-    x:(mods.scope||gun.base===3?.216:.254)+dx*.48-bank*.21+(p.gait==='sprint'?.032:0),
-    y:-.311-dy*.37-dip*.4+Math.sin(walk)*.013-lift*.14+(p.gait==='slide'?.042:p.gait==='sprint'?-.045:0),
-    z:-1.03+recoil*.075,roll:-.04+dip*.78+(p.gait==='slide'?-.15:0)
+    x:((mods.scope||gun.base===3?.216:.254)+dx*.48)*(1-ads)+gait.x,
+    y:-.311-dy*.37-dip*.4+gait.y+ads*.073,
+    z:-1.03+recoil*.075+gait.z-ads*.056,roll:-.04*(1-ads)+dip*.78+gait.roll
   }
   const origin=aimRig(model,fps,W,H,x,y,pose)
   // Keep the wrist just underneath the emitter as the aim changes.
@@ -451,20 +492,29 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(live)palm.set(177,-176,0)
   palm.sub(model.userData.center)
   arm.position.copy(model.localToWorld(palm))
-  arm.rotation.set(.05,1.05,.28+dip*.44,'YXZ')
+  arm.rotation.set(.05,1.05,.28+dip*.44+gait.roll,'YXZ')
   if(live)arm.rotation.set(-.26+dip*.28,dip*.55,.14+dip*.56,'YXZ')
   if(spark){spark(t,recoil,motion&&!quality.economical);armPower(t,recoil,motion&&!quality.economical)}
   flash.position.copy(origin.exit);flash.intensity=recoil*recoil*.9
-  if(live||!scope){gl.clearDepth();gl.render(hand,fps)}
-  return {x:origin.x,y:origin.y}
+  if(live||ads<.84){
+    display?.(p.ammo)
+    if(!bare)gl.clearDepth()
+    gl.render(hand,fps)
+  }
+  film?.end(gl,motion?t:0)
+  const point={x:origin.x,y:origin.y}
+  if(stationary)still={x,y,zoom,t,origin:point}
+  return point
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
-   draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
    wet:terrain?.climate?.u.wet.value,rain:terrain?.climate?.u.rainfall.value,reflections:terrain?.mirror?.frames,water:terrain?.effects?.stats,
    streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
   }):null,destroy(){
   gl.info.autoReset=true
+  film?.dispose();smoke?.dispose();coat?.dispose()
+  gl.domElement.removeEventListener('webglcontextrestored',invalidate)
   for(const obj of objects.values())scene.remove(obj)
   for(const src of sources.values())dispose(src)
   terrain?.dispose?.()

@@ -1,3 +1,4 @@
+import {build} from 'vite'
 import {
   readFileSync as read,
   writeFileSync as write,
@@ -17,7 +18,10 @@ const css = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.css')))
     /url\(["']?\/(assets\/[^)"']+)["']?\)/g,
     (_, p) => 'url(' + uri(p, 'font/' + p.split('.').pop()) + ')',
   )
-const js = file('assets/' + ls('dist/assets').find((f) => f.endsWith('.js')))
+const {output} = await build({mode:'standalone',logLevel:'error',build:{write:false}})
+const chunks = output.filter(part => part.type==='chunk')
+if (chunks.length!==1 || !chunks[0].isEntry) throw Error('Expected a self-contained game script')
+const js = chunks[0].code
 const html = file('index.html')
   .replace(
     '<html',

@@ -1,4 +1,4 @@
-import Decoder from './decoder.js?worker&inline'
+import Decoder from '#qr-worker'
 import {wrap} from '../../rules.js'
 
 // At most one small local camera frame in flight. The decoder returns only
@@ -9,6 +9,7 @@ export function session(video,onReady,onFailure){
  const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false})
  let stopped=false,busy=false,watch,refresh,fix,sent=0,marker,pose,last=-Infinity
  let permission,candidate,started=false,heading,sample,lastVideo=-1,stable=0
+ let crop,portrait,lastScan=-Infinity,videoCallback,loop
  const begin=performance.now()
  const fail=reason=>{if(!stopped){stop();onFailure(reason)}}
  function locate(){
@@ -40,7 +41,9 @@ export function session(video,onReady,onFailure){
  worker.onmessage=({data})=>{
   busy=false
   if(stopped)return
-  if(!data||data.at<performance.now()-650||marker&&data.marker!==marker){stable=0;return}
+  if(!data||data.at<performance.now()-500||marker&&data.marker!==marker||
+    portrait!==(innerHeight>innerWidth)){stable=0;crop=null;return}
+  crop=data.crop
   if(candidate!==data.marker){stable=0;candidate=data.marker}
   const next=data.pose
   if(!pose||data.at-last>800||Math.hypot(next.x-pose.x,next.y-pose.y,next.z-pose.z)>2.2)stable=0
@@ -58,22 +61,38 @@ export function session(video,onReady,onFailure){
   if(!started&&at-begin>35000)return fail('No valid tag and location. Check the other player’s tag and try again.')
   if(started&&(!fix||Date.now()-fix.at>=15000))return fail('Location expired. Session ended.')
   if(started&&at-last>15000)return fail('Marker lost. Session ended.')
-  if(busy||document.hidden||video.readyState<2||!video.videoWidth||video.currentTime===lastVideo)return
-  const portrait=innerHeight>innerWidth
+  if(busy||at-lastScan<78||document.hidden||video.readyState<2||!video.videoWidth||video.currentTime===lastVideo)return
+  lastScan=at
+  const rotated=innerHeight>innerWidth
+  if(rotated!==portrait){crop=null;stable=0;portrait=rotated}
   const w=640,h=Math.round(w*Math.min(innerWidth,innerHeight)/Math.max(innerWidth,innerHeight))
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;stable=0}
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;stable=0;crop=null}
+  if(at-last>360)crop=null
   const scale=Math.max((portrait?h:w)/video.videoWidth,(portrait?w:h)/video.videoHeight)
   const width=video.videoWidth*scale,height=video.videoHeight*scale
-  ctx.setTransform(1,0,0,1,w/2,h/2)
+  const x=crop?.x??0,y=crop?.y??0
+  const rw=crop?.width??w,rh=crop?.height??h
+  ctx.setTransform(1,0,0,1,w/2-x,h/2-y)
   if(portrait)ctx.rotate(-Math.PI/2)
   ctx.drawImage(video,-width/2,-height/2,width,height)
-  const pixels=ctx.getImageData(0,0,w,h).data
+  const pixels=ctx.getImageData(0,0,rw,rh).data
   busy=true;lastVideo=video.currentTime
-  worker.postMessage({pixels,w,h,at,heading},[pixels.buffer])
+  worker.postMessage({pixels,w,h,at,heading,crop},[pixels.buffer])
  }
- const loop=setInterval(scan,100)
+ // Scan new frames only. The timer still enforces permission and tracking
+ // deadlines when the video pipeline stalls or is suspended.
+ if(video.requestVideoFrameCallback){
+   function next(){
+     scan()
+     if(!stopped)videoCallback=video.requestVideoFrameCallback(next)
+   }
+   videoCallback=video.requestVideoFrameCallback(next)
+ }
+ loop=setInterval(scan,videoCallback!=null?450:100)
  function stop(){
+  if(stopped)return
   stopped=true;clearInterval(loop);clearTimeout(refresh)
+  if(videoCallback!=null)video.cancelVideoFrameCallback?.(videoCallback)
   if(watch!=null)navigator.geolocation.clearWatch(watch)
   if(permission)permission.onchange=null
   worker.terminate();fix=marker=pose=null

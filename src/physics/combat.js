@@ -20,6 +20,12 @@ export function contact(o,shot,dx,dy,dz,time){
   return {f,part:o.shield>time?'shield':'tag'}
  }
  const ball=(height,r)=>entry(shot,dx,dy,dz,height?{x:o.x,y:o.y+height,z:o.z}:o,r+shot.radius)
+ if(o.core){
+   // Multiplayer camera pilots are represented only by visible virtual
+   // shield cores. Automatic companions cannot hit one, even in transit.
+   if(shot.type==='wing')return {f:Infinity}
+   return {f:entry(shot,dx,dy,dz,o,o.size),part:o.shield>time?'shield':'core'}
+ }
  if(o.kind||o.vehicle>=0||shot.type==='enemy')return {f:ball(0,o.size||.68),part:'core'}
  if(o.shield>time)return {f:ball(0,1.06),part:'shield'}
  // In virtual arenas the existing outer pilot volume represents equipped

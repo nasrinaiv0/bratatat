@@ -1,4 +1,7 @@
-import {cameraCapacity,cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './src/ar/lobby.js'
+import {compactCamera,cameraProtocol} from './src/ar/wire.js'
+import {cameraMode,playlists,seatLimit,seatTeam} from './src/ar/modes.js'
+import {updateOffset,wrapAngle} from './src/ar/anchors.js'
+import {cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './src/ar/lobby.js'
 import {eligible} from './src/ar/zones.js'
 import {lookOf} from './pilots.js'
 import {districtId,inTransit} from './districts.js'
@@ -10,7 +13,7 @@ const tags='Volt Nova Echo Flare Blitz Pearl Luna Halo Ion Helix Surge Rain Azur
 const size=r=>r.quick||r.mode==='party'?1:[5,10].includes(r.teamSize)?r.teamSize:2
 const tracked=(m,t)=>m.until>t&&m.locked&&t-m.seen<1100
 const partyError={error:'Camera Party needs consent, a current location and the other player’s matching tag.'}
-const seats=r=>r.mode==='camera'?Array.from({length:cameraCapacity},(_,i)=>i):size(r)===2?[0,2,1,3]:Array.from({length:size(r)*2},(_,i)=>i)
+const seats=r=>r.mode==='camera'?Array.from({length:seatLimit(r)},(_,i)=>i):size(r)===2?[0,2,1,3]:Array.from({length:size(r)*2},(_,i)=>i)
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('')
 const num=(v,min,max)=>Number.isFinite(v)?clip(v,min,max):0
 const active=(p,now)=>p&&now-p.seen<=12500
@@ -31,16 +34,19 @@ function begin(r,now){
   assignKit(p,m?.reserve,m?.mods,m?.reserveMods)
   players.push(p)
  }
- r.game=createGame(r.mode||'squad',players,r.district)
+ r.game=createGame(r.mode||'squad',players,r.district,camera?
+   {playlist:r.playlist,anchors:r.floor?r.members.map(m=>m.pad):null}:{})
  r.last=now
  r.start=now+3300
 }
 function roomSnapshot(r,m,now,since=0){
  const snap={mode:r.mode,district:r.district,teamSize:size(r),room:r.id,seat:m.id,owner:r.host===m.key,quick:r.quick,roster:r.members.map(publicSlot),version:r.v}
  if(r.mode==='camera'){
-   snap.capacity=cameraCapacity
+   snap.playlist=r.playlist
+   snap.floor=!!r.floor
+   snap.capacity=seatLimit(r)
    snap.venueReady=r.zone!==undefined
-   snap.roster=r.members.map(a=>({...publicSlot(a),team:a.id,ready:cameraReady(a,now)}))
+   snap.roster=r.members.map((a,i)=>({...publicSlot(a),team:r.game?r.game.players[a.id].team:seatTeam(cameraMode(r),i),ready:cameraReady(a,now)}))
    snap.autoStart=r.autoStart?Math.max(0,r.autoStart-now):null
  }
  if(r.game){
@@ -61,7 +67,10 @@ function advanceRoom(r,now){
     g.suspended=r.members.some(m=>!cameraReady(m,now))
    }else g.suspended=r.members.length!==2||r.members.some(m=>!tracked(m,now))
    if(g.suspended){
-    for(const p of g.players){p.input.fire=p.input.tap=false}
+    for(const p of g.players){
+     p.input.fire=p.input.tap=p.input.guard=false
+     delete p.input.collect
+    }
     r.start+=Math.max(0,now-r.last)
    }
    r.last=now
@@ -72,7 +81,7 @@ function advanceRoom(r,now){
    if(r.quick||r.mode==='party'){r.cancel=true;return}
    p.bot=true;p.name=tags[m.id]+' CPU'
   }else if(now-m.seen>700||['party','camera'].includes(g.type)&&(!m.lastInput||now-m.lastInput>250)){
-   p.input.fire=p.input.tap=false;p.input.side=0;p.input.fwd=0
+   p.input.fire=p.input.tap=p.input.guard=false;p.input.side=0;p.input.fwd=0;delete p.input.collect
   }
  }
  if(g.suspended)return
@@ -98,7 +107,7 @@ function operate(r,body,now,proof,matched){
   me=r.members.find(m=>m.key===body.key)
  }
  if(op==='join'&&!me){
-   if(r.game||r.members.length>=(camera?cameraCapacity:size(r)*2))return {error:'Room is full or already playing'}
+   if(r.game||r.members.length>=(camera?seatLimit(r):size(r)*2))return {error:'Room is full or already playing'}
    if(party&&(proof?.zone!==r.zone||r.members.some(m=>m.seenTag===proof?.seenTag)||body.consent!==true||body.locked!==true))return partyError
    const id=seats(r).find(id=>!r.members.some(x=>x.id===id))
    me=member(body,now,id);r.members.push(me)
@@ -112,7 +121,7 @@ function operate(r,body,now,proof,matched){
    const issue=cameraState(r,me,now,op,proof,body)
    if(issue)return issue
    if(!r.game&&cameraLobby(r,now)){
-    if(r.quick?now>=r.autoStart||r.members.length===cameraCapacity:op==='start'&&r.host===me.key)begin(r,now)
+    if(r.quick?now>=r.autoStart||r.members.length===seatLimit(r):op==='start'&&r.host===me.key)begin(r,now)
    }
  }
  if(op==='leave'){
@@ -143,7 +152,7 @@ function operate(r,body,now,proof,matched){
   // bounded projectile catch-up. No change to cooldown, ammo or tick time.
   const elapsed=game.t-me.stamp
   const catchup=body.stamp===me.stamp&&elapsed>=0&&elapsed<300?Math.min(75,Math.floor(elapsed/2)):0
-  const previous=p.input
+  const previous=p.input,elapsedInput=now-(me.lastInput??r.start)
   me.seq=body.seq;me.lastInput=now
   p.name=me.name;p.bot=false
   if(p.hp>0&&now>=r.start&&!game.suspended&&!inTransit(game)){
@@ -154,8 +163,29 @@ function operate(r,body,now,proof,matched){
    const up=num(body.up,Math.max(-half,-half-p.pitch),Math.min(half,half-p.pitch))
    p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-half,half),up,fire:!!body.fire,tap:!!body.tap}
    if(camera){
-    const valid=Number.isFinite(body.yaw)&&Number.isFinite(body.pitch)
-    p.input={side:0,fwd:0,up:0,off:0,fire:valid&&!!body.fire,tap:valid&&!!body.tap,swap:!!body.swap}
+    let valid=Number.isFinite(body.yaw)&&Number.isFinite(body.pitch)
+    if(game.ar){
+     p.pitch=num(body.pitch,-1.51,1.51)
+     valid&&=Math.abs(body.pitch)<=1.52&&Math.abs(body.yaw)<=Math.PI+.01
+     if(game.ar.floor){
+      valid&&=updateOffset(p,body.offset,elapsedInput)
+      // Reject an instantaneous turn during a tracked floor match. Manual
+      // station aiming stays independent of the native tracking path.
+      if(valid&&me.aim&&now-me.aim.t<300){
+       const turn=Math.hypot(wrapAngle(p.yaw-me.aim.yaw),p.pitch-me.aim.pitch)
+       if(turn>.37+(now-me.aim.t)*.013)valid=false
+      }
+      if(valid)me.aim={yaw:p.yaw,pitch:p.pitch,t:now}
+      else if(me.aim){p.yaw=me.aim.yaw;p.pitch=me.aim.pitch}
+     }
+    }
+    p.input={side:0,fwd:0,up:0,off:0,fire:valid&&body.fire===true,tap:valid&&body.tap===true,swap:body.swap===true}
+    if(game.ar&&valid){
+     p.input.guard=game.titan&&body.guard===true
+     if(Number.isInteger(previous.collect))p.input.collect=previous.collect
+     else if(Number.isInteger(body.collect))p.input.collect=body.collect
+     p.input.swap||=previous.swap===true
+    }
    }
    if(party){
     p.yaw=Math.PI;p.pitch=0
@@ -181,12 +211,17 @@ function operate(r,body,now,proof,matched){
   }
  }
  if(r.game)me.stamp=r.game.t
- return roomSnapshot(r,me,now,num(body.since,0,1e9))
+ const reply=roomSnapshot(r,me,now,num(body.since,0,1e9))
+ return body.codec===cameraProtocol&&op==='input'&&reply.game?.ar&&!reply.game.over?
+   compactCamera(reply):reply
 }
 
 export async function handle(store,body){
  if(!body||typeof body!=='object'||typeof body.key!=='string'||!KEY.test(body.key))return {error:'Invalid session'}
  const camera=body.mode==='camera'
+ const playlist=camera?(body.playlist??'classic'):''
+ if(camera&&(typeof playlist!=='string'||!Object.hasOwn(playlists,playlist)))return {error:'Unknown Camera Party mode.'}
+ if(camera&&body.floor===true&&(body.op==='quick'||playlist==='classic'))return {error:'Floor alignment is for private arena rooms.'}
  if(camera&&!store.findCamera)return {error:'Camera rooms need the Node game service.'}
  const proof=eligible(store.zones,body.proof,Date.now(),camera)
  let id=body.room
@@ -199,7 +234,7 @@ export async function handle(store,body){
    if(camera&&(body.consent!==true||quick&&(!proof||body.locked!==true)))return venueError
    const mode=camera?'camera':party?'party':quick?'duel':['raid','free','capture','domination'].includes(body.mode)?body.mode:'squad'
    const zone=party||camera&&quick?proof.zone:undefined
-   if(quick)id=camera?store.findCamera(now,zone):await store.find(now,rating,zone,proof?.seenTag)
+   if(quick)id=camera?store.findCamera(now,zone,playlist):await store.find(now,rating,zone,proof?.seenTag)
    if(party&&quick&&!id&&store.waitingForOtherTag?.(zone,proof.seenTag,now))return partyError
    if(!quick||!id){
     for(let tries=0;tries<4;tries++){
@@ -209,6 +244,7 @@ export async function handle(store,body){
       if(camera&&quick)Object.assign(host,{until:proof.until,locked:true})
       if(party)Object.assign(host,{until:proof.until,seenTag:proof.seenTag,locked:true})
       const room={teamSize,district,mode,zone,id:code(),host:body.key,v:1,quick,members:[host],created:now}
+      if(camera)Object.assign(room,{playlist,floor:body.floor===true})
       if(await store.create(room))return roomSnapshot(room,room.members[0],now)
       if(quick&&!body.retry)return handle(store,{...body,retry:true})
     }
@@ -241,7 +277,8 @@ export function memoryStore(zones=[]){
    zones,
    voiceSeat(id,key){
     const r=rooms.get(id),m=r?.members.find(m=>m.key===key)
-    if(!active(m,Date.now())||!r.game||r.game.over||r.cancel||['duel','free','party','camera'].includes(r.mode))return
+    if(!active(m,Date.now())||!r.game||r.game.over||r.cancel||['duel','free','party'].includes(r.mode))return
+    if(r.mode==='camera'&&(!(r.game.ar?.coop||r.game.ar?.teams)||r.game.suspended||!cameraReady(m,Date.now())))return
     return {id:m.id,team:r.game.players[m.id].team}
    },
    blocked(id,a,b){
@@ -269,7 +306,7 @@ export function memoryStore(zones=[]){
     }
    },
    read:id=>structuredClone(rooms.get(id)),
-   findCamera:(now,zone)=>[...rooms.values()].find(r=>r.quick&&r.mode==='camera'&&r.zone===zone&&!r.game&&!r.cancel&&r.members.length<cameraCapacity&&r.members.some(m=>!expiredCamera(m,now)))?.id,
+   findCamera:(now,zone,playlist='classic')=>[...rooms.values()].find(r=>r.quick&&r.mode==='camera'&&r.playlist===playlist&&r.zone===zone&&!r.game&&!r.cancel&&r.members.length<seatLimit(r)&&r.members.some(m=>!expiredCamera(m,now)))?.id,
    create:r=>{if(rooms.size>=512||rooms.has(r.id)||r.quick&&r.mode!=='camera'&&[...rooms.values()].some(q=>q.quick&&q.mode!=='camera'&&q.zone===r.zone&&!q.game&&!q.cancel&&active(q.members[0],Date.now())))return false;rooms.set(r.id,r);return true},
    write:(r,v)=>{if(rooms.get(r.id)?.v!==v)return false;rooms.set(r.id,r);return true},
    waitingForOtherTag:(zone,tag,now)=>[...rooms.values()].some(r=>r.quick&&r.mode!=='camera'&&r.zone===zone&&!r.game&&!r.cancel&&r.members[0]?.seenTag===tag&&active(r.members[0],now)),

@@ -15,15 +15,21 @@ See the [camera guide](docs/camera.md) for multiplayer setup, privacy, tests and
 - For a private room, choose **Online → 10v10 battlefield** on the running service. Share the invite with other players on the same server. A full room has ten seats per side. Practice with CPU fill or use the smaller room option.
 - The [district and Blender guide](docs/urban-pipeline.md) covers controls, asset editing, the video-wall workflow, render budgets, reproducible 4K captures and validation. See the [engine evaluation](docs/engine.md) for device testing.
 
+## Mobile graphics
+
+Start with **Settings → Graphics → Auto**. Enable the FPS counter to see a local frame-time summary after a match. The [mobile rendering report](docs/mobile-rendering.md) covers camera lighting, frame pacing, game captures, measured costs, and how to repeat the tests.
+
 ## Mobile combat
 
-![Practice mode in Palma Market with the tactical touch controls](docs/mobile-combat.jpg)
+![Practice mode in Palma Market with the tactical touch controls](docs/assets/field-palma.jpg)
+
+**Settings → Graphics → Field lighting** enables the worn finish and the charge counter on compatible first-person models. High and above add a cinematic color pass in 3D districts. [See the rainy offline scene](docs/assets/field-prism.jpg) and the [implementation and test notes](docs/field.md).
 
 Keep one thumb on **MOVE**. You can drag **FIRE** with your other thumb to turn while firing, or steer with **AIM** and use a third finger for **FIRE**. Tap **Scope**, **Jump**, **Duck**, **Swap**, **Drone**, your ability or the ammo counter without releasing movement. Tap **Duck** while sprinting to slide. Vehicle space, cooldowns and match rules still apply. Pausing clears held input.
 
 Under **Settings → Controls → Actions**, **Swipe to look** controls drag aiming and **Tactical HUD** switches between the gold and classic layouts for each profile. Camera modes retain their compact controls.
 
-- The compass follows your view. Red arcs show where incoming virtual hits came from. White, cyan and orange hit markers indicate direct hits, armor absorption and eliminations.
+- The compass follows your view, with a marker for the flag or control point in objective matches. The radar shows nearby building footprints in city districts. Red arcs show where incoming virtual hits came from. White, cyan and orange hit markers indicate direct hits, armor absorption and eliminations.
 - The three marks below the radar track direct eliminations in one life. Fill them to earn a five-second team scan. Companion finishes and destroyed companions do not count. Respawning resets progress. Camera matches have no streak scans.
 
 ## Run

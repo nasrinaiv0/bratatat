@@ -31,3 +31,20 @@ export function markerPose(location,w,h){
  if(!Number.isFinite(ray.x)||!Number.isFinite(ray.y))return null
  return {x,y,z:12-depth,yaw:0,pitch:0,ray}
 }
+
+// Decode a smaller window after acquiring a known tag. The full-size image
+// coordinates remain the sole reference for perspective and the aim ray.
+const corners=['topLeftCorner','topRightCorner','bottomRightCorner','bottomLeftCorner']
+export function tagWindow(location,w,h){
+ const xs=corners.map(k=>location[k].x),ys=corners.map(k=>location[k].y)
+ const pad=Math.ceil(Math.max(52,Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))*.8)
+ const x=Math.max(0,Math.floor(Math.min(...xs))-pad)
+ const y=Math.max(0,Math.floor(Math.min(...ys))-pad)
+ return {x,y,width:Math.min(w,Math.ceil(Math.max(...xs))+pad)-x,
+   height:Math.min(h,Math.ceil(Math.max(...ys))+pad)-y}
+}
+export function frameCorners(location,x,y){
+ const result={}
+ for(const name of corners)result[name]={x:location[name].x+x,y:location[name].y+y}
+ return result
+}

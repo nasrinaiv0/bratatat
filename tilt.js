@@ -59,7 +59,7 @@ export function cameraControls(root,enabled,hint,gain=1){
  window.addEventListener('devicemotion',motion)
  function center(p){
    previous=sensor
-   p.yaw=0;p.pitch=0;bank=lift=dx=dy=0
+   p.yaw=p.home?Math.atan2(-p.home.x,-p.home.z):0;p.pitch=0;bank=lift=dx=dy=0
    hint(sensor?'Aim recentered':'Swipe to look',1100)
  }
  function step(p,dt){
@@ -71,7 +71,8 @@ export function cameraControls(root,enabled,hint,gain=1){
   const factor=1-Math.exp(-dt/5)
   const x=dx*factor,y=dy*factor
   p.yaw=wrap(p.yaw+x)
-  p.pitch=clip(p.pitch+y,-.97,.97)
+  const max=p.core?1.51:.97
+  p.pitch=clip(p.pitch+y,-max,max)
   dx-=x;dy-=y
   // A subtle inertial trail on the handheld model, independent of the reticle.
   bank=clip((bank+x)*Math.exp(-dt/94),-.21,.21)

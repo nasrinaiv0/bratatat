@@ -25,7 +25,21 @@ for _ in range(185):
     k = np.arange(rng.integers(4,98))
     i,j = rng.integers(n,size=2)
     groove[(i+(k*rng.uniform(-.6,.6)).astype(int))%n,(j+k)%n] = rng.uniform(.06,.34)
-h -= groove
+# Periodic finish variation across several scales. Use separate bands for
+# broad coating wear and fine machining so the roughness survives mipmaps.
+def band(scale):
+    sample = rng.normal(size=(scale,scale))
+    index = np.arange(n)*scale/n
+    a = index.astype(int)
+    b = (a+1)%scale
+    t = (index-a)
+    t = t*t*(3-2*t)
+    row = sample[:,a]*(1-t) + sample[:,b]*t
+    return row[a,:]*(1-t[:,None]) + row[b,:]*t[:,None]
+coating = band(7)*.065 + band(23)*.048 + band(73)*.026
+scuff = np.clip(-coating-.05,0,.21)
+h += .022*coating - groove
+
 dx,dy = [np.roll(h,1,i)-np.roll(h,-1,i) for i in (1,0)]
 def bake(name, rgb):
     im = bpy.data.images.new(name,n,n,alpha=False,is_data=True)
@@ -36,8 +50,10 @@ def bake(name, rgb):
     im.save()
     im.pack()
     return im
-normal = bake('grain',(.5+dx,.5+dy,1-dx**2-dy**2))
-orm = bake('alloy',(.99-groove,.54+h*1.6+groove*2,.73+h+groove*1.5))
+# Normalize the height gradient before storing it in tangent space.
+inv = .5 / np.sqrt(1 + 4*(dx**2+dy**2))
+normal = bake('grain',(.5+2*dx*inv,.5+2*dy*inv,.5+inv))
+orm = bake('alloy',(.99-groove,.56+coating+h*1.1+groove*1.7,.73+h*.5+scuff+groove*1.18))
 for mat in bpy.data.materials:
     if not mat.use_nodes: continue
     nodes,link = mat.node_tree.nodes,mat.node_tree.links.new
