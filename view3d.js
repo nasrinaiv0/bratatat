@@ -4,6 +4,7 @@ import {battlefieldSmoke} from './src/field/smoke.js'
 import {environment} from './src/rendering/environment.js'
 import {viewRig} from './src/rendering/first-person.js'
 import {verticalFov,zoomFov} from './src/physics/reticle.js'
+import {depthMask} from './src/ar/depth.js'
 import {arenaProps} from './src/ar/props.js'
 import {alignVisor,kitTemplate,mount,prepareKit,reloadPose} from './src/ar/kit.js'
 import {gloves} from './src/ar/hands.js'
@@ -324,7 +325,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    equip(gun,mods)
  })
  const aimRig=viewRig(),objects=new Map(),sources=new Map()
- let props,floor=null
+ let props,occlusion,floor=null
  if(!live&&online&&!initial){floor=deck();scene.add(floor)}
  let terrain,level,craft,planeType,giant,far
  const humans=new Map(),vehicles=new Map()
@@ -431,6 +432,8 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
   cam.position.set(eye.x,eye.y,-eye.z);cam.rotation.set(eye.pitch,-eye.yaw,eye.roll||0,'YXZ')
   if(live&&g.ar&&(!bare||props)){
+    if(eye.depth&&!occlusion)occlusion=depthMask(scene)
+    occlusion?.(eye.depth,cam,zoom)
     props??=arenaProps(scene,kitTemplate())
     props.update(g,p,cam,units,ground,!quality.economical)
   }
@@ -543,7 +546,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   }):null,destroy(){
   closed=true
   gl.info.autoReset=true
-  film?.dispose();smoke?.dispose();coat?.dispose()
+  film?.dispose();smoke?.dispose();coat?.dispose();occlusion?.dispose()
   gl.domElement.removeEventListener('webglcontextrestored',invalidate)
   for(const obj of objects.values())scene.remove(obj)
   for(const src of sources.values())dispose(src)

@@ -10,7 +10,7 @@ import {worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
-import {servers,selectServer,endpoint,native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
+import {servers,selectServer,endpoint,native,platform,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
 import {sign,modeSign,locationSign} from './emblems.js'
 import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
 import {motors} from './vehicles.js'
@@ -610,7 +610,7 @@ function showCameraRoom(data){
  const key=JSON.stringify([data.room,data.playlist,data.floor,data.roster,data.owner,data.venueReady,timer,preparing])
  if(modal==='room'&&roomDetail===key)return
  roomCode=data.room;roomDetail=key
- pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues))
+ pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues,platform))
  const canvas=$('.cam-invite canvas')
  if(canvas)drawInvite(canvas,publicOrigin,data.room).catch(()=>{canvas.hidden=true;toast('Share the room code instead.')})
 }

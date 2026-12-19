@@ -42,7 +42,7 @@ export function codeForm(room=''){
  <p>You decide when to enable the camera and location.</p>
  <button class="secondary wide" data-a="party-menu">Back to Camera Party</button></section>`
 }
-export function lobbyView(icon,data,busy,venues){
+export function lobbyView(icon,data,busy,venues,platform='web'){
  const {quick,owner,roster,seat,capacity,room,autoStart,venueReady,floor}=data
  const me=roster.find(m=>m.id===seat),mode=playlists[data.playlist]||playlists.classic
  const count=roster.length
@@ -61,6 +61,7 @@ export function lobbyView(icon,data,busy,venues){
   else if(!owner&&!venueReady)status='Waiting for the host to confirm the venue.'
   else{
    status=notice
+   if(floor&&platform==='android')status+='<br><span class="ar-disclosure">Shared floor on supported devices uses Google Play Services for AR (ARCore), provided by Google LLC and governed by the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</span>'
    action='<button class="primary wide" data-a="camera:ready">'+icon(Camera,18)+(floor?' Agree & align floor':' Agree & ready up')+'</button>'
   }
  }else{

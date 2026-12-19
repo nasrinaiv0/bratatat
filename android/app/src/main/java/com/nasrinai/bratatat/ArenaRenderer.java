@@ -1,9 +1,11 @@
 package com.nasrinai.bratatat;
 
+import android.media.Image;
 import android.opengl.GLES11Ext;
 import android.opengl.GLSurfaceView;
 import android.view.Display;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.google.ar.core.Anchor;
 import com.google.ar.core.Camera;
@@ -15,6 +17,7 @@ import com.google.ar.core.Plane;
 import com.google.ar.core.Pose;
 import com.google.ar.core.Session;
 import com.google.ar.core.TrackingState;
+import com.google.ar.core.exceptions.NotYetAvailableException;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -47,11 +50,16 @@ final class ArenaRenderer implements GLSurfaceView.Renderer {
     private final int[] texture = new int[1], status = new int[1];
     private int program, point, coords, scale;
     private int width, height, rotation = -1;
-    private long lastTime;
+    private final boolean depth;
+    private final float[] samples = ArenaDepth.centres();
+    private final float[] depthUV = new float[samples.length];
+    private long lastTime, lastDepth;
     volatile boolean stopped;
     volatile float zoom = 1f;
 
-    ArenaRenderer(Session session, GLSurfaceView view, BiConsumer<ArenaRenderer, JSObject> output) {
+    ArenaRenderer(Session session, GLSurfaceView view, BiConsumer<ArenaRenderer, JSObject> output,
+                  boolean depth) {
+        this.depth = depth;
         this.session = session;
         this.view = view;
         this.output = output;
@@ -170,6 +178,32 @@ final class ArenaRenderer implements GLSurfaceView.Renderer {
         return new JSObject().put("x", p.tx()).put("y", p.ty()).put("z", -p.tz());
     }
 
+    /**
+     * Read only sparse distance samples, using the same crop and rotation
+     * as the ARCore camera texture. Close the native image before dispatch.
+     */
+    private void clearance(Frame frame, JSObject result) {
+        if (!depth || frame.getTimestamp() - lastDepth < 90_000_000L) return;
+        lastDepth = frame.getTimestamp();
+        try (Image image = frame.acquireDepthImage16Bits()) {
+            if (Math.abs(image.getTimestamp() - lastDepth) > 250_000_000L) return;
+            frame.transformCoordinates2d(Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES,
+                samples, Coordinates2d.TEXTURE_NORMALIZED, depthUV);
+            Image.Plane plane = image.getPlanes()[0];
+            ByteBuffer data = plane.getBuffer().order(ByteOrder.LITTLE_ENDIAN);
+            int row = plane.getRowStride(), stride = plane.getPixelStride();
+            JSArray grid = new JSArray();
+            for (int i = 0; i < depthUV.length; i += 2) {
+                grid.put(ArenaDepth.sample(data, image.getWidth(), image.getHeight(),
+                    row, stride, depthUV[i], depthUV[i + 1]));
+            }
+            result.put("depth", grid);
+        } catch (NotYetAvailableException | RuntimeException unavailable) {
+            // A sparse scene, a busy sensor or a missing depth frame can
+            // still provide a valid camera pose. The previous grid expires.
+        }
+    }
+
     private JSObject read(Frame frame) {
         Camera camera = frame.getCamera();
         if (camera.getTrackingState() != TrackingState.TRACKING)
@@ -204,6 +238,7 @@ final class ArenaRenderer implements GLSurfaceView.Renderer {
                 }
             }
         }
+        clearance(frame, out);
         LightEstimate light = frame.getLightEstimate();
         if (light.getState() == LightEstimate.State.VALID) {
             light.getColorCorrection(correction, 0);

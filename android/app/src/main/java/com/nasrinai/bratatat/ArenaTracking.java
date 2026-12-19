@@ -61,6 +61,9 @@ public final class ArenaTracking extends Plugin {
                 // runs independently at its own adaptive refresh rate.
                 config.setUpdateMode(Config.UpdateMode.BLOCKING);
                 config.setFocusMode(Config.FocusMode.AUTO);
+                boolean depth = call.getBoolean("depth", true)
+                    && session.isDepthModeSupported(Config.DepthMode.AUTOMATIC);
+                if (depth) config.setDepthMode(Config.DepthMode.AUTOMATIC);
                 session.configure(config);
                 session.resume();
 
@@ -69,7 +72,7 @@ public final class ArenaTracking extends Plugin {
                 surface = new GLSurfaceView(activity);
                 surface.setEGLContextClientVersion(2);
                 surface.setEGLConfigChooser(8, 8, 8, 0, 0, 0);
-                renderer = new ArenaRenderer(session, surface, this::deliver);
+                renderer = new ArenaRenderer(session, surface, this::deliver, depth);
                 surface.setRenderer(renderer);
                 parent.addView(surface, parent.indexOfChild(web),
                     new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

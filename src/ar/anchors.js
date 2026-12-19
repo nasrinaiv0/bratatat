@@ -58,10 +58,31 @@ export function seatPose(pad){
 // Only the small relative movement of the virtual core is synchronized.
 export function updateOffset(p,offset,elapsed){
  if(!validVector(offset)||Math.hypot(offset.x,offset.z)>rangeLimit||Math.abs(offset.y)>.5)return false
- const x=p.home.x+quantize(offset.x),z=p.home.z+quantize(offset.z)
- const y=p.home.y+quantize(offset.y)
- const step=clamp(elapsed,0,300)*.0022+.09
+ const dx=quantize(offset.x),dz=quantize(offset.z)
+ if(Math.hypot(dx,dz)>rangeLimit)return false
+ const x=p.home.x+dx,z=p.home.z+dz,y=p.home.y+quantize(offset.y)
+ // A full-width move across the same small pad must be reachable after
+ // tracking recovers. Count only elapsed time since the last accepted pose.
+ const step=clamp(elapsed,0,800)*.0022+.09
  if(Math.hypot(x-p.x,z-p.z,y-p.y)>step)return false
  Object.assign(p,{x,y,z})
+ return true
+}
+
+// Reject the complete command before changing position, angles or kit.
+// Only the server clock may grant additional time for a tracked move.
+export function acceptCameraPose(ar,player,seat,body,now,start){
+ const {yaw,pitch}=body
+ if(!Number.isFinite(yaw)||!Number.isFinite(pitch))return false
+ if(!ar)return true
+ if(Math.abs(pitch)>1.52||Math.abs(yaw)>Math.PI+.01)return false
+ if(!ar.floor)return true
+ const elapsed=now-(seat.aim?.t??start)
+ if(seat.aim&&elapsed<300){
+   const turn=Math.hypot(wrapAngle(yaw-seat.aim.yaw),pitch-seat.aim.pitch)
+   if(turn>.37+elapsed*.013)return false
+ }
+ if(!updateOffset(player,body.offset,elapsed))return false
+ seat.aim={yaw,pitch,t:now}
  return true
 }

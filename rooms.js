@@ -1,6 +1,6 @@
 import {compactCamera,cameraProtocol} from './src/ar/wire.js'
 import {cameraMode,playlists,seatLimit,seatTeam} from './src/ar/modes.js'
-import {updateOffset,wrapAngle} from './src/ar/anchors.js'
+import {acceptCameraPose} from './src/ar/anchors.js'
 import {cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './src/ar/lobby.js'
 import {eligible} from './src/ar/zones.js'
 import {lookOf} from './pilots.js'
@@ -68,7 +68,7 @@ function advanceRoom(r,now){
    }else g.suspended=r.members.length!==2||r.members.some(m=>!tracked(m,now))
    if(g.suspended){
     for(const p of g.players){
-     p.input.fire=p.input.tap=p.input.guard=false
+     p.input.fire=p.input.tap=p.input.guard=p.input.swap=false
      delete p.input.collect
     }
     r.start+=Math.max(0,now-r.last)
@@ -152,10 +152,15 @@ function operate(r,body,now,proof,matched){
   // bounded projectile catch-up. No change to cooldown, ammo or tick time.
   const elapsed=game.t-me.stamp
   const catchup=body.stamp===me.stamp&&elapsed>=0&&elapsed<300?Math.min(75,Math.floor(elapsed/2)):0
-  const previous=p.input,elapsedInput=now-(me.lastInput??r.start)
-  me.seq=body.seq;me.lastInput=now
+  const previous=p.input
+  me.seq=body.seq
   p.name=me.name;p.bot=false
-  if(p.hp>0&&now>=r.start&&!game.suspended&&!inTransit(game)){
+  const playing=p.hp>0&&now>=r.start&&!game.suspended&&!inTransit(game)
+  if(playing&&camera&&!acceptCameraPose(game.ar,p,me,body,now,r.start)){
+    // Stop sustained actions, without discarding an already validated tap.
+    p.input.fire=p.input.guard=false
+  }else if(playing){
+   me.lastInput=now
    p.yaw=wrap(num(body.yaw,-200,200));p.pitch=num(body.pitch,-.97,.97)
    // A corner of a wide viewport at full pitch can exceed 1.25 radians.
    // Keep both offsets and the resulting elevation within the front half.
@@ -163,24 +168,9 @@ function operate(r,body,now,proof,matched){
    const up=num(body.up,Math.max(-half,-half-p.pitch),Math.min(half,half-p.pitch))
    p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-half,half),up,fire:!!body.fire,tap:!!body.tap}
    if(camera){
-    let valid=Number.isFinite(body.yaw)&&Number.isFinite(body.pitch)
+    p.input={side:0,fwd:0,up:0,off:0,fire:body.fire===true,tap:body.tap===true,swap:body.swap===true}
     if(game.ar){
      p.pitch=num(body.pitch,-1.51,1.51)
-     valid&&=Math.abs(body.pitch)<=1.52&&Math.abs(body.yaw)<=Math.PI+.01
-     if(game.ar.floor){
-      valid&&=updateOffset(p,body.offset,elapsedInput)
-      // Reject an instantaneous turn during a tracked floor match. Manual
-      // station aiming stays independent of the native tracking path.
-      if(valid&&me.aim&&now-me.aim.t<300){
-       const turn=Math.hypot(wrapAngle(p.yaw-me.aim.yaw),p.pitch-me.aim.pitch)
-       if(turn>.37+(now-me.aim.t)*.013)valid=false
-      }
-      if(valid)me.aim={yaw:p.yaw,pitch:p.pitch,t:now}
-      else if(me.aim){p.yaw=me.aim.yaw;p.pitch=me.aim.pitch}
-     }
-    }
-    p.input={side:0,fwd:0,up:0,off:0,fire:valid&&body.fire===true,tap:valid&&body.tap===true,swap:body.swap===true}
-    if(game.ar&&valid){
      p.input.guard=game.titan&&body.guard===true
      if(Number.isInteger(previous.collect))p.input.collect=previous.collect
      else if(Number.isInteger(body.collect))p.input.collect=body.collect
