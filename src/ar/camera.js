@@ -1,3 +1,4 @@
+import {watchVenue} from './location.js'
 import {prepareKit} from './kit.js'
 import {floorTracking,supportsWorldTracking} from './tracking.js'
 import Decoder from '#qr-worker'
@@ -52,15 +53,13 @@ export function scanRoom(video,origin,found,notify){
 // Group play needs a fresh fix, a live camera and a responsive foreground app.
 // The scanner above is stopped before any location request.
 export function roomSession(onFailure){
- let stopped=false,stream,watch,fix,refresh,limit,lastSent=0,permission,started=false,motion=true
+ let stopped=false,stream,stopVenue,fix,limit,lastSent=0,started=false,motion=true
  let spatial,endAlignment
  let video=document.createElement('video'),frame=-1,lastFrame=0
  video.muted=true;video.playsInline=true;video.autoplay=true
  function stop(){
   stopped=true
-  clearTimeout(refresh);clearTimeout(limit)
-  if(permission)permission.onchange=null
-  if(watch!=null)navigator.geolocation.clearWatch(watch)
+  clearTimeout(limit);stopVenue?.()
   endAlignment?.();spatial?.stop()
   release(stream);video.srcObject=null;stream=null;fix=null
  }
@@ -100,35 +99,18 @@ export function roomSession(onFailure){
     await video.play()
     if(stopped)return
    }
-   navigator.permissions?.query({name:'geolocation'}).then(status=>{
-    if(stopped)return
-    permission=status
-    permission.onchange=()=>{if(status.state==='denied')fail('Location permission revoked.')}
-   }).catch(()=>{})
-   function locate(){
-    if(stopped)return
-    if(watch!=null)navigator.geolocation.clearWatch(watch)
-    watch=navigator.geolocation.watchPosition(async ({coords:c,timestamp})=>{
+   stopVenue=watchVenue(async current=>{
      if(stopped)return
-     if(c.speed>2.2||c.mocked)return fail('Stay stationary in the approved play area.')
-     if(c.accuracy>25||c.accuracy<=0||Date.now()-timestamp>=15000){
-      if(fix)fail('Location accuracy lost.')
-      return
-     }
-     fix={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,at:timestamp,speed:c.speed}
-     clearTimeout(refresh);refresh=setTimeout(locate,6000)
-     clearTimeout(limit);limit=setTimeout(()=>fail('Location expired.'),15000)
-     if(ready){
-      const done=ready;ready=null
-      if(!align)return done(stream)
-      // Let both permission dialogs settle first. Android can pause the
-      // activity while a system prompt is visible.
-      try{await spatial.open()}catch{return fail('Unable to start world tracking. Use virtual stations or check your AR service.')}
-      if(!stopped)endAlignment=align(spatial,video,()=>{if(!stopped)done(stream)})
-     }
-    },()=>fail('Camera Party needs location permission.'),{enableHighAccuracy:true,maximumAge:0,timeout:12000})
-   }
-   locate()
+     fix=current
+     clearTimeout(limit)
+     if(!ready)return
+     const done=ready;ready=null
+     if(!align)return done(stream)
+     // Finish system permission prompts before opening the exclusive
+     // world-tracking session behind the WebView.
+     try{await spatial.open()}catch{return fail('Unable to start world tracking. Use virtual stations or check your AR service.')}
+     if(!stopped)endAlignment=align(spatial,video,()=>{if(!stopped)done(stream)})
+   },fail)
   }catch{fail('Rear camera unavailable. Check device permissions.')}
  }
  return {prepare,locked,stop,get spatial(){return spatial},

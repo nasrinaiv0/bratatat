@@ -113,3 +113,47 @@ export function occlusion(){
   return context.getParameter(context.VERSION)+' depth readback, crop, orientation, zoom, expiry'
  }finally{mask.dispose();cube.material.dispose();cube.geometry.dispose();gl.dispose()}
 }
+
+import {watchVenue} from '../../src/ar/location.js'
+export async function locations(){
+ let accept,session,started=0,stops=[],removed=0
+ const fixes=[],failures=[]
+ const driver={
+  async addListener(type,listener){
+    expect(type==='venueFix','raw location subscription')
+    accept=listener
+    return {remove(){removed++}}
+  },
+  async start(options){session=options.session;started++},
+  async stop(options){stops.push(options.session)}
+ }
+ const subscribe=()=>watchVenue(f=>fixes.push(f),reason=>failures.push(reason),driver)
+ const early=subscribe()
+ early()
+ await Promise.resolve()
+ expect(!started&&removed===1,'cancellation before permission')
+ const stop=subscribe()
+ await Promise.resolve()
+ const now=Date.now(),emit=(fields={})=>accept({lat:0,lon:0,at:now,accuracy:7,session,...fields})
+ emit({session:session-1})
+ emit({at:now-18000})
+ emit({accuracy:32})
+ expect(!fixes.length&&!failures.length,'old or imprecise first fix')
+ emit({deviceName:'do not send',hardwareId:789})
+ expect(fixes.length===1&&!('session' in fixes[0])&&!('hardwareId' in fixes[0]),'location fields')
+ emit({lon:.00003,at:now+10})
+ emit({lat:.002,at:now+30})
+ expect(failures.length===1&&fixes.length===2,'implausible change')
+ emit()
+ stop()
+ expect(fixes.length===2&&removed===2&&stops.length===2,'teardown')
+ for(const message of [{speed:6},{error:'mocked'},{error:'denied'}]){
+   const end=subscribe()
+   await Promise.resolve()
+   emit(message)
+   end()
+ }
+ expect(fixes.length===2&&removed===5&&failures.length===4,'native safety checks')
+ expect(new Set(stops).size===5,'session-scoped permission cancellation')
+ return 'foreground permission, accuracy, movement, mock flags, session isolation, cancellation'
+}

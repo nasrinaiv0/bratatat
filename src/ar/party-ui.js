@@ -3,7 +3,7 @@ import {QrCode,ScanLine,Radio,Copy,UsersRound,Check,Camera,Layers,Scan} from 'lu
 import {cameraInvite} from './invite.js'
 import {playlists,modeSize} from './modes.js'
 
-export const notice='Stay still in a clear, approved area away from traffic, water and bystanders. Video stays local. Location is checked during play and discarded.'
+export const notice='Stay still in a clear, approved area away from roads, water and bystanders. Video stays local. The server checks your location during play and discards each reading.'
 const description=mode=>modeSize(mode)+' players · '+mode.seconds+'s · '+mode.summary
 export function choice(icon,selected='free',floor=false){
  const mode=playlists[selected]
@@ -52,7 +52,7 @@ export function lobbyView(icon,data,busy,venues,platform='web'){
  const invite=quick?`<div class="cam-signal">${icon(Radio,48)}<strong>${timer}</strong><small>Nearby matchmaking</small></div>`:
   `<div class="cam-invite"><canvas aria-label="Camera Party room QR code"></canvas>
   <button class="copy-code" data-a="invite"><strong>${room}</strong>${icon(Copy,16)} Copy link</button></div>`
- const play=floor?'Keep both marks fixed. Turn your phone to aim.':data.playlist==='classic'?'Turn or swipe to aim at virtual rings.':'Face the center of your play area. Turn or swipe to aim.'
+ const play=floor?'Keep both marks fixed. Turn to aim. Look down for supplies.':data.playlist==='classic'?'Turn or swipe to aim at virtual rings.':'Face the center. Turn or swipe to aim. Look down for supplies.'
  let status='',action=''
  if(!venues)status='This server needs an approved venue before play can start.'
  else if(quick)status=play

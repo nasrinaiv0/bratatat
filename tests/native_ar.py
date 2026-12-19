@@ -18,6 +18,7 @@ with sync_playwright() as playwright:
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_script_tag(content=bundle)
     print(page.evaluate('probe.lifecycle()'))
+    print(page.evaluate('probe.locations()'))
     print(page.evaluate('probe.occlusion()'))
     browser.close()
 assert not errors, errors
