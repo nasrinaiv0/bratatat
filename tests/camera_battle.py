@@ -133,9 +133,11 @@ def duel(b):
     a,other=party(b,'duel',True)
     assert abs(a.evaluate('framesLog.at(-1).z')+4)<.28
     assert abs(other.evaluate('framesLog.at(-1).z')-4)<.28
+    a.wait_for_function('framesLog.at(-1).visor===true')
     a.screenshot(path=shots/'camera-arena.png')
     a.locator('#scope').tap()
     a.wait_for_function('framesLog.at(-1).aim.zoom>1.85')
+    a.screenshot(path=shots/'camera-visor.png')
     a.locator('#shoot').tap()
     a.wait_for_function('framesLog.at(-1).camera.damage>0')
     other.wait_for_function('framesLog.at(-1).camera.armor<100')
@@ -148,6 +150,7 @@ def duel(b):
     a.evaluate('window.tilt=90-Math.atan2(1.5,1.95)*180/Math.PI')
     a.wait_for_selector('#collect:visible')
     assert a.locator('#collect').inner_text()=='Collect magazine'
+    assert a.evaluate('framesLog.at(-1).pads>=7')
     a.screenshot(path=shots/'camera-supplies.png')
     a.locator('#collect').tap()
     a.wait_for_function('framesLog.at(-1).camera.packs===3')
@@ -155,6 +158,9 @@ def duel(b):
     assert not a.locator('#collect').is_visible()
     assert a.evaluate('framesLog.at(-1).camera.items[0]')==other.evaluate('framesLog.at(-1).camera.items[0]')
     a.locator('.ammo').tap()
+    a.wait_for_function("document.querySelector('.ammo span').textContent==='Reload'")
+    a.wait_for_timeout(220)
+    a.screenshot(path=shots/'camera-reload.png')
     a.wait_for_function('framesLog.at(-1).camera.packs===2')
     a.evaluate('window.tilt=90;window.pauseTracking=true')
     for p in (a,other):p.wait_for_selector('#game.lost-lock')

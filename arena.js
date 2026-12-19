@@ -381,7 +381,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   if(gait.land>.13)cue('landing')
   else if(gait.foot)cue('step',gait.foot*(state.weather==='rain'||state.weather==='downpour'?2:1))
-  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const tip=world?.draw({p,g,events,eye,third,input,units,ground:aim.ground,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'

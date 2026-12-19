@@ -1,3 +1,4 @@
+import {prepareKit} from './kit.js'
 import {floorTracking,supportsWorldTracking} from './tracking.js'
 import Decoder from '#qr-worker'
 import {invitationCode} from './invite.js'
@@ -78,6 +79,7 @@ export function roomSession(onFailure){
  async function prepare(ready,{align,gyro}={}){
   if(started||stopped)return
   started=true
+  prepareKit()
   limit=setTimeout(()=>fail('Camera or location timed out. Check permissions and try again.'),35000)
   try{
    const feed=await navigator.mediaDevices.getUserMedia(rear)

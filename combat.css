@@ -399,3 +399,9 @@ canvas.overlay{cursor:none;touch-action:none}
 #game.anchored .status{white-space:nowrap;min-width:max-content;padding-inline:12px}
 #game.anchored #wave{color:var(--aqua)}
 #game.anchored .boss-bar{top:calc(var(--pad) + 49px);width:clamp(212px,35%,425px)}
+
+/* Avoid expensive backdrop sampling over camera buffers on both WebViews. */
+#game.camera-play{--frost:none}
+#game.camera-play :is(.layout-unit,.utilities,.ping,.tip,.status,.points,#wave,#collect,.voice button){
+ -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}

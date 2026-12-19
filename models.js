@@ -63,7 +63,7 @@ export function blaster(gun,mods={},detailed=true,field){
  const tip=[672,570,670,741,675,486,680][b]
  const body=ice?552:tip-34
  // Rear fin and stepped plates.
- if(!mini){
+ if(!mini&&!field?.arena){
   const x=compact?79:red?54:large?32:0
   const down=compact?170:large?184:red?174:218
   p([x,90,x+28,67,173,68,225,91,213,139,148,143,x+50,down,x+17,down],0,41,dark,5)
@@ -90,7 +90,7 @@ export function blaster(gun,mods={},detailed=true,field){
   for(let i=0;i<3;i++)p([174+i*5,214-i*10,193+i*5,207-i*10,191+i*5,211-i*10,171+i*5,218-i*10],s*28,1,i===1?glow:steel,.3)
   p([223,140,244,179,294,179,311,141,327,141,302,190,235,190,207,145],s*8,12,alloy,2)
  })
- if(!mini&&!red&&!large){
+ if(!mini&&!red&&!large&&!field?.arena){
   const ex=compact?32:ice?7:48
   p([294,115,355,123,363+ex,256,305+ex,273],0,47,dark,5)
   p([306,130,344,131,354+ex,254,322+ex,264],0,51,glow,2)
@@ -183,7 +183,16 @@ export function blaster(gun,mods={},detailed=true,field){
    r(body-107,107,s*67,48,4,3,'!#ff344e',.4)
   })
  }
- if(mods.scope||ice){
+ if(field?.arena){
+  // Raised, open mount for the camera visor. The closed arcade sight stays
+  // on the city kit and the inventory turntable.
+  r(253,41,0,101,17,64,alloy,3)
+  r(275,28,0,64,17,53,dark,2)
+  both(s=>{
+    r(267,47,s*33,74,3,4,glow,.55)
+    for(let i=0;i<4;i++)r(287+10*i,38,s*30,5,6,3,steel,.5)
+  })
+ }else if(mods.scope||ice){
   r(259,24,0,119,32,45,alloy,2)
   t(310,1,0,214,24,dark)
   for(const [a,len,rad,c] of [[214,55,43,alloy],[202,9,44,color],[382,60,35,color],[410,16,40,ink],[322,40,34,edge],[295,8,26,glow],[185,9,37,dark],[179,6,28,'!#38f8e7'],[420,8,28,'!#26fdcc']])t(a,1,0,len,rad,c)
@@ -233,7 +242,7 @@ export function blaster(gun,mods={},detailed=true,field){
      const x=191-i*3.2,y=174+i*7.2
      p([x,y,x+17,y+6,x+16,y+9,x-1,y+3],s*28,2,black,.32)
    }
-   if(!mini){
+   if(!mini&&!field?.arena){
      const rear=compact?137:large?70:red?96:33
      for(let i=0;i<4;i++)r(rear+2*i,83+i*5,s*34,16,2,1.5,i===0?metal:rubber,.23)
      for(const x of [rear+8,Math.max(rear+20,117)]) {
@@ -290,7 +299,7 @@ export function blaster(gun,mods={},detailed=true,field){
  })
  for(let j=0;j<3;j++)t(tip+22+j*5,96,0,2.4,size+4,j===0?trim:ink)
  for(let i=0;i<5;i++)t(tip+58+i*4,96,0,2,size+1,i===3?trim:ink)
- if(mods.scope||ice){
+ if(!field?.arena&&(mods.scope||ice)){
    t(176,1,0,6,30,ink)
    t(172,1,0,5,26,'#155248')
    t(171,1,0,6,19,'#08222f')
