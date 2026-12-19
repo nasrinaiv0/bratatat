@@ -1,13 +1,16 @@
 import {chargeDisplay} from './src/field/display.js'
 import {fieldFinish,fieldTexture,filmPass} from './src/field/film.js'
 import {battlefieldSmoke} from './src/field/smoke.js'
+import {pulseLayer} from './src/rendering/pulses.js'
 import {environment} from './src/rendering/environment.js'
 import {viewRig} from './src/rendering/first-person.js'
 import {verticalFov,zoomFov} from './src/physics/reticle.js'
 import {depthMask} from './src/ar/depth.js'
 import {arenaProps} from './src/ar/props.js'
 import {alignVisor,kitTemplate,mount,prepareKit,reloadPose} from './src/ar/kit.js'
+import {flightLayer,prepareFlight} from './src/ar/flight.js'
 import {cameraFrame,frameBank} from './src/ar/frames.js'
+import {articulatedHands,prepareGlove} from './src/ar/loom.js'
 import {gloves} from './src/ar/hands.js'
 import {surfaceDetail} from './alloy.js'
 import {urbanModel} from './src/world/district.js'
@@ -252,7 +255,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  const kits=new Map(),skyLight=environment()
  const field=prefs.fieldLook!==false
  let film,coat,smoke
- let still,detailLevel,casts
+ let still,detailLevel,casts,loom
  const castHand=()=>live&&quality.shadows&&quality.current.detail>=3&&(navigator.deviceMemory||4)>2
  const invalidate=()=>{still=undefined}
  const frames=live&&frameBank((base,detail)=>{
@@ -266,7 +269,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    casts=castHand()
    const source=live&&frames.get(gun.base,detail)
    if(live&&Number.isInteger(prefs.reserve))frames.get(prefs.reserve%7,detail)
-   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer,+mods.electric,+detail,+casts,+!!source].join(':')
+   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer,+mods.electric,+detail,+casts,+!!source,+!!loom].join(':')
    if(kits.has(key)){
       ;({hand,model,spark,arm,armPower,ratio,flash,display,fittings}=kits.get(key))
       return
@@ -284,7 +287,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    }
    hand.add(model)
    spark=!live&&mods.electric&&chargeBlaster(model,gun)
-   arm=live?gloves(detail,aurora):gauntlet(gun,plasma(gun),detail,finish?.coat)
+   arm=live?(loom?articulatedHands(loom,detail,aurora):gloves(detail,aurora)):gauntlet(gun,plasma(gun),detail,finish?.coat)
    if(matte){
      if(!source)fieldFinish(model,gun)
      if(!live)fieldFinish(arm,gun)
@@ -305,7 +308,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
      skyLight.bind(model)
      skyLight.bind(arm)
    }
-   arm.scale.setScalar(.0022)
+   if(!arm.userData.tracked)arm.scale.setScalar(live?.00214:.0022)
    hand.add(arm)
    armPower=!live&&mods.electric&&electric(arm,[
      [[-233,47,22],[-80,41,21],1.18,1.1],
@@ -313,7 +316,6 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
      [[-131,61,1],[-32,35,20],.78,.74],
    ],plasma(gun))
    ratio=(live?(gun.base===5?.69:1.13):(gun.base===5?.97:1.46))/model.userData.width
-   if(live)arm.scale.setScalar(.00214)
    model.scale.setScalar(ratio)
    flash=new T.PointLight(0xffb567,0,3)
    hand.add(flash)
@@ -324,6 +326,9 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    }
  }
  equip(gun,mods)
+ if(live)prepareGlove().then(source=>{
+   if(source&&!closed){loom=source;equip(gun,mods)}
+ })
  if(live&&!fittings.loaded)prepareKit().then(source=>{
    if(!source||closed||fittings.loaded)return
    for(const kit of kits.values())release(kit.hand)
@@ -331,7 +336,15 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    equip(gun,mods)
  })
  const aimRig=viewRig(),objects=new Map(),sources=new Map()
- let props,occlusion,floor=null
+ let props,occlusion,flight,floor=null
+ const pulses=pulseLayer(scene)
+ prepareFlight().then(source=>{
+   if(!source||closed)return
+   flight=flightLayer(scene,source)
+   for(const obj of objects.values())scene.remove(obj)
+   for(const source of sources.values())dispose(source)
+   objects.clear();sources.clear();invalidate()
+ })
  if(!live&&online&&!initial){floor=deck();scene.add(floor)}
  let terrain,level,craft,planeType,giant,far
  const humans=new Map(),vehicles=new Map()
@@ -424,12 +437,13 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   const mob=sources.get(idx).clone()
   mob.name=idx;objects.set(key,mob);scene.add(mob);return mob
  }
- function draw({p,g,events,eye,third,input,units,ground,zoom,recoil,dip,x,y,gait,ads,sway,light,t,motion}){
+ function draw({p,g,events,elapsed,eye,third,input,units,ground,zoom,recoil,dip,x,y,gait,ads,sway,light,t,motion}){
   if(instrument)gl.info.reset()
   // Video, UI, tracking and world simulation keep their own clocks. If
   // only a stationary hand is visible, the compositor can reuse its canvas.
   const scanning=g.ar&&ground&&p.pitch<-.14&&p.hp
-  const bare=live&&!units.length&&!g.trip&&!terrain&&!third&&!floor&&!scanning
+  pulses.update(g,p,events,motion,quality.current.particles,elapsed)
+  const bare=live&&!units.length&&!pulses.active&&!g.trip&&!terrain&&!third&&!floor&&!scanning
   const stationary=bare&&!motion&&!dip&&!recoil
   if(stationary&&still&&still.x===x&&still.y===y&&still.zoom===zoom&&
      t>=still.t&&t-still.t<390)return still.origin
@@ -460,6 +474,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   skyLight.update(hand,scene,terrain,cam,light,quality)
   if(!terrain?.hasRides)for(const v of g.vehicles)car(v,t)
   if(third&&p.hp)character(p,t,motion)
+  flight?.update(units,cam,t,motion,!quality.economical)
   for(const u of units){
     if(u.kind==='titan'){
       const distant=quality.economical||Math.hypot(u.x-p.x,u.z-p.z)>(far?36:43)
@@ -473,6 +488,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
       continue
     }
     if(u.kind==='pilot'){character(u,t,motion);continue}
+    if(flight)continue
     const mob=add(u.key,u.kind,u.tier,u.ally)
     mob.visible=true
     if(u.companion&&motion)for(const child of mob.children){
@@ -508,9 +524,9 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   const blend=ads,mini=gun.base===5
   const cycle=live?reloadPose(p.charge?1-(p.charge-t)/rechargeOf(p):0,gun.base,motion):null
   const pose=live?{
-    x:(mini?.162:.23)*(1-blend)-bank*.11+dip*.067,
-    y:-(mini?.212:.274)+blend*.06+(motion?Math.sin(t*.0027)*.0028:0)-lift*.085+cycle.grab*.088,
-    z:(mini?-1.12:-1.18)+recoil*.041+blend*.18,
+    x:(mini?.183:.255)*(1-blend)-bank*.11+dip*.067,
+    y:-(mini?.198:.244)+blend*.06+(motion?Math.sin(t*.0027)*.0028:0)-lift*.085+cycle.grab*.088,
+    z:(mini?-1.16:-1.245)+recoil*.041+blend*.18,
     roll:.008+dip*.21+cycle.spin*.67
   }:{
     x:((mods.scope||gun.base===3?.216:.254)+dx*.48)*(1-ads)+gait.x,
@@ -522,15 +538,17 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
     fittings.animate(ads,cycle,light)
     alignVisor(model,fittings.socket,ads*(1-dip),origin,fps,W,H)
   }
-  // Keep the wrist just underneath the emitter as the aim changes.
-  palm.set([489,422,489,484,490,379,502][gun.base],-161,22)
-  if(live)palm.set(177,-176,0)
-  palm.sub(model.userData.center)
-  arm.position.copy(model.localToWorld(palm))
-  arm.rotation.set(.05,1.05,.28+dip*.44+gait.roll,'YXZ')
-  if(live){
-    arm.rotation.set(-.2+dip*.28,dip*.35,.06+dip*.6,'YXZ')
-    arm.userData.pose(cycle,recoil,mini,fittings.cell)
+  if(arm.userData.tracked)arm.userData.fit(model,gun.base,cycle,ads,recoil,fittings.cell)
+  else{
+    palm.set([489,422,489,484,490,379,502][gun.base],-161,22)
+    if(live)palm.set(177,-176,0)
+    palm.sub(model.userData.center)
+    arm.position.copy(model.localToWorld(palm))
+    arm.rotation.set(.05,1.05,.28+dip*.44+gait.roll,'YXZ')
+    if(live){
+      arm.rotation.set(-.2+dip*.28,dip*.35,.06+dip*.6,'YXZ')
+      arm.userData.pose(cycle,recoil,mini,fittings.cell)
+    }
   }
   if(spark){spark(t,recoil,motion&&!quality.economical);armPower(t,recoil,motion&&!quality.economical)}
   flash.position.copy(origin.exit);flash.intensity=recoil*recoil*.9
@@ -540,12 +558,12 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
     gl.render(hand,fps)
   }
   film?.end(gl,motion?t:0)
-  const point={x:origin.x,y:origin.y}
+  const point={x:origin.x,y:origin.y,tracers:true}
   if(stationary)still={x,y,zoom,t,origin:point}
   return point
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
-   visor:fittings?.loaded,baked:!!model.userData.baked,pads:props?.count,gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   tracers:pulses.count,wingFire:pulses.drone,contacts:pulses.contacts,articulated:!!arm.userData.tracked,visor:fittings?.loaded,baked:!!model.userData.baked,airborne:flight?.count,pads:props?.count,gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
    wet:terrain?.climate?.u.wet.value,rain:terrain?.climate?.u.rainfall.value,reflections:terrain?.mirror?.frames,water:terrain?.effects?.stats,
    streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
