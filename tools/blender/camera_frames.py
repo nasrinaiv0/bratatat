@@ -1,7 +1,7 @@
 """Author the seven fictional Bratatat camera emitters.
 
 blender -b -noaudio --factory-startup -t 4 --python-exit-code 1 -P tools/blender/camera_frames.py
-node tools/pack-frames.mjs
+node tools/pack-camera.mjs frames
 
 These are open, illuminated game props. All coordinates use the same
 illustration space as the existing gloves, cartridge, reticle and flashes.

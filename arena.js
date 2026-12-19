@@ -264,7 +264,11 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
        cue('scan');hint((me?droneBay[p.drone].name+' online':'Team drone online')+(g.ar?'':'  •  Enemies revealed'),1420)
      }
      break
-    case 'zap':cue('wing');break
+    case 'zap':{
+      const bearing=Math.atan2(e.x-p.x,e.z-p.z)-p.yaw
+      cue('wing',Math.sin(bearing),g.players[e.from]?.drone,Math.hypot(e.x-p.x,e.y-p.y,e.z-p.z))
+      break
+    }
     case 'respawn':if(me){cue('start');hint('Shield active',1260)}break
   }
  }
@@ -381,7 +385,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   if(gait.land>.13)cue('landing')
   else if(gait.foot)cue('step',gait.foot*(state.weather==='rain'||state.weather==='downpour'?2:1))
-  const tip=world?.draw({p,g,events,eye,third,input,units,ground:aim.ground,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const tip=world?.draw({p,g,events,elapsed:online?g.t-reported:25,eye,third,input,units,ground:aim.ground,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'

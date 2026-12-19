@@ -1,4 +1,5 @@
 import {setupBattle,stageEnemies,cameraDown,finishBattleTick,settleBattle} from './src/ar/battle.js'
+import {salvoSize,hardpoint,wingRounds} from './src/ar/wing.js'
 import {collectSupply} from './src/ar/supplies.js'
 import {at} from './src/physics/reticle.js'
 import {contact,absorb} from './src/physics/combat.js'
@@ -165,7 +166,11 @@ export function deploy(g,p){
  p.ready=g.t+(g.ar?.playlist==='support'?p.endurance+2600:linkOf(p.look))
  p.nextZap=g.t+380
  const max=150
- p.wing={id:p.id+50,x:p.x+2*Math.cos(p.yaw)+2*Math.sin(p.yaw),y:1.1,z:p.z-2*Math.sin(p.yaw)+2*Math.cos(p.yaw),size:.55,battery:100,ammo:(p.drone===5?8:10)+bonus*2,hp:max,max,kind:'wing',tier:p.drone,team:p.team}
+ const side=g.ar?-.81:2,front=g.ar?1.38:2
+ p.wing={id:p.id+50,born:g.t,x:p.x+side*Math.cos(p.yaw)+front*Math.sin(p.yaw),
+   y:g.ar?p.y-.36:1.1,z:p.z-side*Math.sin(p.yaw)+front*Math.cos(p.yaw),
+   size:.55,battery:100,ammo:wingRounds(p.drone,bonus),hp:max,max,kind:'wing',tier:p.drone,
+   team:p.team,heading:p.yaw,tilt:g.ar?-.25:0,bank:0}
  g.scan[p.team]=Math.max(g.scan[p.team],g.t+scanLength*(p.drone===1?1.8:1));event(g,'deploy',{from:p.id,team:p.team})
  return true
 }
@@ -225,12 +230,12 @@ export function enemies(g,p){
 }
 // Fictional energy pulses. Use a swept segment so even a fast pulse cannot
 // jump over a target between two simulation ticks.
-function pulse(g,source,from,yaw,pitch,speed,damage,radius,type,team){
+function pulse(g,source,from,yaw,pitch,speed,damage,radius,type,team,port){
  const horiz=speed*Math.cos(pitch)
  const vx=Math.sin(yaw)*horiz,vz=Math.cos(yaw)*horiz,vy=speed*Math.sin(pitch)
  const shot={id:++g.serial,born:g.t,from,team,type,x:source.x,z:source.z,y:source.y,vx,vy,vz,damage,radius}
  g.bolts.push(shot)
- event(g,type==='wing'?'zap':'fire',{shot:shot.id,from,x:source.x,y:source.y,z:source.z,yaw,pitch,team})
+ event(g,type==='wing'?'zap':'fire',{shot:shot.id,from,x:source.x,y:source.y,z:source.z,yaw,pitch,team,port})
 }
 export function fire(g,p){
  if(g.over||inTransit(g)||!living(p)||!p.ammo||p.charge||p.nextShot>g.t)return false
@@ -305,7 +310,7 @@ function impacts(g,dt){
       struck.shield=g.t+710
       if(!struck.hp){if(g.ar)cameraDown(g,struck);else if(!g.length)g.over=true;else struck.revive=g.t+4600}
      }
-     event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage,bearing})
+     event(g,'wound',{from:shot.from,to:struck.id,dmg:shot.damage,bearing,shot:shot.id,contact:at(shot,dx,dy,dz,nearest)})
     }else hit(g,g.players[shot.from],struck,shot.damage,shot.type==='wing',part,at(shot,dx,dy,dz,nearest),shot.id,bearing)
    }else{
     shot.x+=dx;shot.y+=dy;shot.z+=dz
@@ -327,25 +332,31 @@ function follow(p,g,dt){
  const wing=p.wing,k=evade(wing,g.t)
  const cos=Math.cos(p.yaw),sin=Math.sin(p.yaw)
  wing.battery=Math.min(100,Math.ceil(100*(p.flight-g.t)/(p.endurance||flyLength)))
- const returning=wing.battery<=15||!wing.ammo
- if(g.ar){
-   if(!wing.ammo)p.flight=Math.min(p.flight,g.t+850)
-   if(returning&&!wing.returning)event(g,'return',{from:p.id})
-   wing.returning=returning
+ const returning=wing.battery<=15||!wing.ammo||wing.recall===true
+ if(g.ar&&!wing.ammo)p.flight=Math.min(p.flight,g.t+850)
+ if(returning&&!wing.returning){
+   wing.returnAt=g.t
+   delete wing.hold
+   if(g.ar)event(g,'return',{from:p.id})
  }
+ wing.returning=returning
  const side=returning?0:g.type==='party'?(p.team?3:-3):-2.55+(wing.dx||0)*k
  const front=returning?0:4.25+(wing.dz||0)*k
  const smooth=1-Math.exp(-dt/(wing.evade?49:150))
  const offset=g.ar?.55:g.type==='party'?.9:1
- const x=wing.x+((p.x+(cos*side+sin*front)*offset)-wing.x)*smooth
- const z=wing.z+((p.z+(-sin*side+cos*front)*offset)-wing.z)*smooth
+ const x=wing.x+((wing.hold?.x??(p.x+(cos*side+sin*front)*offset))-wing.x)*smooth
+ const z=wing.z+((wing.hold?.z??(p.z+(-sin*side+cos*front)*offset))-wing.z)*smooth
+ const lateral=((x-wing.x)*cos-(z-wing.z)*sin)/Math.max(1,dt)
+ wing.bank+=(clip(-82*lateral,-.29,.29)-wing.bank)*(1-Math.exp(-dt/95))
  const city=mapOf(g)
  if(!blocked(city,x,z,.4,wing.y)&&!hiddenByBlock(city,p,{x,z,y:wing.y})){
    wing.x=x;wing.z=z
  }else{
    wing.x+=(p.x-wing.x)*smooth;wing.z+=(p.z-wing.z)*smooth
  }
- wing.y+=(p.y+(returning?.19:1.14+.18*Math.sin(g.t/325)+Math.sin(p.pitch)*3.8)-wing.y)*smooth
+ const hover=g.ar?.51+.086*Math.sin(g.t/374)+Math.sin(p.pitch)*2.23:1.14+.18*Math.sin(g.t/325)+Math.sin(p.pitch)*3.8
+ const height=wing.hold?.y??(p.y+(returning?(g.ar?-.48:.19):hover))
+ wing.y+=((g.ar?Math.max(-.83,height):height)-wing.y)*smooth
 }
 function summon(g,p){
  const id=g.count++,wave=g.wave,practice=g.type==='practice'
@@ -434,10 +445,12 @@ function updatePilot(g,p,dt){
   p.ammo=stats(p.gun).capacity;p.charge=0;event(g,'loaded',{from:p.id})
  }
  if(p.vehicle<0&&(input.fire||input.tap)){fire(g,p);input.tap=false}
- if(g.t<p.flight)follow(p,g,dt)
- if(g.t<p.flight&&g.t>=p.nextZap&&p.wing.battery>15&&p.wing.ammo){
+ if(g.t<p.flight){
+  follow(p,g,dt)
+  if(p.wing.returning)return
   const w=p.wing
   if(p.drone>=2&&p.drone<=4){
+   if(g.t<p.nextZap)return
    const allies=g.players.filter(a=>a.team===p.team&&distance(p,a)<15&&!hiddenByBlock(mapOf(g),p,a))
    const down=allies.find(a=>!a.hp&&a.revive>g.t+260)
    if(p.drone===3&&down)down.revive=g.t+250
@@ -450,18 +463,42 @@ function updatePilot(g,p,dt){
    event(g,'assist',{from:p.id,team:p.team,role:p.drone})
    return
   }
-  // Camera companions may intercept virtual drones, never auto-fire at a player tag.
-  const candidates=p.ring||p.core&&!g.ar.coop||g.type==='party'?enemies(g,p).filter(o=>o.flight>g.t&&o.wing?.hp).map(o=>o.wing):enemies(g,p)
-  const target=candidates.filter(o=>!hiddenByBlock(mapOf(g),p.wing,o)).sort((a,b)=>distance(p,a)-distance(p,b))[0]
-  if(target&&distance(p,target)<32){
-   const w=p.wing,d=distance(w,target)
-   const grade=p.drone
-   w.ammo--
-   pulse(g,w,p.id,angle(w,target),Math.atan2(target.y-w.y,d),.056,dronePower(grade)+(p.droneRank||0)*2,.23,'wing',p.team)
-   p.nextZap=g.t+860+grade*46-(p.droneRank||0)*65
-  }
+  escortFire(g,p,w,dt)
  }
 }
+// Camera fire is limited at acquisition AND on swept contact. A virtual
+// wing may intercept another wing or a game enemy, never a participant core.
+function escortFire(g,p,w,dt){
+ const intercept=p.ring||p.core&&!g.ar?.coop||g.type==='party'
+ let target,range=32
+ for(const enemy of enemies(g,p)){
+   const o=intercept?(enemy.flight>g.t?enemy.wing:null):enemy
+   if(!o?.hp||o.ring||o.tag||o.core||o.team===p.team)continue
+   const d=distance(w,o)
+   if(d>=range||hiddenByBlock(mapOf(g),w,o))continue
+   target=o;range=d
+ }
+ const yaw=target?angle(w,target):p.yaw
+ const pitch=target?Math.atan2(target.y-w.y,range):-.25
+ const turn=dt*.012
+ w.heading=wrap(w.heading+clip(wrap(yaw-w.heading),-turn,turn))
+ w.tilt+=clip(pitch-w.tilt,-turn,turn)
+ if(!target||g.t<p.nextZap||Math.abs(wrap(yaw-w.heading))>.04||Math.abs(pitch-w.tilt)>.04)return
+ const grade=p.drone,rank=p.droneRank||0,count=salvoSize(grade)
+ const i=w.round||0,port=w.port===1?-1:1
+ const source=hardpoint(w,port)
+ if(hiddenByBlock(mapOf(g),w,source)||hiddenByBlock(mapOf(g),source,target))return
+ // Subdivide the existing power budget across independently simulated
+ // projectiles. Losing sight of the target cannot award a delayed hit.
+ const power=dronePower(grade)+rank*2
+ const damage=Math.floor(power/count)+(i<power%count?1:0)
+ const gap=grade===5?100:125,period=860+grade*46-rank*65
+ w.port=port;w.round=(i+1)%count;w.ammo--
+ pulse(g,source,p.id,angle(source,target),Math.atan2(target.y-source.y,distance(source,target)),
+    grade===5?.047:grade===1?.063:.056,damage,grade===5?.26:.17,'wing',p.team,port)
+ p.nextZap=g.t+(w.round?gap:period-(count-1)*gap)
+}
+
 function advance(g,dt){
  g.t+=dt
  if(g.trip){
