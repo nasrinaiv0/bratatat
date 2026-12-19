@@ -255,7 +255,19 @@ canvas.overlay{cursor:none;touch-action:none}
 #game.camera-play .ping{top:calc(var(--pad) + 29px)}
 #game.camera-play .utilities{left:14.6%;height:30px;bottom:max(3vmin,env(safe-area-inset-bottom));background:#090e1759}
 #game.camera-play.southpaw .utilities{left:85.4%}
-#game.camera-play .tool-drawer{bottom:var(--pad)}
+#game.camera-play .tool-drawer{bottom:var(--pad);background:#10171df0;border-radius:19px;box-shadow:0 8px 24px #0003}
+#game.camera-play .tool-drawer #formation{width:clamp(48px,12vmin,70px);height:clamp(48px,12vmin,70px);padding:0}
+#game .tool-drawer [hidden]{display:none!important}
+#game.camera-play .drone-report{
+ position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);
+ width:max-content;max-width:88vw;border:1px solid #ffffff26;border-radius:12px;
+ background:#10171dea;color:#e2f8fb;font:700 clamp(10px,2.8vmin,13px) 'Exo 2';
+ padding:6px 11px;text-align:center;font-variant-numeric:tabular-nums;pointer-events:none
+}
+@media(max-width:590px){
+ #game.camera-play .tool-drawer{gap:4px}
+ #game.camera-play .tool-drawer :is(button.layout-unit,#formation){width:46px!important;height:46px!important}
+}
 #game.camera-play .status #wave{color:white}
 #game.camera-play .tip:empty{display:none}
 

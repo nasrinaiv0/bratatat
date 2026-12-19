@@ -12,7 +12,7 @@ import {pilotStats,aircraft} from './pilots.js'
 import {mapOf,destination,districts,travelTime,hiddenByBlock} from './districts.js'
 import {motors} from './vehicles.js'
 import { createElement, Store, Navigation2, Crosshair, ArrowLeftRight, Footprints, ZoomIn, ScanLine, Drone, Pause, RotateCw, X, Target, CarFront, ArrowUp, ChevronsDown, Zap, Plane, View, Heart, Shield, Focus } from 'lucide'
-import {reconGoal,clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
+import {roles,reconGoal,clip,wrap,stats,rechargeOf,scanOpacity,limit} from './rules.js'
 import {point} from './view3d.js'
 import {asset} from './assets.js'
 function icon(shape,n=22){
@@ -83,7 +83,13 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    const drawer=document.createElement('div')
    drawer.className='tool-drawer'
    root.append(drawer)
-   drawer.append($('#deploy'),$('#skill'))
+   drawer.append($('#deploy'))
+   if(game.ar){
+     drawer.insertAdjacentHTML('beforeend',action('formation','Hold position',Navigation2,'Hold')+
+       '<span class="drone-report" hidden></span>')
+     $('#formation').hidden=true
+   }
+   drawer.append($('#skill'))
    if(game.type!=='party')drawer.append($('#swap'),$('#center'))
    else $('#swap').hidden=true
  }
@@ -264,7 +270,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
      if(id==='ride'){sniper=false;zoom=1;refresh()}
      cue('tap');return
    }
-   if(['view','flight','skill','interact','center'].includes(id))return doCommand(id)
+   if(['view','flight','skill','interact','center','formation'].includes(id))return doCommand(id)
    if(id==='ammo')return doReload()
    if(id==='scope'){sniper=!sniper;mouse=false}
    if(id==='zoom')zoom=zoom===1?1.5:zoom===1.5?2:1
@@ -272,7 +278,7 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
    refresh();cue('tap');buzz(12)
  }
  refresh()
- for(const id of ['deploy','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','center']){
+ for(const id of ['deploy','formation','scope','zoom','laser','ride','flight','view','skill','crouch','jump','sprint','swap','center']){
    const button=$('#'+id)
    if(button)pressAction(button,()=>cmd(id))
  }
@@ -524,7 +530,25 @@ export function controls({root,online,gun,mods,state,pause,cue,doReload,doDeploy
   $('.ammo i').style[live?'height':'width']=(p.charge?clip(1-(p.charge-g.t)/rechargeOf(p),0,1):p.ammo/def.capacity)*100+'%'
   $('.ammo').classList.toggle('low',p.ammo<=def.capacity*.22)
   const active=p.flight>g.t
-  set($('#deploy small'),active?Math.ceil((p.flight-g.t)/1000)+'s':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Drone')
+  if(g.ar){
+    const w=p.wing,role=roles[p.drone]
+    const command=w?.hold?'Follow':'Hold'
+    const deploy=$('#deploy'),formation=$('#formation'),report=$('.drone-report')
+    const docking=w?.returning||w?.recall
+    hide(formation,!active||!!docking)
+    hide(report,!active)
+    if(active){
+      set($('#formation small'),command)
+      const desc=w.hold?'Follow me':'Hold position'
+      if(formation.title!==desc){formation.title=desc;formation.setAttribute('aria-label',desc)}
+      const state=docking?'Returning':w.hold?'Holding':'Following'
+      const supply=p.drone>=2&&p.drone<=4?'charges':'rounds'
+      set(report,role+' L'+(1+p.droneRank)+'  ·  '+w.hp+' HP  ·  '+w.ammo+' '+supply+'  ·  '+state)
+    }
+    const caption=active?'Return drone':'Deploy drone and scan'
+    if(deploy.title!==caption){deploy.title=caption;deploy.setAttribute('aria-label',caption)}
+  }
+  set($('#deploy small'),g.ar&&active?'Return':active?Math.ceil((p.flight-g.t)/1000)+'s':p.ready>g.t?Math.ceil((p.ready-g.t)/1000)+'s':'Drone')
   pressed($('#deploy'),active)
   $('#deploy').classList.toggle('cooling',!active&&p.ready>g.t)
   set(caption,text)

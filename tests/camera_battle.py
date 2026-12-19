@@ -175,7 +175,18 @@ def duel(b):
     a.wait_for_function('n=>framesLog.at(-1).time>n+1400',arg=last)
     a.locator('.utilities').tap();a.locator('#deploy').tap()
     a.wait_for_function("document.querySelector('.utilities span').textContent.includes('%')")
+    a.locator('.utilities').tap()
+    assert 'HP' in a.locator('.drone-report').inner_text()
+    assert a.locator('.drone-report').evaluate('e=>e.checkVisibility({opacityProperty:true})')
+    assert a.locator('#deploy small').inner_text()=='Return'
     a.screenshot(path=shots/'camera-companion.png')
+    a.locator('#formation').tap()
+    a.wait_for_function('framesLog.at(-1).camera.wing?.hold')
+    a.wait_for_timeout(300)
+    a.locator('.utilities').tap()
+    assert a.locator('#formation small').inner_text()=='Follow'
+    a.locator('#formation').tap()
+    a.wait_for_function('framesLog.at(-1).camera.wing?.hold===false')
     a.locator('.utilities').tap();a.locator('#swap').tap()
     a.wait_for_function('framesLog.at(-1).gun===0')
     a.wait_for_timeout(530)
@@ -187,7 +198,7 @@ def duel(b):
     a.wait_for_function("document.querySelector('.points').textContent.startsWith('100')")
     other.wait_for_function('framesLog.at(-1).hp===100&&framesLog.at(-1).camera.armor===100')
     exit_match(a,other)
-    print('PASS  Two floor origins, duel, AIM, damage, shared supplies, reload, stale tracking, reconnect, drone, swap, elimination and respawn',flush=True)
+    print('PASS  Two floor origins, duel, AIM, damage, shared supplies, reload, stale tracking, reconnect, drone formation, swap, elimination and respawn',flush=True)
 
 def titan(b):
     a,other=party(b,'titan')

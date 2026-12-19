@@ -159,7 +159,7 @@ function land(g){
  event(g,'land',{})
 }
 export function deploy(g,p){
- if(!living(p)||p.ready>g.t||g.over||inTransit(g))return false
+ if(!living(p)||p.ready>g.t||p.flight>g.t||g.over||inTransit(g))return false
  const bonus=p.droneRank||0
  p.endurance=flyLength+bonus*1500
  p.flight=g.t+p.endurance
@@ -174,6 +174,25 @@ export function deploy(g,p){
  g.scan[p.team]=Math.max(g.scan[p.team],g.t+scanLength*(p.drone===1?1.8:1));event(g,'deploy',{from:p.id,team:p.team})
  return true
 }
+// Only the server can choose a fixed hover point. Commands carry a verb,
+// never a peer id, target, position, speed, damage or new battery value.
+export function directWing(g,p,command){
+ const w=p.wing
+ if(!living(p)||p.flight<=g.t||g.over||g.suspended||!w?.hp||w.returning||w.recall)return false
+ if(command==='return'){
+   w.recall=true
+   p.flight=Math.min(p.flight,g.t+850)
+   return true
+ }
+ if(!g.ar||w.commandAt>g.t)return false
+ if(command==='hold'&&!w.hold)w.hold={x:w.x,y:w.y,z:w.z}
+ else if(command==='follow'&&w.hold)delete w.hold
+ else return false
+ w.commandAt=g.t+250
+ event(g,'formation',{from:p.id,command})
+ return true
+}
+
 export function reload(g,p){
  if(inTransit(g)||!living(p)||p.charge||p.ammo===stats(p.gun).capacity)return
  if(g.ar&&p.packs<=0&&g.ar.playlist!=='range')return
@@ -451,16 +470,23 @@ function updatePilot(g,p,dt){
   const w=p.wing
   if(p.drone>=2&&p.drone<=4){
    if(g.t<p.nextZap)return
-   const allies=g.players.filter(a=>a.team===p.team&&distance(p,a)<15&&!hiddenByBlock(mapOf(g),p,a))
+   const rank=p.droneRank||0
+   const allies=g.players.filter(a=>!a.left&&a.team===p.team&&distance(w,a)<15+rank&&!hiddenByBlock(mapOf(g),w,a))
    const down=allies.find(a=>!a.hp&&a.revive>g.t+260)
-   if(p.drone===3&&down)down.revive=g.t+250
+   const helped=[]
+   if(p.drone===3&&down){down.revive=g.t+250;helped.push(down.id)}
    else for(const a of allies.filter(living)){
-    if(p.drone===2)a.shield=Math.max(a.shield,g.t+625)
-    if(p.drone===3)a.hp=Math.min(a.max,a.hp+(online?18:1))
-    if(p.drone===4){a.ammo=Math.min(stats(a.gun).capacity,a.ammo+5);if(a.ammo===stats(a.gun).capacity)a.charge=0}
+     if(p.drone===2&&a.shield<g.t+300)a.shield=g.t+625+rank*105
+     else if(p.drone===3&&a.hp<a.max)a.hp=Math.min(a.max,a.hp+(online?18+Math.max(0,rank-1)*4:1))
+     else if(p.drone===4&&a.ammo<stats(a.gun).capacity){
+       a.ammo=Math.min(stats(a.gun).capacity,a.ammo+5+rank*2)
+       if(a.ammo===stats(a.gun).capacity)a.charge=0
+     }else continue
+     helped.push(a.id)
    }
+   if(!helped.length){p.nextZap=g.t+160;return}
    p.nextZap=g.t+1500;w.ammo--
-   event(g,'assist',{from:p.id,team:p.team,role:p.drone})
+   event(g,'assist',{from:p.id,team:p.team,role:p.drone,helped})
    return
   }
   escortFire(g,p,w,dt)

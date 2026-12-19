@@ -5,7 +5,7 @@ import {cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './s
 import {eligible,sameArea} from './src/ar/zones.js'
 import {lookOf} from './pilots.js'
 import {districtId,inTransit} from './districts.js'
-import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asId,deploy,reload} from './rules.js'
+import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asId,deploy,reload,directWing} from './rules.js'
 
 const KEY=/^[a-zA-Z0-9-]{20,64}$/
 const CODE=/^[A-Z2-9]{5}$/
@@ -192,10 +192,10 @@ function operate(r,body,now,proof,matched){
    if(camera&&p.input.tap){p.input.yaw=p.yaw;p.input.pitch=p.pitch}
    p.input.catchup=catchup
    if(body.reload)reload(game,p)
-   if(body.deploy){
-    if(p.flight>game.t)p.flight=Math.min(p.flight,game.t+850)
+   if(body.deploy===true){
+    if(p.flight>game.t)directWing(game,p,'return')
     else deploy(game,p)
-   }
+   }else if(game.ar&&typeof body.command==='string')directWing(game,p,body.command)
    if(body.skill)ability(game,p)
    if(body.flight&&r.host===me.key)board(game,p)
   }
