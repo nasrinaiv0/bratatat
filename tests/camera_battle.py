@@ -65,8 +65,8 @@ function testFrame(c){
  c.restore()
 }
 """
-def player(b, name, gun=2):
-    p=b.new_page(viewport={'width':800,'height':400},has_touch=True,service_workers='block')
+def player(b, name, gun=2, *, quality=None, density=1, origin=url):
+    p=b.new_page(viewport={'width':800,'height':400},has_touch=True,service_workers='block',device_scale_factor=density)
     p.set_default_timeout(30000)
     p.on('pageerror',lambda e:errors.append(str(e)))
     p.on('console',lambda m:errors.append(m.text[:400]) if m.type=='error' else None)
@@ -75,7 +75,7 @@ def player(b, name, gun=2):
     media=media.replace("sound:false","name:"+json.dumps(name)+",sound:false")
     media=media.replace("gun:299","gun:"+str(gun)).replace("motion:false","motion:true")
     p.add_init_script(court+media)
-    p.goto(url+'/?benchmark=1')
+    p.goto(origin+'/?benchmark=1'+('&quality='+quality if quality else ''))
     act(p,'friends');act(p,'party-menu')
     return p
 

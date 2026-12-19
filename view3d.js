@@ -7,6 +7,7 @@ import {verticalFov,zoomFov} from './src/physics/reticle.js'
 import {depthMask} from './src/ar/depth.js'
 import {arenaProps} from './src/ar/props.js'
 import {alignVisor,kitTemplate,mount,prepareKit,reloadPose} from './src/ar/kit.js'
+import {cameraFrame,frameBank} from './src/ar/frames.js'
 import {gloves} from './src/ar/hands.js'
 import {surfaceDetail} from './alloy.js'
 import {urbanModel} from './src/world/district.js'
@@ -254,13 +255,18 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
  let still,detailLevel,casts
  const castHand=()=>live&&quality.shadows&&quality.current.detail>=3&&(navigator.deviceMemory||4)>2
  const invalidate=()=>{still=undefined}
+ const frames=live&&frameBank((base,detail)=>{
+   if(!closed&&base===gun.base&&detail===!quality.economical)equip(gun,mods)
+ })
  gl.domElement.addEventListener('webglcontextrestored',invalidate)
  function equip(next,data){
    invalidate()
    gun=next;mods=data
    const detail=detailLevel=!quality.economical
    casts=castHand()
-   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer,+mods.electric,+detail,+casts].join(':')
+   const source=live&&frames.get(gun.base,detail)
+   if(live&&Number.isInteger(prefs.reserve))frames.get(prefs.reserve%7,detail)
+   const key=[gun.id,+mods.scope,+mods.laser,+mods.silencer,+mods.electric,+detail,+casts,+!!source].join(':')
    if(kits.has(key)){
       ;({hand,model,spark,arm,armPower,ratio,flash,display,fittings}=kits.get(key))
       return
@@ -269,8 +275,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    const matte=field&&(!gun.skin||!gun.tier)
    if(matte&&detail&&quality.texture)coat??=fieldTexture()
    const finish=live||matte?{arena:live,coat:matte&&quality.texture?coat:null}:null
-   model=blaster(gun,mods,detail,finish)
-   if(detail&&quality.texture)surfaceDetail(model)
+   model=source?cameraFrame(source,gun,mods,detail,aurora,finish?.coat):blaster(gun,mods,detail,finish)
    if(casts){
      configureLighting(hand,gl,!gun.tier,2,true)
      const key=hand.children.find(o=>o.isDirectionalLight)
@@ -281,7 +286,7 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
    spark=!live&&mods.electric&&chargeBlaster(model,gun)
    arm=live?gloves(detail,aurora):gauntlet(gun,plasma(gun),detail,finish?.coat)
    if(matte){
-     fieldFinish(model,gun)
+     if(!source)fieldFinish(model,gun)
      if(!live)fieldFinish(arm,gun)
    }
    display=matte&&detail&&!live&&!mods.scope&&gun.base!==3?
@@ -291,11 +296,12 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
        if(aurora&&part.material.isMeshBasicMaterial){
          part.material.color.setHex(0x97ffef)
          part.material.vertexColors=false
-       }else part.material.color.multiplyScalar(gun.tier?.95:.85)
+       }else if(!source)part.material.color.multiplyScalar(gun.tier?.95:.85)
      }
      fittings=mount(model,gun,mods,detail,aurora)
    }
    if(detail){
+     if(quality.texture)surfaceDetail(model)
      skyLight.bind(model)
      skyLight.bind(arm)
    }
@@ -539,13 +545,14 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   return point
  }
  return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
-   visor:fittings?.loaded,pads:props?.count,gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
+   visor:fittings?.loaded,baked:!!model.userData.baked,pads:props?.count,gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
    wet:terrain?.climate?.u.wet.value,rain:terrain?.climate?.u.rainfall.value,reflections:terrain?.mirror?.frames,water:terrain?.effects?.stats,
    streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,
    textures:gl.info.memory.textures,width:gl.domElement.width,height:gl.domElement.height
   }):null,destroy(){
   closed=true
   gl.info.autoReset=true
+  if(live)frames.dispose()
   film?.dispose();smoke?.dispose();coat?.dispose();occlusion?.dispose()
   gl.domElement.removeEventListener('webglcontextrestored',invalidate)
   for(const obj of objects.values())scene.remove(obj)
