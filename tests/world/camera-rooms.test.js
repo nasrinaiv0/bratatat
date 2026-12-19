@@ -131,3 +131,47 @@ test('server resolves virtual ring contacts, ignores claimed damage, pauses on l
  await advance(500,[0,1])
  assert(store.read(room).game.t>after.t)
 })
+
+test('large venues overlap nearby stations at sector edges and separate distant queues',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:100000})
+ const park=zones([{lat:0,lon:0,radius:500}]),store=memoryStore(park)
+ const send=(i,op,meters,room)=>handle(store,{
+  op,mode:'camera',playlist:'duel',room,key:'camera-zone-test-00000'+i,locked:true,consent:true,
+  ...meters!=null?{proof:fix(meters/111195)}:{}
+ })
+ const first=await send(1,'quick',24)
+ const far=await send(2,'quick',390)
+ assert.notEqual(far.room,first.room)
+ const close=await send(3,'quick',28)
+ assert.equal(close.room,first.room)
+ assert.ok(close.game)
+ assert.doesNotMatch(JSON.stringify(close),/sector|matches|proof|"lat"|"lon"|accuracy|"zone"/)
+ const state=store.read(first.room)
+ assert.ok(Number.isInteger(state.sector))
+ assert.doesNotMatch(JSON.stringify(state),/matches|proof|"lat"|"lon"|accuracy/)
+ assert.equal(state.members.filter(m=>'sector' in m).length,0)
+ const other=await send(4,'create')
+ await send(5,'join',null,other.room)
+ await send(4,'ready',-140,other.room)
+ assert.ok((await send(5,'ready',155,other.room)).error)
+ assert.ok(!(await send(5,'ready',-130,other.room)).error)
+ assert.ok((await send(4,'start',-138,other.room)).game)
+ assert.ok((await send(5,'poll',165,other.room)).error)
+ assert.ok(store.read(other.room).game.suspended)
+ assert.ok((await send(5,'poll',null,other.room)).error)
+ assert.ok(store.read(other.room).game.suspended)
+ assert.equal((await send(5,'poll',-128,other.room)).game.suspended,false)
+})
+
+test('a failed recheck cannot continue on a cached approval',async t=>{
+ const {send,ready,store}=setup(t)
+ const {room}=await send(0,'create')
+ await send(1,'join')
+ await ready(0);await ready(1);await send(0,'start')
+ for(const bad of [null,{fix:{...fix().fix,mocked:true}},fix(1)]){
+  assert.ok((await send(1,'poll',{proof:bad})).error)
+  assert.ok(store.read(room).game.suspended)
+  assert.ok((await send(1,'poll')).error)
+  assert.ok(!(await send(1,'poll',{proof:fix()})).game.suspended)
+ }
+})

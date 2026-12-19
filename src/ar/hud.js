@@ -50,9 +50,10 @@ export function arenaHUD(c,g,p,aim,project,scale,arc,label){
  const selected=supplyAt(g,p)
  for(const item of g.supplies){
    if(item.ready>g.t||(item.x-p.x)**2+(item.z-p.z)**2>5.5**2)continue
-   const {x,y,depth,visible}=project(item)
+   const {x,y,depth,visible}=project({...item,y:item.y+(item.kind==='crate'?.53:.36)})
    if(!visible)continue
-   const hover=selected===item,size=Math.min(scale*1.68,Math.max(scale,aim.focal*.066/depth/13))
+   const hover=selected===item,size=Math.min(scale*1.5,Math.max(scale,aim.focal*.066/depth/13))
+   if(!hover&&Math.abs(x-aim.x)<83*scale&&y<87*scale)continue
    const tint=colors[item.kind]
    c.save();c.translate(x,y)
    c.scale(size,size)

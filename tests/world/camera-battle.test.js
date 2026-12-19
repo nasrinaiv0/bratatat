@@ -296,3 +296,100 @@ test('terminal camera standings and rewards survive the first departure',async t
  assert.deepEqual(other.game.scores,[100,0])
  assert.deepEqual(other.game.players,score.game.players)
 })
+
+test('rejected tracking cannot move a core, change kit or deny later valid motion',async t=>{
+ const {send,advance,store}=fixture(t)
+ const {room}=await send(0,'create',{playlist:'duel',floor:true})
+ await send(1,'join')
+ await send(0,'ready',{pad:{x:0,y:0,z:-4}})
+ await send(1,'ready',{pad:{x:0,y:0,z:4}})
+ await send(0,'start')
+ await advance(3500)
+ const pose=(x,yaw=0)=>({yaw,pitch:0,offset:{x,y:0,z:0}})
+ await send(0,'input',{...pose(0),tap:true})
+ const me=()=>store.read(room).game.players[0]
+ const gun=me().gun
+ const malicious={deploy:true,reload:true,skill:true,swap:true,fire:true,tap:true}
+ await send(0,'input',{...pose(.05,Math.PI),...malicious})
+ assert.equal(me().x,0)
+ assert.equal(me().yaw,0)
+ assert.equal(me().input.tap,true)
+ assert.equal(me().input.fire,false)
+ await advance(25)
+ assert.equal(me().ammo,23)
+ for(let i=0;i<5;i++){
+   await send(0,'input',{...pose(.6),...malicious})
+   await advance(25)
+   assert.equal(me().x,0)
+   assert.equal(me().gun,gun)
+   assert.ok(!me().flight&&!me().skillUntil&&!me().charge)
+ }
+ await advance(125)
+ await send(0,'input',pose(.6))
+ assert.equal(me().x,.6)
+ await send(0,'poll',{locked:false})
+ t.mock.timers.tick(1100);store.tick()
+ await send(0,'poll')
+ await send(1,'poll')
+ await send(0,'input',pose(-.65))
+ assert.equal(me().x,-.65)
+ await send(0,'input',{...pose(.61),offset:{x:.63,y:0,z:.343},deploy:true})
+ assert.equal(me().x,-.65)
+ assert.ok(!me().flight)
+})
+
+test('the room owns hovering coordinates, command timing, recall and return state',async t=>{
+ const {send,advance}=fixture(t)
+ await send(0,'create',{playlist:'duel'})
+ await send(0,'ready'); await send(1,'join'); await send(1,'ready')
+ const first=await send(0,'start')
+ await advance(3400)
+ const {yaw,pitch}=first.game.players[0]
+ const command=async body=>(await send(0,'input',{yaw,pitch,...body})).game.players[0]
+ assert.equal((await command({command:'hold'})).wing,undefined)
+ const deployed=await command({deploy:true})
+ assert.ok(deployed.wing.hp===150)
+ await advance(620)
+ const {wing}=await command({command:'hold',x:990,y:999,z:991,hold:{x:991}})
+ const fixed={x:wing.x,y:wing.y,z:wing.z}
+ assert.ok(Math.abs(fixed.x)<20&&Math.abs(fixed.z)<20)
+ assert.deepEqual(wing.hold,fixed)
+ assert.deepEqual((await command({command:'follow'})).wing.hold,fixed)
+ await advance(500)
+ assert.deepEqual((await command({command:'path',hold:{x:1}})).wing.hold,fixed)
+ const held=await command({yaw:yaw+.19,pitch:-.26})
+ for(const k of ['x','y','z'])near(held.wing[k],fixed[k])
+ assert.equal((await command({command:'follow'})).wing.hold,undefined)
+ await advance(420)
+ const peer=(await send(1,'poll')).game.players[0].wing
+ assert.equal(peer.hold,undefined)
+ await command({deploy:true})
+ await advance(130)
+ const w=(await command({command:'hold'})).wing
+ assert.ok(w.returning&&w.returnAt>0&&!w.hold)
+ const ammo=w.ammo
+ await advance(780)
+ const after=await send(1,'poll')
+ assert.ok(after.game.players[0].flight<=after.game.t)
+ assert.equal(after.game.players[0].wing.ammo,ammo)
+})
+
+test('Medic and Support conserve charges and avoid invalid assists',()=>{
+ for(const grade of [3,4]){
+   const g=game('range',2),[p,other]=g.players
+   p.drone=grade
+   assert.ok(deploy(g,p))
+   const start=p.wing.ammo
+   step(g,920)
+   assert.equal(p.wing.ammo,start)
+   other.hp=45;other.ammo=3;other.left=true
+   step(g,180)
+   assert.equal(p.wing.ammo,start)
+   other.left=false
+   step(g,180)
+   assert.equal(p.wing.ammo,start-1)
+   assert.deepEqual(g.events.find(e=>e.type==='assist').helped,[other.id])
+   assert.equal(other.hp,grade===3?63:45)
+   assert.equal(other.ammo,grade===4?8:3)
+ }
+})

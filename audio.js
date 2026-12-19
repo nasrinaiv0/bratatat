@@ -80,9 +80,9 @@ export function makeAudio(state) {
     envelope(filter, t, time, level)
     src.start(t, Math.random() * (1 - time), time)
   }
-  function cue(event, n = 0) {
+  function cue(event, n = 0, grade = 0, range = 0) {
     if (!ready()) return
-    pan=event==='flyby'||event==='motor'?n:0
+    pan=event==='flyby'||event==='motor'||event==='wing'?n:0
     if(event==='step'||event==='landing'){
       pan=event==='step'?n*.19:0
       const heavy=event==='landing',wet=space==='street'&&Math.abs(n)>1
@@ -102,8 +102,12 @@ export function makeAudio(state) {
       tone(930,.36,1580,'sine',.073,.11)
       texture(1400,5600,.27,.084,.01,'bandpass')
     }else if(event==='wing'){
-      tone(1100,.19,185,'triangle',.075)
-      texture(4050,975,.13,.12)
+      const pitch=grade===5?.62:grade===1?1.42:1
+      const level=.9/(1+Math.max(0,range-1)*.116)
+      texture(7300*pitch,950,.078,.29*level)
+      texture(2100*pitch,475,.17,.15*level,.014,'bandpass')
+      tone(350*pitch,.117,62*pitch,'triangle',.19*level)
+      tone(1310*pitch,.092,280,'sine',.061*level,.007)
     }else if(event==='flyby'){
       texture(800,3450,.19,.16,0,'bandpass')
       tone(940,.16,370,'sine',.045)

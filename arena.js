@@ -17,7 +17,7 @@ import { controls } from './controls.js'
 import {cameraControls} from './tilt.js'
 import { optics } from './sight.js'
 import { asset } from './assets.js'
-import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,deploy,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
+import {clip,enemies,assignKit,encodeMods,createGame,createPilot,droneBay,step,deploy,directWing,reload,stats,rechargeOf,ability,board,readyInput} from './rules.js'
 
 // Render effects locally. The server owns the clock, damage, ammo, team scans,
 // movement limits and points in online rounds.
@@ -47,6 +47,10 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
  const ui=controls({root,online,gun,mods,state,pause,cue,game:g,canFly,live,
   doCommand(id,item){
    if(!p.hp||paused||g.trip)return
+   if(id==='formation'&&g.ar&&ready&&p.flight>g.t&&!p.wing.returning){
+     queued.command=p.wing.hold?'follow':'hold'
+     return
+   }
    if(id==='collect'&&g.ar&&ready&&Number.isInteger(item)){
      if(!spatial||spatial.pose()?.surface)queued.collect=item
      return
@@ -79,7 +83,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
     if(!p.hp||paused)return
     if(p.flight>g.t){
       if(online)queued.deploy=true
-      else p.flight=Math.min(p.flight,g.t+850)
+      else directWing(g,p,'return')
       return hint('Drone returning',740)
     }
     if(p.ready>g.t)return hint('Drone ready in '+Math.ceil((p.ready-g.t)/1000)+'s',940)
@@ -217,6 +221,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
     case 'block':if(me||e.to===seat)tone(840,.24,1480,'triangle',.12);break
     case 'assist':if(me)tone(600,.12,860);break
     case 'pickup':if(me){hint(g.ar?'+ '+cargo[e.kind].label:e.kind==='ammo'?'Ammo restored':'Health restored',950);cue('scan');ui.buzz(22)}break
+    case 'formation':if(me)hint(e.command==='hold'?'Drone holding position':'Drone following',830);break
     case 'return':if(me)hint('Drone returning',900);break
     case 'guard':if(me){cue('scan');hint('Guarded',700)}break
     case 'capture':hint(e.team===p.team?'Flag captured':'Rival captured flag');cue('scan');break
@@ -264,7 +269,11 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
        cue('scan');hint((me?droneBay[p.drone].name+' online':'Team drone online')+(g.ar?'':'  •  Enemies revealed'),1420)
      }
      break
-    case 'zap':cue('wing');break
+    case 'zap':{
+      const bearing=Math.atan2(e.x-p.x,e.z-p.z)-p.yaw
+      cue('wing',Math.sin(bearing),g.players[e.from]?.drone,Math.hypot(e.x-p.x,e.y-p.y,e.z-p.z))
+      break
+    }
     case 'respawn':if(me){cue('start');hint('Shield active',1260)}break
   }
  }
@@ -381,7 +390,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
   }
   if(gait.land>.13)cue('landing')
   else if(gait.foot)cue('step',gait.foot*(state.weather==='rain'||state.weather==='downpour'?2:1))
-  const tip=world?.draw({p,g,events,eye,third,input,units,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
+  const tip=world?.draw({p,g,events,elapsed:online?g.t-reported:25,eye,third,input,units,ground:aim.ground,zoom:aim.mag,recoil,dip,x:aim.x,y:aim.y,gait,ads:aim.ads,sway,light:meter?.(now),t:g.t,motion:state.motion})||{x:W*.63,y:H*.66}
   if(!world){
     fallback.hidden=aim.sniper
     fallback.style.transform='translate('+((aim.x-W*.5)*.13)+'px,'+((dip*.2+recoil*.04)*H)+'px)'
@@ -408,7 +417,7 @@ export function arena({mode,info,auth,gun,mods,state,stream,gyroAllowed,tracker,
    const pulse=g.bolts.findLast(b=>b.from===p.id&&b.type==='pulse')
    const sample={x:aim.x,y:aim.y,origin:tip,zoom:aim.mag,scope:aim.sniper,laser:aim.laser,pulse:pulse&&lens.project(pulse)}
    root.dispatchEvent(new CustomEvent('benchmark',{detail:{...world.metrics(),camera:g.ar?{mode:g.ar.playlist,surface:aim.ground,cores:g.players.filter(t=>t.core&&!t.left).length,
-     packs:p.packs,armor:p.armor,damage:lens.damage,items:g.supplies.map(a=>a.ready)}:undefined,aim:sample,time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
+     packs:p.packs,armor:p.armor,wing:p.flight>g.t?{hold:!!p.wing.hold,hp:p.wing.hp,ammo:p.wing.ammo,returning:p.wing.returning}:null,damage:lens.damage,items:g.supplies.map(a=>a.ready)}:undefined,aim:sample,time:g.t,frame:now,simms:performance.now()-now,shots:p.shots||0,units:g.drones.length,phase:g.drones[0]?.phase||0,hp:p.hp,x:p.x,z:p.z,y:p.y,yaw:p.yaw,pitch:p.pitch,base:p.base,gait:p.gait,vehicle:p.vehicle,ammo:p.ammo,gun:p.gun,district:g.district,weather:state.weather,stage:g.flow?.stage,cars:g.flow?.cars.length,shop:shop?.type,traffic:g.flow?.cars.map(v=>[v.x,v.z,v.waiting])}}))
   }
  }
  raf=requestAnimationFrame(tick)

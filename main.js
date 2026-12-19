@@ -1,3 +1,4 @@
+import {canLocate} from './src/ar/location.js'
 import './styles.js'
 import {openLobby} from './lobbies.js'
 import {roomSession,scanRoom} from './src/ar/camera.js'
@@ -10,7 +11,7 @@ import {worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
-import {servers,selectServer,endpoint,native,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
+import {servers,selectServer,endpoint,native,platform,exitGame,platformEvents,setPlaying,publicOrigin,device} from './native.js'
 import {sign,modeSign,locationSign} from './emblems.js'
 import {lookOf,cast,pilotStats,focusOf,dyes,extras,aircraft,outfits} from './pilots.js'
 import {motors} from './vehicles.js'
@@ -610,7 +611,7 @@ function showCameraRoom(data){
  const key=JSON.stringify([data.room,data.playlist,data.floor,data.roster,data.owner,data.venueReady,timer,preparing])
  if(modal==='room'&&roomDetail===key)return
  roomCode=data.room;roomDetail=key
- pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues))
+ pop('room',data.quick?'Public room':'Private room',lobbyView(icon,data,preparing,hasVenues,platform))
  const canvas=$('.cam-invite canvas')
  if(canvas)drawInvite(canvas,publicOrigin,data.room).catch(()=>{canvas.hidden=true;toast('Share the room code instead.')})
 }
@@ -637,7 +638,7 @@ async function cameraAction(op){
  if(op==='join'&&!/^[A-Z2-9]{5}$/.test(room))return toast('Enter a five-character room code')
  if(native&&!import.meta.env.VITE_GAME_SERVER&&!servers.some(s=>s.origin===publicOrigin))return failed('This build needs a configured camera room service.')
  const needsCamera=op==='quick'||op==='ready'
- if(needsCamera&&(!window.isSecureContext||!navigator.geolocation||!navigator.mediaDevices?.getUserMedia))return failed('Use HTTPS and enable camera and location permissions.')
+ if(needsCamera&&(!window.isSecureContext||!canLocate()||!navigator.mediaDevices?.getUserMedia))return failed('Use HTTPS and enable camera and location permissions.')
  if(op==='ready'&&(!roomCamera||preparing))return
  const id=++requestId
  const floor=op==='ready'&&latestRoom?.floor
@@ -687,7 +688,7 @@ async function startParty(op){
  const code=op==='join'?$('#party-code').value.trim().toUpperCase():undefined
  if(op==='join'&&!/^[A-Z2-9]{5}$/.test(code))return toast('Enter a five-character room code')
  if(native&&!import.meta.env.VITE_GAME_SERVER&&!servers.some(s=>s.origin===publicOrigin))return failed('This native build needs a configured venue service.')
- if(!window.isSecureContext||!navigator.geolocation||!navigator.mediaDevices?.getUserMedia)return failed('This device needs HTTPS, camera and location access.')
+ if(!window.isSecureContext||!canLocate()||!navigator.mediaDevices?.getUserMedia)return failed('This device needs HTTPS, camera and location access.')
  const id=++requestId
  const permission=state.gyro?allowTilt():false
  stopPreview()
@@ -861,7 +862,7 @@ function pause() {
   pop(
     online() ? 'leave' : 'paused',
     online() ? 'Leave match?' : 'Paused',
-    `<p>${online() ? roomCamera?'Leaving removes your game target and stops camera and location access.':[1,5].includes(mode)?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':mode===4?'Turn or swipe to center a virtual drone. Tap AIM to zoom. Hold FIRE to shoot. Open the drone menu for utilities.':'Move with the left stick. Look with the right stick or drag Fire while shooting. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
+    `<p>${online() ? roomCamera?'The match continues while this menu is open. Leaving removes your virtual target and stops camera and location access.':[1,5].includes(mode)?'Leaving cancels the duel. The timer is still running.':'A CPU pilot will take your place. The timer is still running.' : mode===8?'Open four shop terminals and use the stairs behind a shop to reach its roof. Follow the lime marker on the radar. Earn 175 coins on your first circuit in each district.':mode===4?'Turn or swipe to center a virtual drone. Tap AIM to zoom. Hold FIRE to shoot. Open the drone menu for utilities.':'Move with the left stick. Look with the right stick or drag Fire while shooting. Deploy your drone to scan the arena.'}</p><button class="primary wide" data-a="close">Resume</button>${!online()&&round.zone()?`<button class="secondary wide" data-a="environment">${icon(CloudSun,17)} City & weather</button>`:''}<button class="secondary wide" data-a="${mode===2?'endPractice':'home'}">${mode===2?'End practice':'Leave match'}</button>`,
   )
 }
 function finish({

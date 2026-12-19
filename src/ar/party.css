@@ -105,3 +105,5 @@ dialog:has(.alignment) .close{z-index:3;top:4vmin;right:4vmax}
 .floor-reticle:before{content:'';width:7px;height:7px;border-radius:50%;background:white;box-shadow:0 1px 4px #000a}
 .tracked .floor-reticle{border-color:var(--lime)}
 .aurora-unlocked{color:var(--lime)}
+.cam-seats .ar-disclosure{display:block;font-size:12px;line-height:1.35;margin-top:6px}
+.ar-disclosure a{color:#7ff5ff;text-decoration:underline}

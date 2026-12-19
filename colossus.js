@@ -77,7 +77,7 @@ export function titanStep(g,dt,pulse,event){
  }
  if(active){
    boss.attack++
-   boss.warning=g.ar?(boss.attack%2===0?'Hold AIM to guard':'Incoming pulse'):
+   boss.warning=g.ar?(boss.attack%2===0?'Use AIM to guard':'Incoming pulse'):
     boss.attack%2===0?'Jump the shockwave':'Dodge the volley'
    act(boss.attack%2===0?'slam':'charge',vulnerable?1800:1560-phase*125)
    event(g,'danger',{from:boss.id})

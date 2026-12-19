@@ -1,20 +1,28 @@
 import {registerPlugin} from '@capacitor/core'
-import {native} from '../../native.js'
+import {native,device} from '../../native.js'
+import {stabilize} from './motion.js'
+import {depthReader} from './depth.js'
 import {viewAngle} from '../../tilt.js'
 import {alignFloor,floorRay,seatAnchor,rangeLimit,validVector,wrapAngle,quantize} from './anchors.js'
 
-const bridge=registerPlugin('ArenaTracking')
+const plugin=registerPlugin('ArenaTracking')
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v))
 
 // No camera pixels cross the native bridge. ARKit and ARCore own the rear
 // camera while tracking. The WebView composites only the virtual layer.
 export async function supportsWorldTracking(){
  if(!native)return false
- try{return (await bridge.availability()).supported===true}catch{return false}
+ try{return (await plugin.availability()).supported===true}catch{return false}
 }
 
-export function floorTracking(useNative,fail){
+export function floorTracking(useNative,fail,bridge=plugin){
  let current,last=-Infinity,stopped=false,listener,reference,convert,home,origin
+ const depth=depthReader(),filter=stabilize()
+ let filtered,invalid
+ function lose(reason){
+   filter.reset();depth.clear()
+   current=filtered=null;invalid=reason
+ }
  let height=1.5,zoom=1,lastZoom=0,status='Point at the floor'
  const light={brightness:1,warmth:0,x:-.18,y:.54,sky:.62,ground:.42}
  const fresh=()=>!stopped&&current?.tracking&&performance.now()-last<650
@@ -25,21 +33,23 @@ export function floorTracking(useNative,fail){
  function frame(data){
    if(stopped)return
    if(data.error)return fail('World tracking stopped. Check the rear camera and rejoin.')
-   if(!data.tracking||!validVector(data)||![data.yaw,data.pitch].every(Number.isFinite)){
-     current=null;status='Tracking paused. Hold the phone steady.';return
-   }
+   if(!data.tracking||!validVector(data)||![data.yaw,data.pitch,data.roll??0].every(Number.isFinite)||
+      Math.abs(data.pitch)>1.54)return lose('Tracking paused. Hold the phone steady.')
+   invalid=''
    if(useNative&&reference&&validVector(data.a)){
      reference=data.a
      if(convert&&validVector(data.b)){
        // Plane estimates can be refined as the device sees more features.
        // Rebuild from the two *local* native anchors, never a cloud map.
        const corrected=alignFloor(data.a,data.b)
-       if(!corrected){current=null;status='Floor alignment lost. Recheck both marks.';return}
+       if(!corrected)return lose('Floor alignment lost. Recheck both marks.')
        convert=corrected
      }
    }
    last=performance.now()
    current=data
+   if(useNative)filtered=filter(data,last)
+   if(data.depth)depth.read(data.depth,last)
    if(Number.isFinite(data.lux)){
      const v=clamp(data.lux/1000,.45,1.5)
      light.brightness+=(v-light.brightness)*.16
@@ -64,7 +74,7 @@ export function floorTracking(useNative,fail){
    if(useNative){
      listener=await bridge.addListener('arenaPose',frame)
      if(stopped){listener.remove();return}
-     await bridge.start()
+     await bridge.start({depth:device.thermal<2&&!device.batterySaver&&!device.lowMemory})
      if(stopped){bridge.stop().catch(()=>{});return}
      document.documentElement.classList.add('native-ar')
    }else window.addEventListener('deviceorientation',orient)
@@ -72,7 +82,8 @@ export function floorTracking(useNative,fail){
  function stop(){
    if(stopped)return
    stopped=true
-   current=reference=convert=home=origin=null
+   reference=convert=home=origin=null
+   lose('Tracking ended')
    window.removeEventListener('deviceorientation',orient)
    if(useNative){
      listener?.remove()
@@ -94,20 +105,30 @@ export function floorTracking(useNative,fail){
  // translation. Native shifts beyond the safe radius pause all input.
  function pose(){
    if(!fresh()||!convert)return null
-   const p=convert(current)
-   const offset={x:quantize(p.x-origin.x),z:quantize(p.z-origin.z),y:quantize(p.y-origin.y)}
-   if(Math.hypot(offset.x,offset.z)>rangeLimit||Math.abs(offset.y)>.5){
+   const now=performance.now()
+   if(depth.blocked(now)){status='Paused • Check the space in front of you';return null}
+   const raw=convert(current)
+   if(Math.hypot(raw.x-origin.x,raw.z-origin.z)>rangeLimit||Math.abs(raw.y-origin.y)>.5){
      status='Outside the station. Pause and check your surroundings.'
      return null
    }
-   return {x:home.x+offset.x,y:home.y+offset.y,z:home.z+offset.z,
+   // Keep the display continuous between network positions. Only a
+   // bounded, quantized displacement of the game core leaves the device.
+   const p=useNative?convert(filtered):raw
+   const x=p.x-origin.x,y=p.y-origin.y,z=p.z-origin.z
+   const offset={x:quantize(x),z:quantize(z),y:quantize(y)}
+   if(Math.hypot(offset.x,offset.z)>rangeLimit){
+     const axis=Math.abs(offset.x)>Math.abs(offset.z)?'x':'z'
+     offset[axis]=quantize(offset[axis]-Math.sign(offset[axis])*.05)
+   }
+   return {x:home.x+x,y:home.y+y,z:home.z+z,
     yaw:p.yaw,pitch:clamp(p.pitch,-1.51,1.51),roll:p.roll,
-    offset,fov:Number.isFinite(current.fov)?clamp(current.fov,24,100):55,
+    offset,depth:depth.grid(now),fov:Number.isFinite(current.fov)?clamp(current.fov,24,100):55,
     surface:!!validVector(current.surface)&&Math.abs(current.surface.y-reference.y)<.2}
  }
  return {open,stop,anchor,pose,light,native:useNative,
    get pad(){return home},get next(){return !!reference},get floor(){return fresh()&&validVector(current.surface)},
-   get status(){return !fresh()?'Waiting for stable motion tracking':status},
+   get status(){return !fresh()?invalid||'Waiting for stable motion tracking':status},
    height(v){height=clamp(v,.7,2.4);reference=null},
    reset(){reference=null;convert=null;home=origin=null;pin(0)},
    zoom(v){

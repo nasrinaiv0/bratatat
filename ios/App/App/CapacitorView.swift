@@ -13,6 +13,7 @@ final class GameController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(VoltMobile())
         bridge?.registerPluginInstance(ArenaTracking())
+        bridge?.registerPluginInstance(VenueLocation())
         webView?.scrollView.bounces = false
         webView?.scrollView.pinchGestureRecognizer?.isEnabled = false
         webView?.allowsBackForwardNavigationGestures = false

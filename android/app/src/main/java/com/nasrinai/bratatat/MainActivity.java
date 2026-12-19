@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(VoltMobile.class);
         registerPlugin(ArenaTracking.class);
+        registerPlugin(VenueLocation.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         immersive();

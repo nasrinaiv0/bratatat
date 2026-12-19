@@ -1,4 +1,5 @@
 import {floorY,quantize} from './anchors.js'
+import {wingRounds} from './wing.js'
 
 // The server and HUD query the same deck plane and the same collection disc.
 // All pads are shared. The player can look down from their starting station.
@@ -72,8 +73,9 @@ export function collectSupply(g,p,id,emit){
  if(kind==='skill')p.skillReady=g.t
  if(kind==='battery'){
    if(p.flight>g.t&&p.wing?.hp){
-     p.flight=g.t+p.endurance;p.wing.ammo=10+p.droneRank*2
-     p.wing.battery=100;p.wing.returning=false
+     p.flight=g.t+p.endurance;p.wing.ammo=wingRounds(p.drone,p.droneRank)
+     p.wing.battery=100;p.wing.returning=false;p.wing.round=0
+     delete p.wing.returnAt;delete p.wing.recall
    }else p.ready=g.t
  }
  if(kind==='ammo'||kind==='crate'){

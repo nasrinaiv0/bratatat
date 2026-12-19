@@ -1,3 +1,4 @@
+import {watchVenue} from './location.js'
 import Decoder from '#qr-worker'
 import {wrap} from '../../rules.js'
 
@@ -7,34 +8,14 @@ export function session(video,onReady,onFailure){
  const worker=new Decoder()
  const canvas=document.createElement('canvas')
  const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false})
- let stopped=false,busy=false,watch,refresh,fix,sent=0,marker,pose,last=-Infinity
- let permission,candidate,started=false,heading,sample,lastVideo=-1,stable=0
+ let stopped=false,busy=false,fix,sent=0,marker,pose,last=-Infinity
+ let candidate,started=false,heading,sample,lastVideo=-1,stable=0
  let crop,portrait,lastScan=-Infinity,videoCallback,loop
  const begin=performance.now()
  const fail=reason=>{if(!stopped){stop();onFailure(reason)}}
- function locate(){
-  if(stopped)return
-  if(watch!=null)navigator.geolocation.clearWatch(watch)
-  watch=navigator.geolocation.watchPosition(({coords:c,timestamp})=>{
-   if(stopped)return
-   if(c.speed>2.2||c.mocked)return fail('Stay stationary in the authorized play area.')
-   if(c.accuracy>25||c.accuracy<=0||Date.now()-timestamp>15000){
-    if(started)fail('Location accuracy lost. Session ended.')
-    return
-   }
-   fix={lat:c.latitude,lon:c.longitude,accuracy:c.accuracy,at:timestamp,speed:c.speed}
-   clearTimeout(refresh);refresh=setTimeout(locate,6000)
-   check()
-  },()=>fail('Location unavailable. Camera Party requires precise location.'),{enableHighAccuracy:true,maximumAge:0,timeout:12000})
- }
  const locked=()=>stable>=2&&performance.now()-last<500&&!document.hidden&&
    !video.paused&&video.readyState>=2&&video.srcObject?.active&&
    !video.srcObject.getVideoTracks()[0]?.muted&&!!fix&&Date.now()-fix.at<15000
- navigator.permissions?.query({name:'geolocation'}).then(status=>{
-  if(stopped)return
-  permission=status
-  permission.onchange=()=>{if(status.state==='denied')fail('Location permission revoked. Session ended.')}
- }).catch(()=>{})
  function check(){
   if(!started&&locked()){started=true;onReady()}
  }
@@ -91,14 +72,12 @@ export function session(video,onReady,onFailure){
  loop=setInterval(scan,videoCallback!=null?450:100)
  function stop(){
   if(stopped)return
-  stopped=true;clearInterval(loop);clearTimeout(refresh)
+  stopped=true;clearInterval(loop);stopVenue()
   if(videoCallback!=null)video.cancelVideoFrameCallback?.(videoCallback)
-  if(watch!=null)navigator.geolocation.clearWatch(watch)
-  if(permission)permission.onchange=null
   worker.terminate();fix=marker=pose=null
   video.pause();video.srcObject=null
  }
- locate()
+ const stopVenue=watchVenue(current=>{fix=current;check()},fail)
  return {stop,locked,video,
   heading(value){heading=value},
   ray(){return pose?.ray},

@@ -71,7 +71,7 @@ export function optics(canvas,gun,mods,motion,quality,damageFx='Standard'){
    const {x,y,r}=point
    const center=e.contact?project(e):point
    if(e.type==='burst')fx.explode(center.x,center.y,clip(r*(e.kind==='boss'?1.67:.85),17*scale,H*.16),t)
-   if(motion&&e.type!=='dodge'){
+   if(!origin.tracers&&motion&&e.type!=='dodge'){
     for(let i=0;i<(e.type==='miss'?4:10)*(quality?.current.particles??1);i++){
      const a=i*2.4,speed=(.09+Math.random()*.31)*scale
      sparks.push({x,y,t,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-.1,life:170+Math.random()*180})
@@ -162,9 +162,11 @@ export function optics(canvas,gun,mods,motion,quality,damageFx='Standard'){
    const near=Math.hypot(x-control.x,y-control.y)<r*1.2
    if(u.life){
      const age=clip((t-u.born)/u.life,0,1)
-     const ring=r*1.09
-     arc(x,y,ring,'#11192e55',3.3*scale)
-     arc(x,y,ring,age>.74?red:'#ffeac3',2.3*scale,-tau/4,tau*age-tau/4)
+     if(!control.live||age>.72){
+       const ring=r*1.09
+       arc(x,y,ring,'#11192e55',3.3*scale)
+       arc(x,y,ring,age>.74?red:'#ffeac3',2.3*scale,-tau/4,tau*age-tau/4)
+     }
      if(u.strike&&t>u.strike-840){
        glow(x,y,r,red,.88)
        arc(x,y,r*(.38+.5*(u.strike-t)/840),red,3*scale)
@@ -173,7 +175,7 @@ export function optics(canvas,gun,mods,motion,quality,damageFx='Standard'){
    }
    const health=u.kind!=='titan'&&(pilot||u.hp<u.max||u.companion)
    if(health){
-     const top=Math.max(17*scale,y-r*(pilot?.87:1.2)),width=clip(1.22*r,38*scale,83*scale)
+     const top=Math.max(28*scale,y-r*(pilot?.87:u.companion?.63:.82)),width=clip(1.22*r,38*scale,83*scale)
      c.fillStyle='#1a1327dc';c.fillRect(x-width/2-2,top-2,width+4,7*scale)
      c.fillStyle=tint;c.fillRect(x-width/2,top,width*clip(u.hp/u.max,0,1),3.5*scale)
      if(u.name)label(u.name,x,top-10*scale,14,u.ally?tint:'#fff')
@@ -269,7 +271,7 @@ export function optics(canvas,gun,mods,motion,quality,damageFx='Standard'){
    if(g.hill)objective(g.hill,g.hill.team===null?'CONTROL':g.hill.team===p.team?'DEFEND':'CONTEST',gold)
    for(const box of g.pickups||[])if(box.ready<=g.t&&project(box).visible)objective(box,box.kind==='health'?'+ HP':'AMMO',green)
    for(const u of units)unit(u,gl)
-   for(const b of g.bolts)bullet(b)
+   for(const b of g.bolts)if(!gl||b.from===p.id&&b.type==='pulse')bullet(b)
    const {x,y,sniper,laser}=control
    if(laser&&!sniper&&!p.charge&&p.switchAt<=t){
      line(origin,control,'#ff194455',4*scale)

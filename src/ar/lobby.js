@@ -1,3 +1,4 @@
+import {sameArea} from './zones.js'
 import {enoughSeats} from './modes.js'
 import {seatAnchor} from './anchors.js'
 // A private invitation reserves a lobby seat only. Public matchmaking and
@@ -18,7 +19,8 @@ export function cameraState(r,m,now,op,proof,body){
   if(r.zone===undefined){
    if(!r.quick&&r.host!==m.key)return {error:'Wait for the host to confirm their venue.'}
    r.zone=proof.zone
-  }
+   if(proof.sector!==undefined)r.sector=proof.sector
+  }else if(!sameArea(r,proof))return venueError
   if(r.floor&&!m.pad){
     const pad=seatAnchor(body.pad)
     if(!pad)return {error:'The shared floor needs a clear reference 2 to 9 m from each station.'}
@@ -29,7 +31,7 @@ export function cameraState(r,m,now,op,proof,body){
   m.until=proof.until
  }
  if(m.until!==undefined){
-  if(body.proof&&proof?.zone!==r.zone)return venueError
+  if(body.proof&&!sameArea(r,proof))return venueError
   if(proof)m.until=proof.until
   if(m.until<=now)return venueError
   m.locked=body.locked===true
@@ -43,7 +45,7 @@ export function dropCameraSeat(r,m){
  if(r.host===m.key)r.host=r.members[0]?.key
  if(!r.game){
   if(r.members.length<2)r.autoStart=0
-  if(!r.members.some(a=>a.until))delete r.zone
+  if(!r.members.some(a=>a.until)){delete r.zone;delete r.sector}
   return
  }
  // Everyone must see identical terminal scores even if the first client

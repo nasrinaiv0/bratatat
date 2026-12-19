@@ -1,11 +1,11 @@
 import {compactCamera,cameraProtocol} from './src/ar/wire.js'
 import {cameraMode,playlists,seatLimit,seatTeam} from './src/ar/modes.js'
-import {updateOffset,wrapAngle} from './src/ar/anchors.js'
+import {acceptCameraPose} from './src/ar/anchors.js'
 import {cameraReady,cameraLobby,cameraState,dropCameraSeat,venueError} from './src/ar/lobby.js'
-import {eligible} from './src/ar/zones.js'
+import {eligible,sameArea} from './src/ar/zones.js'
 import {lookOf} from './pilots.js'
 import {districtId,inTransit} from './districts.js'
-import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asId,deploy,reload} from './rules.js'
+import {createGame,createPilot,assignKit,maxGun,ability,board,step,wrap,clip,asId,deploy,reload,directWing} from './rules.js'
 
 const KEY=/^[a-zA-Z0-9-]{20,64}$/
 const CODE=/^[A-Z2-9]{5}$/
@@ -68,7 +68,7 @@ function advanceRoom(r,now){
    }else g.suspended=r.members.length!==2||r.members.some(m=>!tracked(m,now))
    if(g.suspended){
     for(const p of g.players){
-     p.input.fire=p.input.tap=p.input.guard=false
+     p.input.fire=p.input.tap=p.input.guard=p.input.swap=false
      delete p.input.collect
     }
     r.start+=Math.max(0,now-r.last)
@@ -108,7 +108,7 @@ function operate(r,body,now,proof,matched){
  }
  if(op==='join'&&!me){
    if(r.game||r.members.length>=(camera?seatLimit(r):size(r)*2))return {error:'Room is full or already playing'}
-   if(party&&(proof?.zone!==r.zone||r.members.some(m=>m.seenTag===proof?.seenTag)||body.consent!==true||body.locked!==true))return partyError
+   if(party&&(!sameArea(r,proof)||r.members.some(m=>m.seenTag===proof?.seenTag)||body.consent!==true||body.locked!==true))return partyError
    const id=seats(r).find(id=>!r.members.some(x=>x.id===id))
    me=member(body,now,id);r.members.push(me)
    if(party)me.seenTag=proof.seenTag
@@ -134,7 +134,7 @@ function operate(r,body,now,proof,matched){
    return {left:true}
  }
  if(party){
-   if(body.proof&&(proof?.zone!==r.zone||proof?.seenTag!==me.seenTag))return partyError
+   if(body.proof&&(!sameArea(r,proof)||proof?.seenTag!==me.seenTag))return partyError
    if(proof)me.until=proof.until
    if(!(me.until>now))return partyError
    me.locked=body.locked===true
@@ -152,10 +152,15 @@ function operate(r,body,now,proof,matched){
   // bounded projectile catch-up. No change to cooldown, ammo or tick time.
   const elapsed=game.t-me.stamp
   const catchup=body.stamp===me.stamp&&elapsed>=0&&elapsed<300?Math.min(75,Math.floor(elapsed/2)):0
-  const previous=p.input,elapsedInput=now-(me.lastInput??r.start)
-  me.seq=body.seq;me.lastInput=now
+  const previous=p.input
+  me.seq=body.seq
   p.name=me.name;p.bot=false
-  if(p.hp>0&&now>=r.start&&!game.suspended&&!inTransit(game)){
+  const playing=p.hp>0&&now>=r.start&&!game.suspended&&!inTransit(game)
+  if(playing&&camera&&!acceptCameraPose(game.ar,p,me,body,now,r.start)){
+    // Stop sustained actions, without discarding an already validated tap.
+    p.input.fire=p.input.guard=false
+  }else if(playing){
+   me.lastInput=now
    p.yaw=wrap(num(body.yaw,-200,200));p.pitch=num(body.pitch,-.97,.97)
    // A corner of a wide viewport at full pitch can exceed 1.25 radians.
    // Keep both offsets and the resulting elevation within the front half.
@@ -163,24 +168,9 @@ function operate(r,body,now,proof,matched){
    const up=num(body.up,Math.max(-half,-half-p.pitch),Math.min(half,half-p.pitch))
    p.input={swap:!!body.swap,ride:!!body.ride,run:!!body.run,jump:!!body.jump,crouch:!!body.crouch,side:num(body.side,-1,1),fwd:num(body.fwd,-1,1),off:num(body.off,-half,half),up,fire:!!body.fire,tap:!!body.tap}
    if(camera){
-    let valid=Number.isFinite(body.yaw)&&Number.isFinite(body.pitch)
+    p.input={side:0,fwd:0,up:0,off:0,fire:body.fire===true,tap:body.tap===true,swap:body.swap===true}
     if(game.ar){
      p.pitch=num(body.pitch,-1.51,1.51)
-     valid&&=Math.abs(body.pitch)<=1.52&&Math.abs(body.yaw)<=Math.PI+.01
-     if(game.ar.floor){
-      valid&&=updateOffset(p,body.offset,elapsedInput)
-      // Reject an instantaneous turn during a tracked floor match. Manual
-      // station aiming stays independent of the native tracking path.
-      if(valid&&me.aim&&now-me.aim.t<300){
-       const turn=Math.hypot(wrapAngle(p.yaw-me.aim.yaw),p.pitch-me.aim.pitch)
-       if(turn>.37+(now-me.aim.t)*.013)valid=false
-      }
-      if(valid)me.aim={yaw:p.yaw,pitch:p.pitch,t:now}
-      else if(me.aim){p.yaw=me.aim.yaw;p.pitch=me.aim.pitch}
-     }
-    }
-    p.input={side:0,fwd:0,up:0,off:0,fire:valid&&body.fire===true,tap:valid&&body.tap===true,swap:body.swap===true}
-    if(game.ar&&valid){
      p.input.guard=game.titan&&body.guard===true
      if(Number.isInteger(previous.collect))p.input.collect=previous.collect
      else if(Number.isInteger(body.collect))p.input.collect=body.collect
@@ -202,10 +192,10 @@ function operate(r,body,now,proof,matched){
    if(camera&&p.input.tap){p.input.yaw=p.yaw;p.input.pitch=p.pitch}
    p.input.catchup=catchup
    if(body.reload)reload(game,p)
-   if(body.deploy){
-    if(p.flight>game.t)p.flight=Math.min(p.flight,game.t+850)
+   if(body.deploy===true){
+    if(p.flight>game.t)directWing(game,p,'return')
     else deploy(game,p)
-   }
+   }else if(game.ar&&typeof body.command==='string')directWing(game,p,body.command)
    if(body.skill)ability(game,p)
    if(body.flight&&r.host===me.key)board(game,p)
   }
@@ -234,7 +224,7 @@ export async function handle(store,body){
    if(camera&&(body.consent!==true||quick&&(!proof||body.locked!==true)))return venueError
    const mode=camera?'camera':party?'party':quick?'duel':['raid','free','capture','domination'].includes(body.mode)?body.mode:'squad'
    const zone=party||camera&&quick?proof.zone:undefined
-   if(quick)id=camera?store.findCamera(now,zone,playlist):await store.find(now,rating,zone,proof?.seenTag)
+   if(quick)id=camera?store.findCamera(now,zone,playlist,proof):await store.find(now,rating,zone,proof?.seenTag,proof)
    if(party&&quick&&!id&&store.waitingForOtherTag?.(zone,proof.seenTag,now))return partyError
    if(!quick||!id){
     for(let tries=0;tries<4;tries++){
@@ -244,6 +234,7 @@ export async function handle(store,body){
       if(camera&&quick)Object.assign(host,{until:proof.until,locked:true})
       if(party)Object.assign(host,{until:proof.until,seenTag:proof.seenTag,locked:true})
       const room={teamSize,district,mode,zone,id:code(),host:body.key,v:1,quick,members:[host],created:now}
+      if(zone!==undefined&&proof.sector!==undefined)room.sector=proof.sector
       if(camera)Object.assign(room,{playlist,floor:body.floor===true})
       if(await store.create(room))return roomSnapshot(room,room.members[0],now)
       if(quick&&!body.retry)return handle(store,{...body,retry:true})
@@ -261,6 +252,23 @@ export async function handle(store,body){
    }
    const prior=r.v
    r.v++
+   // An explicit failed venue recheck must invalidate the previous proof
+   // immediately. Returning an error alone would leave the live room playing.
+   if((r.mode==='camera'||r.mode==='party')&&message.op!=='leave'){
+    const m=r.members.find(a=>a.key===message.key)
+    if(m?.until!==undefined){
+     const invalid=Object.hasOwn(message,'proof')&&(!sameArea(r,proof)||
+        r.mode==='party'&&proof.seenTag!==m.seenTag)
+     if(invalid||m.recheck&&!proof){
+       const now=Date.now()
+       m.recheck=true;m.locked=false;m.unlockedAt||=now
+       advanceRoom(r,now)
+       if(!await store.write(r,prior))continue
+       return r.mode==='camera'?venueError:partyError
+     }
+     if(proof)delete m.recheck
+    }
+   }
    const response=operate(r,message,Date.now(),proof,quick)
    if(response.error){
     if(quick&&!body.retry)return handle(store,{...body,retry:true})
@@ -306,11 +314,11 @@ export function memoryStore(zones=[]){
     }
    },
    read:id=>structuredClone(rooms.get(id)),
-   findCamera:(now,zone,playlist='classic')=>[...rooms.values()].find(r=>r.quick&&r.mode==='camera'&&r.playlist===playlist&&r.zone===zone&&!r.game&&!r.cancel&&r.members.length<seatLimit(r)&&r.members.some(m=>!expiredCamera(m,now)))?.id,
+   findCamera:(now,zone,playlist='classic',proof)=>[...rooms.values()].find(r=>r.quick&&r.mode==='camera'&&r.playlist===playlist&&r.zone===zone&&sameArea(r,proof)&&!r.game&&!r.cancel&&r.members.length<seatLimit(r)&&r.members.some(m=>!expiredCamera(m,now)))?.id,
    create:r=>{if(rooms.size>=512||rooms.has(r.id)||r.quick&&r.mode!=='camera'&&[...rooms.values()].some(q=>q.quick&&q.mode!=='camera'&&q.zone===r.zone&&!q.game&&!q.cancel&&active(q.members[0],Date.now())))return false;rooms.set(r.id,r);return true},
    write:(r,v)=>{if(rooms.get(r.id)?.v!==v)return false;rooms.set(r.id,r);return true},
    waitingForOtherTag:(zone,tag,now)=>[...rooms.values()].some(r=>r.quick&&r.mode!=='camera'&&r.zone===zone&&!r.game&&!r.cancel&&r.members[0]?.seenTag===tag&&active(r.members[0],now)),
-   find:(now,rating,zone,seenTag)=>[...rooms.values()].filter(r=>r.quick&&r.mode!=='camera'&&r.zone===zone&&(zone===undefined||r.members[0]?.seenTag!==seenTag)&&!r.game&&!r.cancel&&active(r.members[0],now)).sort((r,s)=>Math.abs(r.members[0].rating-rating)-Math.abs(s.members[0].rating-rating))[0]?.id,
+   find:(now,rating,zone,seenTag,proof)=>[...rooms.values()].filter(r=>r.quick&&r.mode!=='camera'&&r.zone===zone&&(zone===undefined||sameArea(r,proof)&&r.members[0]?.seenTag!==seenTag)&&!r.game&&!r.cancel&&active(r.members[0],now)).sort((r,s)=>Math.abs(r.members[0].rating-rating)-Math.abs(s.members[0].rating-rating))[0]?.id,
    purge:()=>{for(const [id,r] of rooms)if(!r.members.length||Date.now()-r.created>1800000||r.members.every(m=>!active(m,Date.now())))rooms.delete(id)}
  }
 }

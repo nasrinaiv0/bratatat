@@ -31,6 +31,7 @@ export function release(root){
  const gpu=new Set()
  root.traverse(n=>{
   if(n.geometry)gpu.add(n.geometry)
+  if(n.isSkinnedMesh&&n.skeleton)gpu.add(n.skeleton)
   if(n.isInstancedMesh)gpu.add(n)
   if(n.isLight&&n.shadow)gpu.add(n.shadow)
   if(!n.material)return

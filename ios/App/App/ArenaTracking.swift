@@ -1,6 +1,7 @@
 import ARKit
 import AVFoundation
 import Capacitor
+import CoreVideo
 import UIKit
 import WebKit
 import simd
@@ -25,6 +26,7 @@ public final class ArenaTracking: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate
     private var link: CADisplayLink?
     private var background: NSObjectProtocol?
     private var lastTime: TimeInterval = 0
+    private var lastDepth: TimeInterval = 0
     private var first: ARAnchor?
     private var second: ARAnchor?
 
@@ -70,6 +72,9 @@ public final class ArenaTracking: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate
             config.planeDetection = [.horizontal]
             config.isLightEstimationEnabled = true
             config.isAutoFocusEnabled = true
+            if call.getBool("depth", true), ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) {
+                config.frameSemantics.insert(.sceneDepth)
+            }
             view.session.run(config, options: [.resetTracking, .removeExistingAnchors])
             self.background = NotificationCenter.default.addObserver(
                 forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
@@ -142,6 +147,7 @@ public final class ArenaTracking: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate
         first = nil
         second = nil
         lastTime = 0
+        lastDepth = 0
     }
 
     private func interrupted() {
@@ -163,6 +169,49 @@ public final class ArenaTracking: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate
     private func position(_ matrix: simd_float4x4) -> [String: Any] {
         let t = matrix.columns.3
         return ["x": t.x, "y": t.y, "z": -t.z]
+    }
+
+    // Sample only the native scene-depth plane. Screen-space cell centres
+    // are transformed back into the sensor crop for either landscape side.
+    // The image remains locked only while we read the 24 x 14 samples.
+    private func clearance(_ frame: ARFrame, _ orientation: UIInterfaceOrientation,
+                           _ size: CGSize) -> [Int]? {
+        guard frame.timestamp - lastDepth >= 0.09, let depth = frame.sceneDepth else { return nil }
+        lastDepth = frame.timestamp
+        let map = depth.depthMap
+        guard CVPixelBufferGetPixelFormatType(map) == kCVPixelFormatType_DepthFloat32,
+              CVPixelBufferLockBaseAddress(map, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(map, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(map) else { return nil }
+        let width = CVPixelBufferGetWidth(map), height = CVPixelBufferGetHeight(map)
+        let stride = CVPixelBufferGetBytesPerRow(map)
+        let confidence = depth.confidenceMap
+        var indices: UnsafeMutableRawPointer?
+        var indexStride = 0
+        if let confidence {
+            guard CVPixelBufferGetWidth(confidence) == width,
+                  CVPixelBufferGetHeight(confidence) == height,
+                  CVPixelBufferLockBaseAddress(confidence, .readOnly) == kCVReturnSuccess else { return nil }
+            indices = CVPixelBufferGetBaseAddress(confidence)
+            indexStride = CVPixelBufferGetBytesPerRow(confidence)
+        }
+        defer {
+            if let confidence { CVPixelBufferUnlockBaseAddress(confidence, .readOnly) }
+        }
+        let transform = frame.displayTransform(for: orientation, viewportSize: size).inverted()
+        var grid = [Int](repeating: 0, count: 24 * 14)
+        for i in grid.indices {
+            let location = CGPoint(x: (CGFloat(i % 24) + 0.5) / 24,
+                                   y: (CGFloat(i / 24) + 0.5) / 14).applying(transform)
+            guard location.x >= 0, location.y >= 0, location.x < 1, location.y < 1 else { continue }
+            let x = Int(location.x * CGFloat(width)), y = Int(location.y * CGFloat(height))
+            if let indices, indices.load(fromByteOffset: y * indexStride + x, as: UInt8.self) == 0 {
+                continue
+            }
+            let z = base.load(fromByteOffset: y * stride + x * MemoryLayout<Float>.stride, as: Float.self)
+            if z >= 0.15 && z <= 12.5 { grid[i] = Int((z * 20).rounded()) }
+        }
+        return grid
     }
 
     @objc private func frame() {
@@ -202,6 +251,7 @@ public final class ArenaTracking: CAPPlugin, CAPBridgedPlugin, ARSCNViewDelegate
                 }
             }
         }
+        if let samples = clearance(frame, orientation, size) { data["depth"] = samples }
         if let light = frame.lightEstimate {
             data["lux"] = light.ambientIntensity
             data["kelvin"] = light.ambientColorTemperature
