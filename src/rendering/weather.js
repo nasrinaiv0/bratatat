@@ -1,6 +1,7 @@
 import {advanceFront,cloudField} from './clouds.js'
 import * as T from 'three'
 import {sunAt,phaseAt,saturation} from './solar.js'
+import {createForecast} from './forecast.js'
 
 export const climates={
  day:{name:'Bright daylight',sky:0x315ca1,haze:0xb6dcf5,sun:0xfff2d3,ground:0xac9980,light:3.24,fill:1.65,density:.0039,az:-.81,height:1.18,clouds:.22},
@@ -136,13 +137,25 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
  const dir=u.sun.value
  const fog=scene.fog=new T.FogExp2(0xabbaed,.006)
  let lastShadow=-1e5,previous='',time=-1,lightning=0,level=-1,blend=1
- let selected=''
+ let selected='',forecast,forecastSeed
  const state={},start={}
  const easing=x=>x*x*(3-2*x)
  const solar=new T.Vector3(),previousDirection=new T.Vector3()
  const simDay=80 // March equinox scenario, Philippine Standard Time
  const background=new T.Color(),color=new T.Color()
  const choose=v=>Object.hasOwn(climates,v)?v:initial
+ const directions=new Map()
+ function direction(light,out){
+   // At twilight transition to a high, cool night key. No light from below ground.
+   out.set(light.x,Math.max(.026,light.y),light.z)
+   if(light.y<0)out.y+=Math.min(.85,-light.y*1.4)
+   return out.normalize()
+ }
+ function presetSun(name){
+   const hour=hours[name]??13.4
+   if(!directions.has(hour))directions.set(hour,direction(sunAt(city,hour,simDay),new T.Vector3()))
+   return directions.get(hour)
+ }
  function cast(tier){
    if(level===tier)return
    level=tier
@@ -160,11 +173,14 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    key.shadow.needsUpdate=true
    scene.traverse(obj=>{if(obj.material)obj.material.needsUpdate=true})
  }
- function update(camera,t,env=initial){
+ function update(camera,t,env='auto',seed){
    cast(quality.current.detail)
    const dt=time<0?0:Math.max(0,Math.min(t-time,300))
-   const cycle=env==='cycle'
-   const phase=cycle?phaseAt(city,t,simDay):null
+   if(env==='auto'&&(!forecast||forecastSeed!==seed)){
+     forecast=createForecast(Object.keys(climates),seed)
+     forecastSeed=seed
+   }
+   const phase=env==='cycle'?phaseAt(city,t,simDay):env==='auto'?forecast(t):null
    const desired=phase?.to||choose(env)
    // Freeze the actual appearance on input changes, including mid-blend.
    // The target may continue moving when the day cycle is enabled.
@@ -198,11 +214,9 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    u.time.value=t*.001
    tint(u.top.value,'sky');tint(u.horizon.value,'haze');tint(key.color,'sun')
    u.beam.value.copy(key.color)
-   const light=phase?.dir||sunAt(city,hours[desired]??13.4,simDay)
-   solar.set(light.x,Math.max(.026,light.y),light.z)
-   // At twilight transition to a high, cool night key. No solar lighting from below ground.
-   if(light.y<0)solar.y+=Math.min(.85,-light.y*1.4)
-   solar.normalize()
+   if(phase?.dir)direction(phase.dir,solar)
+   else if(dayMix<1)solar.copy(presetSun(phase.from)).lerp(presetSun(desired),dayMix).normalize()
+   else solar.copy(presetSun(desired))
    if(blend<1&&previousDirection.lengthSq()>.5)solar.lerp(previousDirection,1-f).normalize()
    dir.copy(solar)
    key.intensity=mix('light')+lightning*1.9
@@ -236,6 +250,6 @@ export function weather(scene,terrain,renderer,quality,initial,city={}){
    }
    time=t
  }
- return {update,u,sky,get level(){return level},dirty(){key.shadow.needsUpdate=true},
+ return {update,u,sky,get level(){return level},get condition(){return previous},dirty(){key.shadow.needsUpdate=true},
   destroy(){u.mist.value.dispose();key.shadow.map?.dispose();key.shadow.map=null;key.castShadow=false;key.shadow.autoUpdate=true;renderer.shadowMap.enabled=false}}
 }

@@ -66,6 +66,12 @@ The district controller uses fourteen closed paths and thirty-six approaches at 
 
 ### Battlefield lighting
 
+**Auto** is the default for new players and saves with the former `local` default. The old save format did not distinguish a deliberate map selection from an untouched default. Choose **Map default** once to keep using each map's original lighting. Saved fixed skies and **Day cycle** continue to work.
+
+`src/rendering/forecast.js` shuffles all 14 district presets once per pass and prevents back-to-back repeats across passes. The server sends a single match seed in the game snapshot. Auto clients use that seed and the match clock to agree on a sky, even after a district change or reconnect. Each change starts 24–40 seconds after the previous one. Sky, sun direction, fog, wind and rain interpolate over four seconds. Surface wetness responds more slowly as the street dries. Tidebreak uses the same scheduler with its own three conditions and mission clock.
+
+For repeatable visual comparisons, `tests/benchmark.py` defaults to **Map default**. With the game server running, `python tests/world/auto-weather.py` checks one full transition in two independent browsers. Run it separately from video capture on software rendering hosts.
+
 The weather module integrates a wind offset instead of scaling elapsed time by the current wind speed. A shared cloud bank in `src/rendering/clouds.js` samples the same coordinates for the sky, solar transmission and reflected rays. High and above take four extra samples toward the sun for the sky. Projected attenuation affects direct light on masonry, asphalt and glass, plus the water shader. This is a thin layer approximation. Distant reflections use a simpler sky and a local probe. Wet pavement on High and above filters the live mirror along a short streak whose width decreases over pooled water. The moving panels of the Titan cast into the scene shadow map. The two foot contacts follow the stride and emissive surfaces stay out of the shadow pass.
 
 For daylight select **Palma Market** and golden hour. For wet pavement select **Ninth Grove** and thunderstorm. **Titan Hunt** switches from evacuation to combat automatically. The two street sets use the same metre scale and weather clock. Gameplay remains real-time WebGL. The 4K regression camera explicitly requests a larger drawing buffer than the mobile resolution budget.

@@ -54,7 +54,7 @@ export function urbanModel(city,scene,renderer,quality,prefs,gunById){
    animate(p,t,g,camera,events){
      camera.updateMatrixWorld()
      frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-     climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?city.urban.weather:prefs.weather)
+     climate.update(p,g.t,prefs.weather,g.weatherSeed)
      pond.update()
      effects.update(p,g,events)
      stream.update(p,g.t)

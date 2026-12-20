@@ -562,7 +562,8 @@ export function battlefield(root,gun,mods,online,live,initial,getGun,quality,pre
   if(stationary)still={x,y,zoom,t,origin:point}
   return point
  }
- return {fit,draw,equip,get status(){return terrain?.status||'ready'},metrics:instrument?()=>({
+ return {fit,draw,equip,get status(){return terrain?.status||'ready'},get wet(){return terrain?.climate?.u.wet.value??0},metrics:instrument?()=>({
+   condition:terrain?.climate?.condition,
    tracers:pulses.count,wingFire:pulses.drone,contacts:pulses.contacts,articulated:!!arm.userData.tracked,visor:fittings?.loaded,baked:!!model.userData.baked,airborne:flight?.count,pads:props?.count,gauge:display?.value,film:!!film,smoke:smoke?.count??0,draws:gl.info.render.calls,triangles:gl.info.render.triangles,geometries:gl.info.memory.geometries,
    wet:terrain?.climate?.u.wet.value,rain:terrain?.climate?.u.rainfall.value,reflections:terrain?.mirror?.frames,water:terrain?.effects?.stats,
    streamed:terrain?.stream?.layers||0,probes:terrain?.lighting?.ready||false,climate:terrain?.climate?.level,shadows:gl.shadowMap.enabled,

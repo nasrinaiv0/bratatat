@@ -13,10 +13,12 @@ def main():
     parser.add_argument('--seconds', default=9, type=int)
     parser.add_argument('--preset')
     parser.add_argument('--field',default='palma',choices=['palma','prism','bucana'])
-    parser.add_argument('--weather',default='local')
+    parser.add_argument('--weather',default='map',help='Use a fixed map preset for repeatability, or auto for shuffled weather.')
     parser.add_argument('--gpu', action='store_true', help='Use the machine’s default renderer.')
     parser.add_argument('--size', default='844x390')
     args = parser.parse_args()
+    if args.weather == 'local':
+        args.weather = 'map'
     w, h = map(int, args.size.split('x'))
     flags = [] if args.gpu else ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-gl=angle']
     with sync_playwright() as p:
@@ -58,6 +60,7 @@ def main():
           'browser':'Chromium '+browser.version, 'renderer':gfx,
           'physical_device':False,'scene':'Titan Hunt, sustained fire and drone input',
           'district':args.field,'weather':args.weather,'layers':max(r['streamed'] for r in f),
+          'conditions':list(dict.fromkeys(r['condition'] for r in f)),
           'max_enemies':max(r['units'] for r in f),
           'viewport':[w,h], 'render_start':[f[0]['width'],f[0]['height']], 'render_end':[f[-1]['width'],f[-1]['height']],
           'quality':args.preset or 'default', 'samples':len(f), 'elapsed_ms':round(sum(timings),1),

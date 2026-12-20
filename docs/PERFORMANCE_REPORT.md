@@ -1,5 +1,28 @@
 # Tidebreak performance report
 
+## Automatic weather on 20 December 2026
+
+With a fresh Chromium 156 profile and service workers disabled, `python tests/mobile_delivery.py` measured 457,348 encoded script bytes for `f862f5c` and 458,086 for `cbea66e`. The change added 738 bytes and left 21,914 bytes under the mobile budget. The standalone HTML grew from 26,997,812 to 27,000,125 bytes.
+
+Both [Bucana Bridge runs](../art/validation/Weather-benchmark.json) used a 640 × 360 viewport and a 550 × 309 render buffer. Auto happened to start partly cloudy. The baseline used that same preset. Each sample covers the first hold before a transition.
+
+| Build | Frames | Median frame | p95 frame | Median draws | Textures |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `f862f5c` with Partly cloudy | 84 | 133.4 ms | 249.9 ms | 38 | 3 |
+| `cbea66e` with Auto | 84 | 133.3 ms | 166.7 ms | 38 | 3 |
+
+These single SwiftShader runs cannot establish a speedup or validate the 30 or 60 FPS hardware targets. To repeat, run the following on each revision with its server running. Replace `auto` with the observed fixed preset on the baseline.
+
+```sh
+python tests/benchmark.py --field bucana --weather auto --preset 'Ultra Low' --size 640x360 --seconds 9
+```
+
+### Results before camera integration, 16 December
+
+The mobile delivery check measured 444,484 encoded script bytes against the 480,000-byte budget, up 772 bytes from the combined build at `754111c`. The standalone HTML is 25,229,363 bytes. A City Patrol run on Ultra Low at 544 × 300 reported 44 draws and six textures both before and after the change from cloudy daylight to golden hour. This single view does not measure the cost of rain, reflections or shadows on a physical GPU.
+
+The weather scheduler operates on game time. It reuses its phase object, draws random numbers at condition boundaries and rebuilds the deck when exhausted. City lighting caches directions for fixed solar hours. The Tidebreak HUD replaces the icon only when the mode or condition changes.
+
 ## Character pass on 16 December 2026
 
 The integrated r187 build emits 1,724.83 kB of JavaScript, 560.80 kB compressed, with the Vite size warning. Standalone HTML is 24,630,788 bytes and includes the city and camera modes. The optional review gallery is built separately. Its PNGs and the Blender projects are excluded from the game.

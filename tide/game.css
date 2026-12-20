@@ -180,7 +180,8 @@
   }
 }
 @media (max-width: 410px) {
-  .tide .condition svg { display: none }
+  .tide .condition { flex: none; gap: 4px; padding-inline: 8px }
+  .tide .condition svg { width: 16px; height: 16px }
   .tide .mission strong { font-size: 13px }
   .tide .mission small { font-size: 9px }
 }

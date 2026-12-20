@@ -11,7 +11,7 @@ See the [camera guide](docs/camera.md) for multiplayer setup, privacy, tests and
 ## Explore a battlefield
 
 - Open **Battlefields** and choose **Palma Market** in Davao or **Ninth Grove** in BGC. Use **City Patrol** for free exploration, **Drone Rush** for waves or **Titan Hunt** for the Colossus encounter. **Bucana Bridge** has an open crossing and animated coastal water.
-- Open **City & weather** to set the time, cloud cover and rain through presets. Try golden hour in Palma Market or a thunderstorm in Ninth Grove. Use **High** or above for live wet-road reflections. The game can reduce detail automatically under load.
+- **Auto** starts each city match with a random sky and shuffles through 14 conditions every 24–40 seconds of play. Open **City & weather** to pick a fixed preset, **Map default** or **Day cycle**. Use **High** or above for live wet-road reflections. The game can reduce detail automatically under load.
 - For a private room, choose **Online → 10v10 battlefield** on the running service. Share the invite with other players on the same server. A full room has ten seats per side. Practice with CPU fill or use the smaller room option.
 - The [district and Blender guide](docs/urban-pipeline.md) covers controls, asset editing, the video-wall workflow, render budgets, reproducible 4K captures and validation. See the [engine evaluation](docs/engine.md) for device testing.
 

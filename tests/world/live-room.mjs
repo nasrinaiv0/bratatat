@@ -35,6 +35,7 @@ try{
  assert.equal(new Set(sessions.map(r=>r.seat)).size,20)
  assert.match((await send(clients[20],'join')).error,/full/)
  const initial=await send(peers[0],'start')
+ assert.ok(Number.isInteger(initial.game.weatherSeed))
  const players=initial.game.players
  assert.equal(players.length,20)
  assert.equal(players.filter(p=>p.team===0).length,10)
@@ -49,6 +50,7 @@ try{
    const states=await Promise.all(peers.map((c,i)=>send(c,'input',{seq,fwd:.3,yaw:players[sessions[i].seat].yaw,fire:seq%4===1})))
    for(const [i,r] of states.entries()){
      assert.equal(r.seat,sessions[i].seat)
+     assert.equal(r.game.weatherSeed,initial.game.weatherSeed)
      assert.equal(r.game.players.length,20)
      assert.ok(!r.game.players.some(p=>p.bot||!Number.isFinite(p.x)))
    }

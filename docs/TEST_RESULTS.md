@@ -8,6 +8,7 @@ Run from the repository root with Node 24, Python 3, Python Playwright and Chrom
 npm ci --ignore-scripts
 npm run build
 npm run test:logic
+npm run test:world
 npm start
 ```
 
@@ -27,6 +28,36 @@ python tests/tidebreak.py --record /tmp/tidebreak-frames
 python tests/tidebreak.py --offline
 python tests/tidebreak.py --offline --mission --record /tmp/mission-frames
 python tests/tide-benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
+```
+
+## Automatic weather
+
+On 20 December 2026, `cbea66e` combined the weather changes with the newer camera arena at `f862f5c`. The production and standalone builds, all 145 world tests, five gameplay suites and 21 turntable checks passed. Both clients in `tests/world/auto-weather.py` saw daylight change to blue hour after 26 seconds. The 20-seat room test verified 640 inputs and a reconnect. The 5v5 camera transport test processed 750 frames and rejoined without bot replacement.
+
+The cached PWA and standalone HTML retained the manual weather selection. Tidebreak passed its offline movement, water and weather controls check. The two-client camera duel and cooperative Titan encounter passed with synthetic camera, location and orientation inputs.
+
+### Results before camera integration, 16 December
+
+The initial weather build used `754111c`. The production and standalone builds, all five logic suites, 122 world tests and 21 turntable mesh checks passed. Vite still flags the two largest chunks.
+
+- `tests/world/forecast.test.js` checks shuffled decks, timing bounds, manual overrides, interrupted playback, server snapshots, daylight, rain and solar direction. The shuffle test samples 30 minutes of simulation for each of 64 seeds in each environment.
+- In Chromium, City Patrol shifted from cloudy daylight to golden hour at 34 seconds. In a separate Tidebreak session the first change began at 31 seconds and went from night to rain. The Tidebreak capture used a controlled frame clock. These timings describe the simulation.
+- `node tests/world/live-room.mjs` verified a common seed across 20 clients, 640 inputs and a reconnect. Two independent Chromium players in Ninth Grove both saw night change to high wind. The first attempt timed out during concurrent video capture. The pair passed in isolation.
+- The menu fit nine viewport sizes from 568 × 320 through 1440 × 900, including rotated phone layouts. A saved `local` default opened in Auto and an explicit Map default selection persisted across a reload. Cached and standalone builds retained manual rain. The portrait Tidebreak icon was visible at 390 × 844. The offline mission reached all three relays in 146 simulated frames.
+
+To repeat the weather browser checks, run one command at a time with the local server running.
+
+```sh
+python tests/play.py
+python tests/mobile_delivery.py
+python tests/tide-ui.py
+python tests/tidebreak.py
+python tests/tidebreak.py --offline --mission
+python tests/world/squad-browser.py
+node tests/world/live-room.mjs
+python tests/world/auto-weather.py
+node tests/world/live-camera.mjs
+python tests/camera_battle.py
 ```
 
 ## Blender 5 character pass on 16 December 2026
