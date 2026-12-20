@@ -1,10 +1,10 @@
 # Project Titan roadmap
 
-Last checked 16 December 2026. The first playable 3D slice is **Tidebreak**, a solo mission on a tropical coast. All 21 characters have distinct lobby models. Volt is the only playable humanoid in Tidebreak.
+Last checked 20 December 2026. The first playable 3D slice is **Tidebreak**, a solo mission on a tropical coast. All 21 characters have distinct lobby models. Volt is the only playable humanoid in Tidebreak.
 
 ## Integration status
 
-[Mobile rendering](https://github.com/nasrinaiv0/bratatat/pull/8) merged at `1c83022` and the [Blender 5 character pass](https://github.com/nasrinaiv0/bratatat/pull/9) at `754111c`. The [automatic weather update](urban-pipeline.md#battlefield-lighting) builds on that combined version and shares a match clock across city clients using Auto.
+[Mobile rendering](https://github.com/nasrinaiv0/bratatat/pull/8) merged at `1c83022`, the [Blender 5 character pass](https://github.com/nasrinaiv0/bratatat/pull/9) at `754111c` and the [camera arena changes](https://github.com/nasrinaiv0/bratatat/pull/10) at `f862f5c`. The [automatic weather update](urban-pipeline.md#battlefield-lighting) builds on all three and shares a match clock across city clients using Auto.
 
 [PR 2](https://github.com/nasrinaiv0/bratatat/pull/2) merged into the city and camera build. The Blender 5.3.1 character pass starts from `822a0a9`, including [PR 7](https://github.com/nasrinaiv0/bratatat/pull/7). Choose **Game mode → Arcade** for the [updated roster](../art/validation/Roster.jpg) or **Tidebreak** for the [playable Volt rig](../art/Volt.blend).
 

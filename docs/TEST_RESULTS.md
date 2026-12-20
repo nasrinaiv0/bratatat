@@ -30,9 +30,15 @@ python tests/tidebreak.py --offline --mission --record /tmp/mission-frames
 python tests/tide-benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
 ```
 
-## Automatic weather on 16 December 2026
+## Automatic weather
 
-The weather branch builds on `754111c`. The production and standalone builds, all five logic suites, 122 world tests and 21 turntable mesh checks passed. Vite still flags the two largest chunks.
+On 20 December 2026, `cbea66e` combined the weather changes with the newer camera arena at `f862f5c`. The production and standalone builds, all 145 world tests, five gameplay suites and 21 turntable checks passed. Both clients in `tests/world/auto-weather.py` saw daylight change to blue hour after 26 seconds. The 20-seat room test verified 640 inputs and a reconnect. The 5v5 camera transport test processed 750 frames and rejoined without bot replacement.
+
+The cached PWA and standalone HTML retained the manual weather selection. Tidebreak passed its offline movement, water and weather controls check. The two-client camera duel and cooperative Titan encounter passed with synthetic camera, location and orientation inputs.
+
+### Results before camera integration, 16 December
+
+The initial weather build used `754111c`. The production and standalone builds, all five logic suites, 122 world tests and 21 turntable mesh checks passed. Vite still flags the two largest chunks.
 
 - `tests/world/forecast.test.js` checks shuffled decks, timing bounds, manual overrides, interrupted playback, server snapshots, daylight, rain and solar direction. The shuffle test samples 30 minutes of simulation for each of 64 seeds in each environment.
 - In Chromium, City Patrol shifted from cloudy daylight to golden hour at 34 seconds. In a separate Tidebreak session the first change began at 31 seconds and went from night to rain. The Tidebreak capture used a controlled frame clock. These timings describe the simulation.
@@ -50,6 +56,8 @@ python tests/tidebreak.py --offline --mission
 python tests/world/squad-browser.py
 node tests/world/live-room.mjs
 python tests/world/auto-weather.py
+node tests/world/live-camera.mjs
+python tests/camera_battle.py
 ```
 
 ## Blender 5 character pass on 16 December 2026
