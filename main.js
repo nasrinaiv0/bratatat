@@ -7,7 +7,7 @@ import {playlists} from './src/ar/modes.js'
 import {alignmentView,showAlignment} from './src/ar/tracking.js'
 import {choice,codeForm,lobbyView,drawInvite,bindFormat,publicQueue} from './src/ar/party-ui.js'
 import {session} from './src/ar/session.js'
-import {worldOptions} from './src/world/options.js'
+import {weatherLabel,weatherPreference,worldOptions} from './src/world/options.js'
 import {shopPanel} from './src/shops/terminal.js'
 import {workbench} from './armory.js'
 import {graphicsPanel,controlsPanel} from './preferences.js'
@@ -80,11 +80,12 @@ const state = {
   volume: 72,
   sound: true,
   motion: !matchMedia('(prefers-reduced-motion: reduce)').matches,
-  weather:'local',density:2,stage:'auto',
+  density:2,stage:'auto',
   gyro:true,field:'palma',hero:0,operators:{},thirdPerson:false,sensitivity:100,
   mods:{},drone:0,ownedDrones:[0],edgeFire:true,electric:false,fieldLook:true,vibration:true,
   name:'Cat '+(1000+Math.floor(Math.random()*9000)),
   ...progress,
+  weather:weatherPreference(progress.weather),
 }
 // New players and previous saves both receive all seven unpainted models.
 for(let id=294;id<=300;id++)if(!state.owned.includes(id))state.owned.push(id)
@@ -138,7 +139,7 @@ function locationPicker(group=chooseGroup()) {
  const tabs=[['davao','Davao City'],['bgc','BGC'],['solo','Landscapes']]
  const top=`<div class="switch-tabs">${tabs.map(([id,title])=>`<button class="${id===group?'selected':''}" data-a="group:${id}">${title}</button>`).join('')}</div>`
  const scenes=city?Object.values(districts).filter(d=>group==='davao'?d.city!=='bgc':d.city==='bgc').map(d=>`<button class="scene${d.urban?' expanded':''}" data-a="field:${d.id}" aria-pressed="${mode!==4&&state.field===d.id}">${minimap(d)}<div><strong>${d.area}</strong><small>${d.urban?'District • Stores & traffic':(d.bridge?'★ Favorite':d.label)+' • '+d.light}</small></div>${state.field===d.id?icon(Check):''}</button>`).join(''):locations.map(([file,name,region],i)=>`<button class="scene" data-a="scene:${i}" aria-pressed="${mode!==4&&!field()&&state.scene===i}"><img alt="" src="${asset(file)}"><div><strong>${name}</strong><small>${region}</small></div>${!field()&&state.scene===i?icon(Check):''}</button>`).join('')+`<button class="scene live" data-a="scene:5" aria-pressed="${mode===4}">${icon(Camera,30)}<div><strong>Camera Rush</strong><small>Turn your phone to aim</small></div></button>`
- pop('locations','Battlefields',top+`${city?`<button class="world-link wide" data-a="environment">${icon(CloudSun,19)} City & weather<em>${state.weather==='local'?'Map default':state.weather}</em>${icon(ChevronRight,15)}</button>`:''}<div class="scenes">${scenes}</div><p class="credit">${city?'Fictional city arenas and 3D districts • © OpenStreetMap contributors • ODbL 1.0':'Drone Rush & Practice • Live camera stays on this device.'}</p>`)
+ pop('locations','Battlefields',top+`${city?`<button class="world-link wide" data-a="environment">${icon(CloudSun,19)} City & weather<em>${weatherLabel(state.weather)}</em>${icon(ChevronRight,15)}</button>`:''}<div class="scenes">${scenes}</div><p class="credit">${city?'Fictional city arenas and 3D districts • © OpenStreetMap contributors • ODbL 1.0':'Drone Rush & Practice • Live camera stays on this device.'}</p>`)
 }
 
 let toastTimer

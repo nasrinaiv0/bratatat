@@ -85,7 +85,10 @@ export function createGame(type='solo',players=[createPilot(0,0)],district='',op
  if(solo)Object.assign(players[0],{x:0,z:-6,yaw:0,hp:5,max:5})
  const game={type,titan:type==='hunt'||type==='raid',district:districtId(district),flightReady:0,t:0,length:durations[type]||0,players,drones:[],bolts:[],serial:0,scan:[0,0],scores:[0,0],seq:0,events:[],wave:1,spawned:0,goal:6,nextSpawn:150,count:0,over:false}
  game.reconEnabled=!options.liveCamera&&type!=='camera'&&type!=='party'
- if(game.district)for(const p of players)Object.assign(p,spawnAt(mapOf(game),p.id,p.team,solo))
+ if(game.district){
+   game.weatherSeed=Math.floor(Math.random()*2**32)
+   for(const p of players)Object.assign(p,spawnAt(mapOf(game),p.id,p.team,solo))
+ }
  if(game.titan)titanSpawn(game)
  if(type==='free'||type==='teams'){
   if(type==='free'){game.scan=players.map(()=>0);game.scores=players.map(()=>0)}

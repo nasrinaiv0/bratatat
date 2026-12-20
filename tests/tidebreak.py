@@ -74,6 +74,10 @@ with sync_playwright() as api:
         assert not errors, errors
         return state
     assert play(3)[0] == 'idle'
+    condition = page.locator('.condition')
+    initial = condition.get_attribute('data-weather')
+    assert initial in ('Clear', 'Rain', 'Night')
+    assert condition.locator('span').text_content() == 'Auto'
     page.keyboard.press('Escape')
     page.wait_for_selector('dialog[open]')
     page.locator('dialog .primary').click()
@@ -132,14 +136,20 @@ with sync_playwright() as api:
         assert play(6,'w')[0] == 'swim'
         assert play(8,'c')[0] == 'dive'
         play(8)
-        page.locator('.condition').click()
-        page.locator('.condition').click()
-        assert page.locator('.condition span').text_content() == 'Rain'
+        for name in ['Clear', 'Rain']:
+            condition.click()
+            assert condition.get_attribute('data-weather') == name
+            assert condition.locator('span').text_content() == name
         play(10,'s','Shift')
         play(9,'s','Shift')
         play(5)
         assert set(['idle','walk','run','sprint','jump','fall','land','prone','crouch','swim','dive']).issubset(sequence)
         assert sequence[-1] == 'idle'
+        condition.click()
+        assert condition.get_attribute('data-weather') == 'Night'
+        condition.click()
+        assert condition.locator('span').text_content() == 'Auto'
+        assert condition.get_attribute('data-weather') == initial
     assert not errors, errors
     browser.close()
     if args.record:

@@ -29,6 +29,8 @@ Choose **Tidebreak** on the mode card, use **Tidebreak 3D** in the desktop lobby
 | G or 1–8 | Open the emote wheel or perform a gesture while idle |
 | Escape, weather button | Pause, cycle through Auto, Clear, Rain and Night |
 
+Tidebreak starts in **Auto**. The icon shows the current weather. Clear, Rain and Night appear in a random order, changing every 24–40 seconds of mission time. Tap the weather button to hold a particular condition. Cycle back to **Auto** to rejoin the running forecast. Pausing freezes the forecast.
+
 On touchscreens, drag the left pad to move, drag the view to look around, and use the action buttons. The largest stick deflections sprint. **Settings → Tidebreak controls** adjusts sensitivity, field of view, action keys and gestures. Assigning an occupied slot swaps the two entries. Six presets range from Low to Cinematic. Choose a preset before entering the mission. The 3D scene needs WebGL 2. The original modes remain available if 3D cannot start.
 
 [Complete mission](art/validation/Mission.mp4) · [Movement and controls](art/validation/Tidebreak.mp4) · [Editable Volt master](art/Volt.blend) · [Game asset](public/volt.glb) · [Blender build](tools/blender/README.md) · [Project status](docs/MASTER_ROADMAP.md) · [Checks](docs/TEST_RESULTS.md) · [Measurements](docs/PERFORMANCE_REPORT.md) · [Limitations](docs/KNOWN_LIMITATIONS.md)

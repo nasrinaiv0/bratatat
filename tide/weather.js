@@ -4,8 +4,10 @@ import {
   Mesh, PCFShadowMap, RedFormat, RepeatWrapping, ShaderMaterial, SphereGeometry, Vector3,
   LinearFilter, LinearMipmapLinearFilter,
 } from 'three'
+import { createForecast } from '../src/rendering/forecast.js'
 
-const { clamp, damp, smoothstep } = MathUtils
+export const conditions = ['Auto', 'Clear', 'Rain', 'Night']
+const { clamp, lerp, smoothstep } = MathUtils
 
 // A small wrapping noise field, reused for every octave of the cloud layer.
 function cloudNoise() {
@@ -99,7 +101,7 @@ function environment() {
   return map
 }
 
-export function createWeather(scene, renderer, level) {
+export function createWeather(scene, renderer, level, seed) {
   const sun = new Vector3(), horizon = new Color()
   const noise = cloudNoise(), sky = skyDome(sun, horizon, noise)
   const uniforms = sky.material.uniforms
@@ -126,21 +128,33 @@ export function createWeather(scene, renderer, level) {
   scene.add(rainField)
   const night = new Color(0x172441), noon = new Color(0xc4e4f5)
   const dusk = new Color(0xffbd94), storm = new Color(0x8196ad)
-  let altitude = 0.72
+  const forecast = createForecast(conditions.slice(1), seed)
+  let phase = forecast(0), altitude = 0.72
+  let previousMode = 0, startAltitude, startRain, blend = 1
+  const elevation = (name, drift) => name === 'Night' ? -0.62 + drift : 0.66 + drift
   const pale = new Color(0xfff2d6)
   const weather = {
     sun, mode: 0, daylight: 1, rain: 0, wet: 0, underwater: false,
+    get condition() { return this.mode ? conditions[this.mode] : phase.to },
     update(dt, time, camera, target) {
-      // Auto follows a six minute solar cycle. Manual presets transition
-      // continuously and can be used to inspect the same route in a storm.
-      const angle = 0.80 - time * Math.PI / 180
-      const elevation = this.mode === 0 ? Math.sin(angle) : this.mode === 3 ? -0.62 : 0.66
-      altitude = damp(altitude, elevation, 1.6, dt)
+      // Keep the forecast on mission time while a manual override is active.
+      phase = forecast(time * 1000)
+      const drift = this.mode ? 0 : 0.24 * Math.sin(0.80 - time * Math.PI / 180)
+      const f = this.mode ? 1 : smoothstep(phase.f, 0, 1)
+      const skyHeight = lerp(elevation(phase.from, drift), elevation(this.condition, drift), f)
+      const rainfall = lerp(phase.from === 'Rain' ? 1 : 0, this.condition === 'Rain' ? 1 : 0, f)
+      if (this.mode !== previousMode) {
+        previousMode = this.mode
+        startAltitude = altitude
+        startRain = this.rain
+        blend = 0
+      }
+      blend = Math.min(1, blend + dt / 2.3)
+      const mix = smoothstep(blend, 0, 1)
+      altitude = blend === 1 ? skyHeight : lerp(startAltitude, skyHeight, mix)
+      const rain = this.rain = blend === 1 ? rainfall : lerp(startRain, rainfall, mix)
       sun.set(.57, altitude, -.69).normalize()
       const light = this.daylight = smoothstep(sun.y, -0.27, 0.27)
-      const targetRain = this.mode === 0 ? smoothstep(Math.sin(time * 0.044 - 1.5), 0.52, 0.98)
-        : this.mode === 2 ? 1 : 0
-      const rain = this.rain = damp(this.rain, targetRain, 1.35, dt)
       this.wet = clamp(this.wet + dt * (rain * 0.28 - light * 0.042), 0, 1)
       horizon.copy(night).lerp(noon, light).lerp(dusk, (1 - Math.abs(sun.y)) ** 4 * light)
       horizon.lerp(storm, rain * light)
@@ -149,7 +163,8 @@ export function createWeather(scene, renderer, level) {
       uniforms.time.value = time
       fill.intensity = 0.36 + light * 0.96
       scene.environmentIntensity = 0.15 + 0.7 * light
-      key.intensity = (0.48 + light * 3.25) * (1 - rain * 0.76)
+      // Fade the key at the horizon as its shadow source switches to the moon.
+      key.intensity = (0.48 + light * 3.25) * (1 - rain * 0.76) * smoothstep(Math.abs(sun.y), 0, 0.16)
       key.color.set(0x94bdff).lerp(dusk, light).lerp(pale, light * Math.max(0, sun.y))
       key.target.position.copy(target)
       key.position.copy(target).addScaledVector(sun, sun.y < 0 ? -44 : 44)

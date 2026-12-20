@@ -3,7 +3,7 @@ import {
   PerspectiveCamera, Scene, WebGLRenderer, MathUtils,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { ArrowUp, ChevronUp, CloudSun, Pause, Radio, Scan, Waves, Smile, Zap, Crosshair, RotateCw, Shield, ArrowDown } from 'lucide'
+import { ArrowUp, ChevronUp, CloudSun, CloudRain, MoonStar, Pause, Radio, Scan, Waves, Smile, Zap, Crosshair, RotateCw, Shield, ArrowDown } from 'lucide'
 import { asset } from '../assets.js'
 import { createArcade } from './arcade.js'
 import { createCoast } from './coast.js'
@@ -12,9 +12,9 @@ import { expedition } from './expedition.js'
 import { pipeline } from './pipeline.js'
 import { createPlayer } from './player.js'
 import { createWater } from './water.js'
-import { createWeather } from './weather.js'
+import { conditions, createWeather } from './weather.js'
 
-const conditions = ['Auto', 'Clear', 'Rain', 'Night']
+const conditionIcons = { Clear: CloudSun, Rain: CloudRain, Night: MoonStar }
 const step = 1 / 60
 const set = (el, value) => { if (el.textContent !== value) el.textContent = value }
 
@@ -25,7 +25,7 @@ function display(root, icon, pause, options) {
     <div class="mission">
       <button class="square" aria-label="Pause">${icon(Pause)}</button>
       <div><small>Tidebreak &nbsp; / &nbsp; <span>0 of 3</span></small><strong>Link shore relay</strong></div>
-      <button class="condition" aria-label="Change weather">${icon(CloudSun)}<span>Auto</span></button>
+      <button class="condition" aria-label="Change weather"></button>
     </div>
     <div class="bearing">${icon(ArrowUp,19)} <b></b></div>
     <div class="readout"><span>VOLT</span> <b></b></div>
@@ -161,9 +161,21 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
   const task = expedition(scene, water, coast, cue)
   const keys = controls(root, canvas, controller.signal, state)
   scene.add(model)
+  let shownCondition
+  function showWeather() {
+    const current = weather.condition
+    shownCondition = current
+    const mode = conditions[weather.mode]
+    const button = hud.condition
+    button.dataset.weather = current
+    button.title = weather.mode ? current : `Auto · ${current} · Shuffles during play`
+    button.setAttribute('aria-description', button.title)
+    button.innerHTML = `${icon(conditionIcons[current])}<span>${mode}</span>`
+  }
+  showWeather()
   bindAction(hud.condition, () => {
     weather.mode = (weather.mode + 1) % conditions.length
-    set(hud.condition.querySelector('span'), conditions[weather.mode])
+    showWeather()
   }, controller.signal)
 
   let frame, previous, stopped = false, time = 0, accumulator = 0
@@ -216,6 +228,7 @@ export function startTide({ root, model, state, icon, pause, finish, cue }) {
     renderer.info.reset()
     followPlayer(player, input, dt, task.riding)
     weather.update(dt, time, camera, player.position)
+    if (shownCondition !== weather.condition) showWeather()
     coast.update(dt, time, weather.rain, player)
     suit(player, camera, weather, dt)
     water.update(dt, time, player, weather.rain, weather.sun, weather.daylight)

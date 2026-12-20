@@ -32,6 +32,9 @@ with sync_playwright() as api:
     assert [settings['fov'], settings['sensitivity']] == [62,115]
     p.goto(base+'?mode=tidebreak')
     p.wait_for_function("document.querySelector('.tide .readout b')?.textContent==='idle'")
+    assert p.locator('.condition svg').is_visible()
+    assert p.locator('.condition span').text_content() == 'Auto'
+    assert p.locator('.condition').evaluate('button => button.getBoundingClientRect().right <= innerWidth')
     p.keyboard.press('v')
     p.wait_for_selector('.reticle:visible')
     p.tap('[data-key=KeyF]')

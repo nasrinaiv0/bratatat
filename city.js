@@ -175,7 +175,7 @@ export function cityModel(city,scene,quality,renderer,prefs){
   },animate(p,t,g,camera){
   camera.updateMatrixWorld()
   frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-  climate.update(p,g.t,prefs.weather==='local'||!prefs.weather?initial:prefs.weather)
+  climate.update(p,g.t,prefs.weather,g.weatherSeed)
   screens?.update(p,g.t)
      grove.update(p,g.t,onScreen,camera.rotation.y)
   fleet.update(p,g,g.t,onScreen)

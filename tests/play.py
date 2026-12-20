@@ -47,6 +47,8 @@ def check(browser,single):
     act('field:'+field)
     act('locations')
     act('environment')
+    assert t.locator('[data-setting="weather"] button[aria-pressed=true]').get_attribute('value') == 'auto'
+    assert t.locator('dialog[open]').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
     t.locator('[data-setting="weather"] button[value="rain"]').click()
     t.locator('#apply-city').click()
     act('modes')
@@ -59,7 +61,7 @@ def check(browser,single):
         t.screenshot(path='/tmp/play-error.png')
         raise
     state=t.evaluate('last')
-    assert state['district']==field and state['wet']>.9 and state['rain']>.9,state
+    assert state['district']==field and state['condition']=='rain' and state['wet']>.9 and state['rain']>.9,state
     t.keyboard.down('Space')
     t.wait_for_function('last.shots>0')
     t.keyboard.up('Space')

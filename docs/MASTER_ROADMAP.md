@@ -4,6 +4,8 @@ Last checked 16 December 2026. The first playable 3D slice is **Tidebreak**, a s
 
 ## Integration status
 
+[Mobile rendering](https://github.com/nasrinaiv0/bratatat/pull/8) merged at `1c83022` and the [Blender 5 character pass](https://github.com/nasrinaiv0/bratatat/pull/9) at `754111c`. The [automatic weather update](urban-pipeline.md#battlefield-lighting) builds on that combined version and shares a match clock across city clients using Auto.
+
 [PR 2](https://github.com/nasrinaiv0/bratatat/pull/2) merged into the city and camera build. The Blender 5.3.1 character pass starts from `822a0a9`, including [PR 7](https://github.com/nasrinaiv0/bratatat/pull/7). Choose **Game mode → Arcade** for the [updated roster](../art/validation/Roster.jpg) or **Tidebreak** for the [playable Volt rig](../art/Volt.blend).
 
 The [Bratatat studio](../art/Bratatat.blend) imports the real turntable geometry. Volt has an updated close mesh and baked materials. The other characters share the lighting work. The next art review should focus on close facial detail, high-motion joints and matching the other suits against the original sheets.

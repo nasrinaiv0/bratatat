@@ -24,5 +24,6 @@ with sync_playwright() as pw:
     t.screenshot(path=folder/'battle-10v10.png')
     assert not errors,errors[:3]
     assert t.evaluate('stats.district')=='prism'
+    assert t.evaluate("stats.weather === 'auto' && !!stats.condition")
     print('10v10 room, CPU fill, urban spawn and WebGL passed',flush=True)
     b.close()

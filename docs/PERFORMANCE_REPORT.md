@@ -1,5 +1,11 @@
 # Tidebreak performance report
 
+## Automatic weather on 16 December 2026
+
+The mobile delivery check measured 444,484 encoded script bytes against the 480,000-byte budget, up 772 bytes from the combined build at `754111c`. The standalone HTML is 25,229,363 bytes. A City Patrol run on Ultra Low at 544 × 300 reported 44 draws and six textures both before and after the change from cloudy daylight to golden hour. This single view does not measure the cost of rain, reflections or shadows on a physical GPU.
+
+The weather scheduler operates on game time. It reuses its phase object, draws random numbers at condition boundaries and rebuilds the deck when exhausted. City lighting caches directions for fixed solar hours. The Tidebreak HUD replaces the icon only when the mode or condition changes.
+
 ## Character pass on 16 December 2026
 
 The integrated r187 build emits 1,724.83 kB of JavaScript, 560.80 kB compressed, with the Vite size warning. Standalone HTML is 24,630,788 bytes and includes the city and camera modes. The optional review gallery is built separately. Its PNGs and the Blender projects are excluded from the game.

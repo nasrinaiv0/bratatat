@@ -41,6 +41,8 @@ dialog:has(.terminal) h2,dialog:has(.city-settings) h2{font-size:clamp(20px,4.25
 .sky-options{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .sky-options button{background:var(--tint);padding:9px 5px;gap:6px;font-size:clamp(12px,1.6vmax,15px);min-height:42px;border-radius:10px;font-weight:850}
 .sky-options [aria-pressed=true]{background:rgb(202 254 132/.19);color:var(--lime)}
+.sky-options[data-setting=weather] [value=auto]{grid-column:1/-1;flex-direction:row}
+.sky-options[data-setting=weather] [value=auto] small{font-size:.9em;font-weight:650;color:inherit;margin-left:4px;padding-left:8px;border-left:1px solid currentColor}
 .sky-options[data-setting=stage]{grid-template-columns:repeat(3,1fr)}
 .city-settings footer{margin-top:16px}
 .city-settings .primary{font-size:15px;padding:10px 22px;min-width:105px;min-height:42px;border-radius:11px;flex:none}
@@ -60,21 +62,25 @@ dialog:has(.terminal) h2,dialog:has(.city-settings) h2{font-size:clamp(20px,4.25
 @media(max-aspect-ratio:1.6/1) and (orientation:landscape),(min-aspect-ratio:1/1.6) and (orientation:portrait){
  .sky-options button{flex-direction:column}
 }
+@media(max-height:790px),(max-width:790px){
+ .city-settings:has([data-setting=stage]){display:grid;grid-template-columns:2fr 1fr;gap:5px 12px}
+ .city-settings section:first-child{grid-row:span 2;display:flex;flex-direction:column}
+ .city-settings [data-setting=weather]{flex:1;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .city-settings [data-setting=stage],.city-settings [data-setting=density]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .city-settings footer{grid-column:1/-1}
+ .sky-options button{font-size:clamp(10px,1.51vmax,12px);line-height:1.1;gap:4px}
+}
 @media(max-height:459px),(max-width:459px){
- dialog:has(.city-settings){padding:11px 17px}
+ dialog:has(.city-settings){padding:9px 15px}
  dialog:has(.city-settings) h2{font-size:18px;margin-bottom:6px}
  dialog:has(.city-settings) .close{top:6px;right:12px;width:33px;height:33px}
- .city-settings{display:grid;grid-template-columns:1.1fr 1fr;gap:5px 10px}
- .city-settings h3{grid-column:1/-1;margin:3px 0 1px;font-size:10px}
- .city-settings [data-setting=weather]{grid-column:1/-1}
- .city-settings [data-setting=stage]{grid-column:1;grid-row:4}
- .city-settings [data-setting=density]{grid-column:2;grid-row:4;grid-template-columns:repeat(2,minmax(0,1fr))}
- .city-settings:has([data-setting=density]) h3:nth-of-type(2){grid-column:1}
- .city-settings h3:nth-of-type(3){grid-column:2;grid-row:3}
- .city-settings:not(:has([data-setting=density])) [data-setting=stage]{grid-column:1/-1}
+ .city-settings h3{margin:2px 0 4px;font-size:10px}
  .sky-options{gap:4px}
- .sky-options button{font-size:clamp(10px,1.51vmax,12px);min-height:clamp(31px,10.25vmin,40px);padding:4px 5px;line-height:1.09;gap:4px}
- .city-settings footer{grid-column:1/-1;margin-top:4px}
+ .sky-options button{min-height:clamp(29px,9.5vmin,40px);padding:3px}
+ .city-settings footer{margin-top:4px}
  .city-settings footer small{font-size:11px}
  .city-settings .primary{padding:7px 15px;font-size:13px;min-height:37px}
+}
+@media(max-width:719px) and (max-height:719px){
+ .sky-options [value]:not([value=auto]) svg{display:none}
 }
