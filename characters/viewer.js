@@ -143,7 +143,7 @@ function createViewer() {
   light(0x8fd4ff, 6, 3, 3, -4)
   light(0xffbc91, 3.2, -3, 1, -4)
 
-  let angle = 0, drag, frame
+  let angle = 0, drag, frame, landscapeLocked
   function draw() {
     frame = null
     if (!character || !canvas.clientWidth || !canvas.clientHeight) return
@@ -158,7 +158,12 @@ function createViewer() {
   }
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight
-    if (!w || !h) return
+    if (!w || !h) {
+      // A match hides the lobby. Release its large multisample buffers
+      // without discarding the selected model or its rotation.
+      if (canvas.width > 2 || canvas.height > 2) renderer.setSize(1, 1, false)
+      return
+    }
     // The widest arm reaches 83 units from the pivot at full rotation.
     const scale = Math.min(w / 174, h / 194)
     canvas.parentElement.style.setProperty('--unit', scale + 'px')
@@ -193,11 +198,13 @@ function createViewer() {
   canvas.onpointerdown = (e) => {
     if (!e.isPrimary || e.button !== 0) return
     canvas.setPointerCapture(e.pointerId)
-    drag = { x: e.clientX, angle, id: e.pointerId }
+    // The city lobby rotates its entire playing surface on portrait phones.
+    const axis = landscapeLocked && innerHeight > innerWidth ? 'clientY' : 'clientX'
+    drag = { axis, start: e[axis], angle, id: e.pointerId }
   }
   canvas.onpointermove = (e) => {
     if (drag?.id === e.pointerId)
-      rotate(drag.angle + (e.clientX - drag.x) * 360 / Math.min(480, canvas.clientWidth))
+      rotate(drag.angle + (e[drag.axis] - drag.start) * 360 / Math.min(480, canvas.clientWidth))
   }
   canvas.onlostpointercapture = () => { drag = null }
 
@@ -238,7 +245,8 @@ function createViewer() {
     rotate(angle)
   }
 
-  return (display, name, gun) => {
+  return (display, name, gun, locked) => {
+    landscapeLocked = locked
     drag = null
     if (selection?.name !== name) select(name)
     tintProp(name, gun)
@@ -251,9 +259,9 @@ function createViewer() {
 
 // Reuse the same canvas and GPU resources across lobby and loadout changes.
 let viewer
-export function showCharacter(display, name, gun) {
+export function showCharacter(display, name, gun, landscapeLocked = false) {
   if (viewer === undefined) viewer = createViewer()
   if (!viewer) return false
-  viewer(display, name, gun)
+  viewer(display, name, gun, landscapeLocked)
   return true
 }

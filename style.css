@@ -1497,7 +1497,7 @@ dialog:has(.scenes){width:min(81vmax,810px)}
 .modes-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 dialog:has(.modes-grid){width:min(93vmax,704px)}
 .modes-grid .mode{margin:0;padding:16px;border-radius:18px}
-@media(max-width:1120px),(max-height:630px){
+@media(max-width:1260px),(max-height:630px){
  .quick-tools .utility span{display:none}
  .quick-tools .utility{gap:5px;min-width:38px;padding:9px}
  .preview-tabs button{font-size:13px;padding:4px 8px;gap:4px}
@@ -1658,3 +1658,95 @@ nav,.quick-tools .preview-tabs,.quick-tools .utility,.tools .wallet,.tools .squa
 .large-squad h3{margin:0;padding:6px;background:#0a1124ed;position:sticky;top:0;z-index:1}
 .large-squad .pilot{padding:6px 9px;margin-top:4px;font-size:12px;border-radius:8px}
 .large-squad .pilot.self{color:#cffc78;background:#aaff5021}
+
+/* The reference models stand in the space between the loadout and Play. */
+dialog {
+  --roster-width: 94vmax;
+  --roster-height: 94vmin;
+  --roster-columns: 7;
+}
+.lobby .display.character-stage {
+  inset: calc(var(--top) + 3.8vmin + 47px) 21% 3vmin;
+  height: auto;
+  grid-template-rows: minmax(0, 1fr) auto;
+  animation: none;
+}
+.character-stage canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  touch-action: none;
+}
+.character-stage.turntable::before {
+  content: '';
+  position: absolute;
+  bottom: calc(50% + 16px - 97 * var(--unit));
+  width: calc(92 * var(--unit));
+  height: calc(14 * var(--unit));
+  border-radius: 50%;
+  background: #100922a8;
+  filter: blur(9px);
+}
+.character-stage .turn {
+  display: flex;
+  position: static;
+  transform: none;
+  background: #17133399;
+}
+.character-stage.portrait-only {
+  padding: 1vmin;
+  cursor: default;
+  font-weight: 850;
+  font-size: clamp(11px, 2vmin, 17px);
+  text-shadow: 0 2px 5px #15132a;
+}
+.portrait-only .character-art { width: min(36vmin, 24vmax) }
+.character-card { max-width: 32vmax }
+.lobby .character-card h1 {
+  font-size: clamp(18px, min(3.75vmax, 6.5vmin), 70px);
+  line-height: 1;
+  margin: 1vmin 0 2.2vmin;
+}
+.character-card .slots { gap: min(1vmax, 12px) }
+.character-card :is(.slot, .all) {
+  width: min(5.5vmax, 13vmin, 100px);
+  height: min(5.5vmax, 13vmin, 100px);
+  background: #171333b5;
+}
+.character-card .slot::after { display: none }
+.character-card .slot[aria-pressed=true] { box-shadow: 0 0 0 2px var(--lime) }
+.character-card .character-art { width: 100% }
+.character-card .all {
+  flex-direction: column;
+  gap: .25em;
+  font-size: clamp(10px, 1vmax, 16px);
+  font-weight: 900;
+}
+.quick-tools .tide-link { color: #c4faff }
+@media (max-height: 640px), (max-width: 640px) {
+  .lobby .display.character-stage { top: calc(var(--top) + 1vmin + 39px) }
+  .character-card .role { font-size: 10px; padding: 3px 6px }
+  .character-card .all svg { width: 16px; height: 16px }
+}
+@media (max-height: 940px) and (max-width: 940px) {
+  .quick-tools .tide-link svg { display: none }
+  .lobby:has(.character-stage) .preview-tabs button { padding-inline: 5px }
+}
+/* Tablets can use the full-size rank card and still be too narrow to
+   fit both the badge and the character controls between the edges. */
+@media (min-width: 641px) and (min-height: 641px) and (max-width: 940px) and (max-height: 940px) {
+  .lobby:has(.character-stage) :is(.profile .badge, .location-sign) { display: none }
+}
+@media (max-height: 759px) and (max-width: 759px) {
+  .character-card .all svg { display: none }
+  .lobby .character-card h1 { font-size: min(3.5vmax, 6.5vmin) }
+}
+@media (max-height: 620px) and (max-width: 620px) {
+  .lobby:has(.character-stage) .quick-tools { gap: 3px }
+  .lobby:has(.character-stage) .quick-tools :is(.utility, .preview-tabs button) {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}

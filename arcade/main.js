@@ -1,7 +1,8 @@
 import './styles.js'
 import { openLobby } from '../lobbies.js'
 import { endpoint, websocketURL, publicOrigin } from '../native.js'
-import { groups, roster } from '../characters/roster.js'
+import { roster } from '../characters/roster.js'
+import { openRoster, portrait, selectedCharacter, rememberCharacter } from '../characters/picker.js'
 import { showCharacter } from '../characters/viewer.js'
 import { makeAudio } from '../audio.js'
 import { asset } from '../assets.js'
@@ -68,7 +69,7 @@ const state = {
   ...readSave(),
 }
 restoreControls(state)
-if (!roster.includes(state.character)) state.character = roster[0]
+state.character = selectedCharacter(state.character)
 if (!Number.isInteger(state.graphics) || !presets[state.graphics])
   state.graphics = matchMedia('(pointer: coarse)').matches ? 1 : 2
 function readSave() {
@@ -255,22 +256,6 @@ function header() {
  <button class="square audio" aria-label="Toggle sound" data-a="sound">${icon(state.sound ? Volume2 : VolumeX)}</button>
  <button class="square" aria-label="Settings" data-a="settings">${icon(Settings)}</button></div></header>`
 }
-function characterPicker() {
-  const featured = `<button class="featured" data-a="character:0" aria-pressed="${state.character === roster[0]}">
-    <i style="background-image:url('${asset('bratatat')}')"></i>${roster[0]}</button>`
-  // The 5×4 portrait sheet excludes the featured hero.
-  const sections = Object.entries(groups).map(([title, names]) => {
-    const options = names.map((name) => {
-      const id = roster.indexOf(name)
-      const tile = id - 1
-      return `<button data-a="character:${id}" aria-pressed="${name === state.character}">
-        <i style="background-position:${tile % 5 * 25}% ${Math.floor(tile / 5) * 100 / 3}%"></i>${name}</button>`
-    })
-    return `<h3>${title}</h3><div>${options.join('')}</div>`
-  })
-  pop('roster', 'Choose character',
-    `<div class="roster" style="--portraits:url('${asset('portraits')}')">${featured}${sections.join('')}</div>`)
-}
 function lobby() {
   const g = collection[state.gun],
     owned = state.owned
@@ -362,14 +347,19 @@ function render() {
     const gun = collection[state.gun]
     if (showCharacter(display, mode === 3 ? 'Volt' : state.character, gun)) return
     // Preserve the existing swipeable artwork on browsers without WebGL 2.
-    display.innerHTML = `<div class="float">${weapon(gun, 'hero')}</div>`
+    display.innerHTML = `<div class="float">${weapon(gun, 'hero')}</div>
+      ${mode === 3 ? '' : `<button class="portrait-picker" data-a="roster" aria-haspopup="dialog">
+        ${portrait(roster.indexOf(state.character))}${state.character} • Portrait ${icon(ChevronDown, 16)}
+      </button>`}`
     let x
     display.onpointerdown = (e) => {
+      if (e.target.closest('button')) return
       x = e.clientX
       e.currentTarget.setPointerCapture(e.pointerId)
     }
     display.onpointerup = (e) => {
-      if (Math.abs(e.clientX - x) > 45) act(x > e.clientX ? 'next' : 'prev')
+      if (x != null && Math.abs(e.clientX - x) > 45) act(x > e.clientX ? 'next' : 'prev')
+      x = null
     }
   }
 }
@@ -782,10 +772,11 @@ function act(action) {
       close()
       break
     case 'roster':
-      characterPicker()
+      openRoster(dialog, pop, state.character)
       break
     case 'character':
       state.character = roster[id]
+      rememberCharacter(state.character)
       save()
       close()
       render()

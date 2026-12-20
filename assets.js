@@ -8,6 +8,20 @@ export function decodeBytes(base64) {
   return bytes
 }
 
+// Lobby models are procedural. Load the glTF parser and Meshopt WASM only
+// when the city or a camera match needs a compressed game asset.
+let loader
+export async function parseScene(bytes) {
+  if (!loader) {
+    const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
+      import('three/addons/loaders/GLTFLoader.js'),
+      import('three/addons/libs/meshopt_decoder.module.js'),
+    ])
+    loader ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  }
+  return (await loader.parseAsync(bytes, '')).scene
+}
+
 // Decode only requested assets in the standalone download. Share one blob URL
 // per file across views, including repeated visits to Tidebreak.
 const urls = new Map()

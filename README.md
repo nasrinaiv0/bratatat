@@ -2,6 +2,12 @@
 
 A mobile-first Three.js game with offline modes, WebSocket rooms and fictional Philippine city battlefields. The WebGL 2 renderer shares its game logic with the PWA, Capacitor clients and Node server. The armory keeps seven original models with 43 finish slots each, including unpainted options. Unlocks use earned coins.
 
+## Characters
+
+Open **Characters** in the main lobby or go straight to [all 21 models](https://bratatat.nasrinai.com/?mode=characters). Select a portrait, drag to turn the model, or use the side arrows to browse. **Gun** and **Pilot** switch back to your city equipment and playable pilot.
+
+The lobby and Arcade remember the same display model. **Play as Volt** launches [Tidebreak](https://bratatat.nasrinai.com/?mode=tidebreak), the third-person lagoon mission. Only Volt has a playable Tidebreak rig. Browsing the roster leaves your match pilot and equipment unchanged.
+
 ## Camera play
 
 Open **Online → Camera Party** for 2–6 players. Choose **Create room** to show the invite QR, **Scan QR** on a friend's phone to join, or **Public room** to find nearby players without a code. These games need no printed tags. They use the live rear camera, floating virtual rings, and an approved venue. **Camera Rush** is solo. **Play a tag duel** keeps the optional paired-marker game.
@@ -50,4 +56,4 @@ See [map licensing](maps/LICENSE.md) and [font and icon credits](public/credits.
 
 ## Arcade and Tidebreak
 
-Open **Game mode** and choose **Arcade** for the 21-character viewer, classic drone games and live duels, or **Tidebreak** for the 3D lagoon mission. In Arcade, choose **Main lobby** in the mode menu to return to city and camera modes. The two lobbies store loadouts and progress separately. Forward both `/arena` and `/duel` WebSocket paths to the Node server. See [Arcade controls and tests](ARCADE.md), the [character roster](art/validation/Roster.jpg) and the [Blender 5 studio](tools/blender/README.md#bratatat-and-the-character-gallery).
+Open **Game mode** and choose **Arcade** for classic drone games and live duels, or **Tidebreak** for the 3D lagoon mission. In Arcade, use the name under the model to open the roster. Choose **Main lobby** in the mode menu to return to city and camera modes. The two lobbies store loadouts and progress separately. Forward both `/arena` and `/duel` WebSocket paths to the Node server. See [Arcade controls and tests](ARCADE.md), the [character roster](art/validation/Roster.jpg) and the [Blender 5 studio](tools/blender/README.md#bratatat-and-the-character-gallery).

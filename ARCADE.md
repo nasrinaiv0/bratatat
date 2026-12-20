@@ -41,11 +41,11 @@ Both captures play actual browser frames at a fixed simulation rate of eight fra
 
 [All 21 models](art/validation/Roster.jpg) · [Bratatat portrait](art/validation/Bratatat-portrait.png) · [Volt portrait](art/validation/Volt-studio.png) · [Blender projects and optional gallery build](tools/blender/README.md#bratatat-and-the-character-gallery)
 
-New players start with **Bratatat**, a human hero with realistic proportions, red and white armor and a glowing orange chest core. Select the name under the model to open the 21-character roster. Bratatat has a separate entry above the original ten operators, five robots and mechs, and five drones. The game saves your choice by name, so returning players keep their selected character.
+New players start with **Bratatat**, a human hero in red and white armor with a glowing orange chest core. Choose **Characters** in the main lobby or tap the name under the model in Arcade. **All 21** includes Bratatat, ten operators, five robots and mechs, and five drones. Both lobbies share your choice by name on this device. Use `/?mode=characters` to open the picker directly.
 
-Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. Use the side arrows or the loadout slots to switch equipment.
+Drag horizontally with a mouse or finger to turn the model through 360°. With the model focused, arrow keys turn 15° at a time and Home returns to the front. In the main lobby the side arrows browse the active category. In Arcade the side arrows always switch weapons.
 
-Character selection is cosmetic, saves on this device and applies to the lobby. Drone Rush, Practice and Online Duel remain first person. Tidebreak currently uses Volt. The operators share a two-handed pose and a stylized blaster. Its default colors match each suit and other loadouts tint it. Robots, mechs and drones have their own equipment. The 3D viewer requires WebGL 2. Browsers without it retain the swipeable weapon artwork.
+Character selection is cosmetic. The main lobby's **Pilot** tab controls your city pilot and **Gun** controls equipment. Arcade's Drone Rush, Practice and Online Duel remain first person. **Play as Volt** launches Tidebreak, which currently uses Volt. Operators share a two-handed pose and a stylized blaster. Its default colors match each suit and Arcade loadouts tint it. Robots, mechs and drones have their own equipment. Without WebGL 2, the picker still shows portraits and Arcade retains swipeable weapon artwork.
 
 The models in `characters/` are procedural reconstructions of the supplied concept sheets. They use generated face textures and a local thumbnail sheet in `public/`. The hosted and standalone builds include all of these assets. The viewer builds only the selected model, batches parts by material and redraws on changes.
 
@@ -64,6 +64,8 @@ This is a casual multiplayer implementation. The server reconstructs the active 
 Run `npm run test:logic` for the local controller, animation, patrol and duel rules. Run `python tests/tidebreak.py`, `python tests/tidebreak.py --offline` and `python tests/tide-ui.py` for the browser route, offline copy, controls, phone layout and High preset. The [test report](docs/TEST_RESULTS.md) covers capture and profiling commands. The [license inventory](THIRD_PARTY_NOTICES.md) covers direct and transitive dependencies.
 
 With the server running on port 3000, Python Playwright and Chromium installed, run `python tests/arcade-play.py` for offline loading, unlocking, persistence, pause, waves, boss and results. Run `python tests/duel.py` against an empty queue for a real-time two-browser duel. The browser tests use local Chromium. Third-party notices for Three.js and the included fonts and icons are in public/credits.txt.
+
+Run `python tests/character_lobby.py` for main-lobby selection, filters, the direct link, touch rotation in a rotated viewport, loadout isolation across lobbies and the shortcut into Volt's mission.
 
 Run `python tests/rotation.py` to check the default hero, a full turn, mouse, touch and keyboard input, all 21 character selections, saved selection, navigation, and the fallback when WebGL 2 is unavailable.
 

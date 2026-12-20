@@ -1,15 +1,12 @@
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {asset} from '../../assets.js'
+import {asset, parseScene} from '../../assets.js'
 import {unpack,release} from '../world/stream.js'
 
 // Templates are CPU-only. Each live kit owns its own GPU resources and can
 // be evicted independently when the thermal tier or equipped model changes.
 let templates,loading
 export async function decodeKit(bytes){
- const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
- const {scene}=await loader.parseAsync(bytes,'')
+ const scene=await parseScene(bytes)
  scene.updateMatrixWorld(true)
  const result={}
  for(const [name,offset] of [['Halo',46],['Cell',-54]]){

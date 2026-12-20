@@ -1,7 +1,5 @@
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {asset} from '../../assets.js'
+import {asset, parseScene} from '../../assets.js'
 import {unpack,release} from '../world/stream.js'
 import {motor} from './wing.js'
 import {droneBay} from '../../rules.js'
@@ -14,8 +12,7 @@ const tones=Object.fromEntries(Object.entries(colors).map(([k,v])=>[k,new T.Colo
 const capacity=48
 let cached
 export async function decodeFlight(bytes){
- const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
- const {scene}=await loader.parseAsync(bytes,'')
+ const scene=await parseScene(bytes)
  try{
    scene.updateMatrixWorld(true)
    return Object.fromEntries(['Wisp','WispLite','Rotor','RotorLite'].map(name=>{

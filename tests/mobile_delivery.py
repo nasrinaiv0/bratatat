@@ -26,7 +26,8 @@ with sync_playwright() as api:
     assert scripts
     if not os.environ.get('BASELINE'):
         assert result['encoded_bytes'] < 480000, result
-        assert all(not Path(s['file']).name.startswith(('decoder-', 'game-')) for s in scripts)
+        deferred = ('decoder-', 'game-', 'GLTFLoader-', 'meshopt_decoder.')
+        assert all(not Path(s['file']).name.startswith(deferred) for s in scripts)
         for script in scripts:
             address = base + script['file']
             with urlopen(Request(address,headers={'Accept-Encoding':'gzip;q=0,identity'})) as res:

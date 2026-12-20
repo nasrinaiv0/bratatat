@@ -1,17 +1,14 @@
 // Loom is authored in the same units as the seven camera frames. Bind the
 // player's gloves to their sockets before applying the common lens transform.
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {clone as cloneRig} from 'three/addons/utils/SkeletonUtils.js'
-import {asset} from '../../assets.js'
+import {asset, parseScene} from '../../assets.js'
 
 const fitNames=['Index','Middle','Ring','Little','Thumb']
 const restAxis=new T.Vector3(-1,0,0)
 let loading
 export async function decodeGlove(bytes){
- const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
- const {scene}=await loader.parseAsync(bytes,'')
+ const scene=await parseScene(bytes)
  scene.updateMatrixWorld(true)
  const mesh=scene.getObjectByName('LoomShell')
  const lite=scene.getObjectByName('LoomLite')

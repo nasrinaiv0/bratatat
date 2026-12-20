@@ -1,7 +1,5 @@
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
-import {asset} from '../../assets.js'
+import {asset, parseScene} from '../../assets.js'
 import {unpack,release} from '../world/stream.js'
 
 const trim=[0x58eeff,0xff6288,0xffad48,0x70deff,0xff573b,0xffd45e,0xbdff50]
@@ -14,8 +12,7 @@ const radii=[24,21,25,19,34,21,41]
 // Decode object transforms once. Preserve sharp highlight edges and generate
 // planar material coordinates here instead of downloading a second UV stream.
 export async function decodeFrame(bytes,base,detail){
- const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
- const {scene}=await loader.parseAsync(bytes,'')
+ const scene=await parseScene(bytes)
  try{
   scene.updateMatrixWorld(true)
   const mesh=scene.getObjectByName((detail?'Frame':'Lite')+base)
