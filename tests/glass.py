@@ -27,6 +27,11 @@ with sync_playwright() as p:
     for width, height in [(390, 844), (1440, 900)]:
         page = browser.new_page(viewport={"width": width, "height": height}, has_touch=width == 390)
         page.add_init_script('localStorage.bratatatArcade=JSON.stringify({graphics:0,sound:false})')
+        page.goto("http://localhost:3000/")
+        page.wait_for_selector(".character-stage canvas")
+        verify(page)
+        page.click("[data-a=roster]")
+        verify(page)
         page.goto("http://localhost:3000/?mode=arcade")
         page.wait_for_selector(".start")
         verify(page)

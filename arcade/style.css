@@ -1704,6 +1704,15 @@ dialog:has(.scenes) {
 }
 
 /* The character stands between the loadout and launch controls. */
+.portrait-picker {
+  position: absolute;
+  bottom: 0;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: var(--control);
+  font-size: clamp(12px, 2vmin, 16px);
+}
+.portrait-picker .character-art { width: 32px }
 .turn-hint {
   display: none;
 }
@@ -1758,70 +1767,6 @@ dialog:has(.scenes) {
   gap: 6px;
   font: 800 13px Nunito, sans-serif;
   text-shadow: 0 1px 5px #070622;
-}
-dialog:has(.roster) {
-  width: min(790px, 94vw);
-  max-height: 92vh;
-}
-.roster h3 {
-  font-size: 14px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: #dbd9ff;
-  margin: 16px 0 6px;
-}
-.roster > div {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-}
-.roster button {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 5px 0 9px;
-  border-radius: 15px;
-  font-size: 14px;
-  font-weight: 900;
-  background: var(--control);
-}
-.roster button[aria-pressed=true] {
-  color: var(--lime);
-  background: #3c503b;
-  box-shadow: inset 0 0 0 2px var(--lime);
-}
-.roster i {
-  width: min(100%, 11vh, 115px);
-  aspect-ratio: 1;
-  background: var(--portraits) no-repeat;
-  background-size: 500% 400%;
-}
-.roster .featured {
-  width: 100%;
-  flex-direction: row;
-  gap: 16px;
-  padding: 6px;
-  font: italic 900 clamp(19px, 3vw, 26px) 'Exo 2', sans-serif;
-  text-transform: uppercase;
-}
-.roster .featured i {
-  width: min(35%, 14vh, 140px);
-  aspect-ratio: 5 / 4;
-  border-radius: 10px;
-  /* Frame the front portrait in the 1536×1024 turnaround sheet. */
-  background-size: 426.67% auto;
-  background-position: 10% top;
-}
-@media (max-width: 650px) {
-  dialog:has(.roster) {
-    padding: 24px 14px;
-  }
-  .roster > div {
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .roster button {
-    font-size: 12px;
-  }
 }
 @media (orientation: landscape) and (max-width: 1250px),
   (orientation: portrait) and (min-width: 761px) and (aspect-ratio > 4/5) {

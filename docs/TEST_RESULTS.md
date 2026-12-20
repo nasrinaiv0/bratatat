@@ -19,6 +19,7 @@ python tests/arcade-play.py
 python tests/movement.py
 python tests/mobile.py
 python tests/rotation.py
+python tests/character_lobby.py
 python tests/glass.py
 python tests/locations.py
 python tests/duel.py
@@ -29,6 +30,12 @@ python tests/tidebreak.py --offline
 python tests/tidebreak.py --offline --mission --record /tmp/mission-frames
 python tests/tide-benchmark.py --levels 0 1 --output /tmp/tidebreak-benchmark.json
 ```
+
+## Main lobby characters on 20 December 2026
+
+The main lobby and Arcade passed `tests/character_lobby.py` in Chromium using software WebGL. The test covers character filters, wrapped browsing, selection across reloads and both games, the direct picker URL, separate game saves, touch rotation in a portrait viewport, keyboard rotation, entering Tidebreak as Volt and the WebGL-disabled portrait fallback.
+
+`tests/rotation.py` exercised the 21 entries and a full turn. The asset checks in `tests/turntable.mjs`, all 145 world tests and the logic suite passed. `tests/lobbies.py` passed for the hosted build and standalone file. `tests/play.py` passed for the standalone city match and the offline PWA. The synthetic camera check `python tests/camera_showcase.py --models 2 --quality Low --density 1` loaded an articulated glove, baked equipment and airborne targets after the glTF loading change.
 
 ## Automatic weather
 

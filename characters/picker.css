@@ -1,0 +1,98 @@
+/* Both lobbies use the same artwork. Only the city lobby rotates the whole
+   viewport on portrait phones, so it supplies its own dialog dimensions. */
+.turntable canvas[aria-busy=true] { opacity: 0 }
+.turntable:has(canvas[aria-busy=true])::after {
+  content: '';
+  position: absolute;
+  width: clamp(28px, 6vmin, 54px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid #ffffff40;
+  border-top-color: var(--lime);
+  animation: suit-loading .8s linear infinite;
+  pointer-events: none;
+}
+@keyframes suit-loading { to { transform: rotate(1turn) } }
+@media (prefers-reduced-motion: reduce) {
+  .turntable:has(canvas[aria-busy=true])::after { animation: none }
+}
+dialog:has(.roster) {
+  width: min(1080px, var(--roster-width, 94vw));
+  max-height: var(--roster-height, 94vh);
+  padding: clamp(13px, 3vmin, 30px);
+  background: #181830f5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog:has(.roster) h2 {
+  margin: 0 44px 1.5vmin 0;
+  font-size: clamp(20px, 4.2vmin, 36px);
+}
+.character-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(4px, 1vmin, 10px);
+  margin-bottom: 1.8vmin;
+}
+.character-filters button {
+  padding: .55em .95em;
+  background: #ffffff10;
+  border-radius: 12px;
+  color: #dfdef4;
+  font-size: clamp(12px, 1.8vmin, 16px);
+  font-weight: 850;
+}
+.character-filters button[aria-pressed=true] {
+  color: var(--ink);
+  background: var(--lime);
+}
+.roster {
+  display: grid;
+  grid-template-columns: repeat(var(--roster-columns, 7), minmax(0, 1fr));
+  gap: clamp(5px, 1.25vmin, 14px);
+}
+.roster button {
+  flex-direction: column;
+  gap: .3em;
+  padding: .45em .2em .65em;
+  border-radius: clamp(9px, 2vmin, 18px);
+  font-size: clamp(11px, 1.9vmin, 16px);
+  font-weight: 900;
+  line-height: 1.15;
+  background: #ffffff10;
+}
+.roster button[hidden] { display: none }
+.roster button[aria-pressed=true] {
+  color: var(--lime);
+  background: #3c503b;
+  box-shadow: inset 0 0 0 2px var(--lime);
+}
+.character-art {
+  display: block;
+  width: min(100%, 17vmin, 120px);
+  aspect-ratio: 1;
+  border-radius: 12%;
+  background-repeat: no-repeat;
+  background-size: 500% 400%;
+}
+.character-art.featured {
+  /* Crop the front face and chest from the 1536 × 1024 turnaround. */
+  background-size: 426.67% auto;
+  background-position: 10% top;
+}
+@media (max-width: 650px) and (orientation: portrait) {
+  .roster { grid-template-columns: repeat(var(--roster-columns, 3), minmax(0, 1fr)) }
+  .character-filters button { padding-inline: .55em }
+}
+@media (max-width: 500px), (max-height: 500px) {
+  .roster button { padding-block: 4px 6px }
+  .roster .character-art { width: min(100%, 14.5vmin) }
+  .character-filters button { padding-block: .45em }
+}
+@media (max-width: 650px) and (max-height: 650px) {
+  .roster .character-art { width: min(100%, 11vmin) }
+  .roster button { padding-block: 3px 5px }
+}
+@media (hover: hover) {
+  .roster button:hover, .character-filters button:hover { box-shadow: inset 0 0 0 2px #fff8 }
+}

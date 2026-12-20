@@ -1,14 +1,11 @@
 import {cullStatic} from './strips.js'
-import {decodeBytes} from '../../assets.js'
+import {decodeBytes, parseScene} from '../../assets.js'
 import * as T from 'three'
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Retain a small pool of compressed bytes, never retained decoded scenes.
 // Each district owns and releases its own live GPU memory.
 const bytes=new Map(),size=13
-const decoder=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const worldBytes=async path=>{
  const data=window.brWorld?.[path]
  if(data)return decodeBytes(data).buffer
@@ -25,7 +22,7 @@ function request(path){
 }
 export async function glb(path){
  const data=await request(path)
- return (await decoder.parseAsync(data.slice(0),'')).scene
+ return parseScene(data.slice(0))
 }
 export function release(root){
  const gpu=new Set()

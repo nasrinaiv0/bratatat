@@ -1,5 +1,11 @@
 # Tidebreak performance report
 
+## Main lobby roster on 20 December 2026
+
+`python tests/mobile_delivery.py` measured 489,534 encoded JavaScript bytes on the first roster build. Loading the glTF parser and Meshopt decoder on demand brought the tested build to 470,096 bytes, below the 480,000-byte limit. The lobby uses procedural geometry and needs neither decoder. City and camera models still use the same compressed assets.
+
+The measurement covers script response bodies on a fresh 844 × 390 Chromium 156 profile with service workers disabled. It excludes image textures and offline precaching. It makes no prediction about frame rates on physical phones.
+
 ## Automatic weather on 20 December 2026
 
 With a fresh Chromium 156 profile and service workers disabled, `python tests/mobile_delivery.py` measured 457,348 encoded script bytes for `f862f5c` and 458,086 for `cbea66e`. The change added 738 bytes and left 21,914 bytes under the mobile budget. The standalone HTML grew from 26,997,812 to 27,000,125 bytes.

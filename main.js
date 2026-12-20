@@ -1,6 +1,9 @@
 import {canLocate} from './src/ar/location.js'
 import './styles.js'
 import {openLobby} from './lobbies.js'
+import {groups, mechs, roster} from './characters/roster.js'
+import {openRoster, portrait, rememberCharacter, selectedCharacter} from './characters/picker.js'
+import {showCharacter} from './characters/viewer.js'
 import {roomSession,scanRoom} from './src/ar/camera.js'
 import {cameraInvite,invitationCode} from './src/ar/invite.js'
 import {playlists} from './src/ar/modes.js'
@@ -283,7 +286,9 @@ let page = 'Play',
   tracker=null,cameraStream = null,
   gyroAllowed=false,
   requestId = 0
-let pilotPreview=false
+let character = selectedCharacter()
+const browseCharacters = new URLSearchParams(location.search).get('mode') === 'characters'
+state.previewTab = !browseCharacters && ['gun', 'pilot'].includes(state.previewTab) ? state.previewTab : 'character'
 const modes=['Drone Rush','Online Duel','Practice','Squad Battle','Camera Rush','Camera Party','Titan Hunt','Boss Raid','City Patrol']
 const modeMeta=['Solo • Survival','1V1 • Ranked','Solo • Training','2v2 / 10v10','Solo • Camera','Rooms • 2–6','Titan Protocol','Co-op • Online','Solo • Explore']
 const online=()=>[1,3,5,7].includes(mode)
@@ -342,6 +347,39 @@ function profileBox(){
  const look=chosen(),hero=pilotStats(look)
  return `<div class="loadout pilot-card"><div class="meta"><span class="role">${hero.role}</span>${hero.skill}</div><h1>${hero.name}</h1><div class="slots">${cast.map((c,i)=>`<button class="slot hero-slot ${i===look.hero?'selected':''}" aria-label="Select ${c.name}" style="--t:${dyes[[0,3,1,2,4][i]].base}" data-a="pilot:${i}">${icon([Zap,Wind,Shield,Heart,Radio][i],24)}<small>${c.name}</small></button>`).join('')}</div></div>`
 }
+function characterBox() {
+  const id = roster.indexOf(character)
+  const type = id === 0 ? 'Hero' : groups.Operators.includes(character) ? 'Operator' :
+    groups.Drones.includes(character) ? 'Drone' : mechs.includes(character) ? 'Mech' : 'Robot'
+  const picks = [0, 1, 2, roster.indexOf('Titan Guardian')]
+  if (!picks.includes(id)) picks[3] = id
+  return `<div class="loadout character-card">
+    <div class="meta"><span class="role">Lobby • ${type}</span>${id + 1} / ${roster.length}</div>
+    <h1 aria-live="polite">${character}</h1>
+    <div class="slots">${picks.map(i =>
+      `<button class="slot" data-a="preview:${i}" aria-label="Preview ${roster[i]}" aria-pressed="${i === id}">${portrait(i)}</button>`
+    ).join('')}
+    <button class="all" data-a="all-characters" aria-haspopup="dialog" aria-label="All ${roster.length} characters">${icon(LayoutGrid, 20)}All ${roster.length}</button></div>
+  </div>`
+}
+function showLobbyCharacter() {
+  const display = main.querySelector('.display')
+  // Preserve the signature paint of each model, independent of city weapons.
+  if (!showCharacter(display, character, collection[0], true)) {
+    display.classList.add('portrait-only')
+    display.innerHTML = `${portrait(roster.indexOf(character))}<span>Portrait • 3D requires WebGL 2</span>`
+  }
+}
+function pickCharacter(id) {
+  character = roster[id]
+  rememberCharacter(character)
+  state.previewTab = 'character'
+  save()
+  const fromPicker = modal === 'roster'
+  if (fromPicker) close()
+  render()
+  if (fromPicker) main.querySelector('[data-a=roster]').focus({ preventScroll: true })
+}
 function gunStats(g,spec){
  const rows=[['Damage',spec.damage],['Ammo',spec.capacity],['Shot interval',spec.interval+' ms'],['Shots / s',(1000/spec.interval).toFixed(1)],['Reload',(spec.recharge*focusOf(chosen())/1000).toFixed(2)+' s'],['Pulse speed',Math.round(1000*speedOf(g.id))+' u/s']]
  return `<div class="spec weapon-stats">${rows.map(([name,n])=>`<span><b>${n}</b>${name}</span>`).join('')}</div>`
@@ -360,21 +398,29 @@ function header() {
 function lobby() {
   const g = collection[state.gun],
     owned = state.owned
+  const showRoster = state.previewTab === 'character', pilotPreview = state.previewTab === 'pilot'
+  const item = showRoster ? 'character' : pilotPreview ? 'pilot' : 'weapon'
   let quick = owned.slice(0, 4)
   if (!quick.includes(g.id)) quick[3] = g.id
   return `<div class="lobby">
  <button class="profile" data-a="Ranks">${badge(rank())}<div><strong>${ranks[rank()]}</strong>${starRow()}<small>${state.rating.toLocaleString('en-US')} MMR</small></div>${icon(ChevronRight, 17)}</button>
  <button class="place" data-a="locations" aria-label="Choose arena" aria-haspopup="dialog">${locationSign(field(),[4,5].includes(mode))}<span><small>${[4,5].includes(mode)?'CAMERA':field()?field().label+'  •  3D':'ARENA'}</small><strong>${[4,5].includes(mode)?'Camera':field()?.area||locations[state.scene][1]}</strong></span>${sign('down',18)}</button>
- ${pilotPreview?modelBox({name:pilotStats(chosen()).name},true):modelBox(g)}
+ ${showRoster ? `<div class="display character-stage"><div class="turn">${icon(Rotate3d,18)} Drag to rotate 360°</div></div>`
+    : pilotPreview ? modelBox({name:pilotStats(chosen()).name},true) : modelBox(g)}
  <div class="quick-tools">
- <div class="preview-tabs"><button data-a="gun-view" aria-pressed="${!pilotPreview}">${icon(Crosshair,16)} Gun</button><button data-a="hero-view" aria-pressed="${pilotPreview}">${icon(UserRound,16)} Character</button></div>
- <button class="utility" data-a="workshop" aria-label="Customize">${sign('adjust',20)}<span>Customize</span></button>
+ <div class="preview-tabs">
+  <button data-a="roster" aria-pressed="${showRoster}" aria-haspopup="dialog">${icon(LayoutGrid,16)} Characters ${icon(ChevronDown,14)}</button>
+  <button data-a="gun-view" aria-pressed="${state.previewTab === 'gun'}">${icon(Crosshair,16)} Gun</button>
+  <button data-a="hero-view" aria-pressed="${pilotPreview}">${icon(UserRound,16)} Pilot</button>
+ </div>
+ ${showRoster ? `<button class="utility tide-link" data-a="play-volt" aria-label="Play as Volt in Tidebreak">${icon(Waves,20)} Play as Volt</button>`
+   : `<button class="utility" data-a="workshop" aria-label="Customize">${sign('adjust',20)}<span>Customize</span></button>`}
  <button class="utility" data-a="drones" aria-label="Drones">${sign('wing',21)}<span>Drones</span></button>
  <button class="utility online" data-a="friends">${sign('party',21)} Online</button>
  </div>
- <button aria-label="Previous weapon" class="arrow prev" data-a="prev">${sign('prev',30)}</button>
- <button aria-label="Next weapon" class="arrow next" data-a="next">${sign('next',30)}</button>
- ${pilotPreview?profileBox():`<div class="loadout"><div class="meta">${tierTag(g)} <span>${g.type}${g.finish ? ' • ' + g.finish : ''}</span></div>
+ <button aria-label="Previous ${item}" class="arrow prev" data-a="prev">${sign('prev',30)}</button>
+ <button aria-label="Next ${item}" class="arrow next" data-a="next">${sign('next',30)}</button>
+ ${showRoster ? characterBox() : pilotPreview ? profileBox() : `<div class="loadout"><div class="meta">${tierTag(g)} <span>${g.type}${g.finish ? ' • ' + g.finish : ''}</span></div>
  <h1>${g.name}</h1>
  <div class="slots">${quick.map((id) => `<button aria-label="Equip ${collection[id].name}" style="--t:${collection[id].color}" class="slot ${id === g.id ? 'selected' : ''}" data-a="equip:${id}">${weapon(collection[id])}</button>`).join('')}
  <button aria-label="View armory" class="all" data-a="Armory">${icon(LayoutGrid, 26)}</button></div></div>`}
@@ -453,7 +499,10 @@ function render() {
     }
     fill()
   }
-  if(page==='Play')preview(collection[state.gun],main,pilotPreview?chosen():null)
+  if (page === 'Play') {
+    if (state.previewTab === 'character') showLobbyCharacter()
+    else preview(collection[state.gun], main, state.previewTab === 'pilot' ? chosen() : null)
+  }
 }
 function pop(kind, title, body, back = true) {
   if (dialog.contains($('output'))) {
@@ -516,7 +565,7 @@ dialog.addEventListener('change', (e) => {
 })
 function equip(id) {
   if (!state.owned.includes(id)) return
-  pilotPreview=false
+  state.previewTab = 'gun'
   if(state.reserve%7===id%7)state.reserve=state.gun
   state.gun = id
   page = 'Play'
@@ -940,7 +989,11 @@ function act(action) {
   switch (a) {
     case 'next':
     case 'prev': {
-      if(pilotPreview){selectHero((state.hero+(a==='next'?1:-1)+cast.length)%cast.length);break}
+      if (state.previewTab === 'character') {
+        pickCharacter((roster.indexOf(character) + (a === 'next' ? 1 : -1) + roster.length) % roster.length)
+        break
+      }
+      if(state.previewTab==='pilot'){selectHero((state.hero+(a==='next'?1:-1)+cast.length)%cast.length);break}
       const arr = state.owned
       equip(
         arr[
@@ -968,9 +1021,17 @@ function act(action) {
     case 'field':state.field=value;if([4,5].includes(mode)||mode===8&&!field()?.urban)mode=0;save();close();render();break
     case 'pilot':selectHero(id);break
     case 'dye':selectLook('dye',id);dress();break
-    case 'gun-view':pilotPreview=false;render();break
-    case 'hero-view':pilotPreview=true;render();break
-    case 'workshop':if(pilotPreview)dress();else studio();break
+    case 'all-characters':
+    case 'roster':openRoster(dialog, pop, character);break
+    case 'preview':
+    case 'character':pickCharacter(id);break
+    case 'gun-view':
+    case 'hero-view':
+      state.previewTab = a === 'gun-view' ? 'gun' : 'pilot'
+      save()
+      render()
+      break
+    case 'workshop':if(state.previewTab==='pilot')dress();else studio();break
     case 'sample':bench.pick(id);render();break
     case 'shelf':bench.show(id);render();break
     case 'cycle':bench.shift(id);render();break
@@ -1101,6 +1162,7 @@ function act(action) {
       close()
       render()
       break
+    case 'play-volt':return openLobby('tidebreak')
     case 'arcade':
     case 'tidebreak':
       return openLobby(a)
@@ -1211,6 +1273,7 @@ window.addEventListener('hashchange',()=>{
 })
 if(partyInvitation)partyMenu(partyInvitation[1].toUpperCase())
 if(invitation)friends(invitation[1].toUpperCase())
+if (browseCharacters && !modal) openRoster(dialog, pop, character)
 if (
   !native && !window.brAssets &&
   location.protocol !== 'file:' &&
