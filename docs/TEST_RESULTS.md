@@ -37,6 +37,8 @@ The main lobby and Arcade passed `tests/character_lobby.py` in Chromium using so
 
 `tests/rotation.py` exercised the 21 entries and a full turn. The asset checks in `tests/turntable.mjs`, all 145 world tests and the logic suite passed. `tests/lobbies.py` passed for the hosted build and standalone file. `tests/play.py` passed for the standalone city match and the offline PWA. The synthetic camera check `python tests/camera_showcase.py --models 2 --quality Low --density 1` loaded an articulated glove, baked equipment and airborne targets after the glTF loading change.
 
+A separate Chromium sweep checked toolbar clearance and button hit targets in 425 viewport cases with a returning profile. Eight regression sizes are in the lobby test. To check an installed copy, start on `6c62471` and let the game cache, switch the same origin to the new build, then reopen online. Wait for the new service worker to activate and reload offline. This upgrade kept Ghost selected and preserved both balances. The previous lobby can appear during the first online update. Clearing site data would erase saves.
+
 ## Automatic weather
 
 On 20 December 2026, `cbea66e` combined the weather changes with the newer camera arena at `f862f5c`. The production and standalone builds, all 145 world tests, five gameplay suites and 21 turntable checks passed. Both clients in `tests/world/auto-weather.py` saw daylight change to blue hour after 26 seconds. The 20-seat room test verified 640 inputs and a reconnect. The 5v5 camera transport test processed 750 frames and rejoined without bot replacement.

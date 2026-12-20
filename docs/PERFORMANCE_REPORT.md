@@ -2,7 +2,7 @@
 
 ## Main lobby roster on 20 December 2026
 
-`python tests/mobile_delivery.py` measured 489,534 encoded JavaScript bytes on the first roster build. Loading the glTF parser and Meshopt decoder on demand brought the tested build to 470,096 bytes, below the 480,000-byte limit. The lobby uses procedural geometry and needs neither decoder. City and camera models still use the same compressed assets.
+`python tests/mobile_delivery.py` measured 489,534 encoded JavaScript bytes on the first roster build. Loading the glTF parser and Meshopt decoder on demand brought the final responsive build to 470,213 bytes, below the 480,000-byte limit. The lobby uses procedural geometry and needs neither decoder. City and camera models still use the same compressed assets.
 
 The measurement covers script response bodies on a fresh 844 × 390 Chromium 156 profile with service workers disabled. It excludes image textures and offline precaching. It makes no prediction about frame rates on physical phones.
 

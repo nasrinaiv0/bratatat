@@ -100,6 +100,7 @@ with sync_playwright() as api:
 
     p = phone()
     p.add_init_script("""
+        localStorage.bratatat = JSON.stringify({xp:5000,field:'prism',sound:false})
         localStorage.bratatatArcade = JSON.stringify({character:'Frost'})
         const original = HTMLCanvasElement.prototype.getContext
         HTMLCanvasElement.prototype.getContext = function(type, ...args) {
@@ -109,6 +110,19 @@ with sync_playwright() as api:
     p.goto(base)
     p.wait_for_selector('.portrait-only')
     assert p.locator('.lobby h1').text_content() == 'Frost'
+    p.evaluate('document.fonts.ready')
+    for width, height in [(568, 320), (568, 390), (768, 400), (816, 700),
+                          (1121, 720), (1200, 675), (1280, 720), (1920, 320)]:
+        p.set_viewport_size(dict(width=width, height=height))
+        assert p.evaluate("""() => {
+            const [rank, tools, location] = ['.profile', '.quick-tools', '.place']
+              .map(s => document.querySelector(s).getBoundingClientRect())
+            const prev = document.querySelector('.prev')
+            const box = prev.getBoundingClientRect()
+            return rank.right < tools.left && tools.right < location.left &&
+              prev.contains(document.elementFromPoint(box.left + box.width/2, box.top + box.height/2))
+        }"""), (width, height)
+    p.set_viewport_size(dict(width=844, height=390))
     tap('roster')
     tap('character:20')
     assert p.locator('.lobby h1').text_content() == 'Heavy Drone'
@@ -116,4 +130,4 @@ with sync_playwright() as api:
     p.close()
     assert not errors, errors
     browser.close()
-    print('Legacy Arcade selection and WebGL-disabled portrait fallback passed')
+    print('Legacy Arcade selection, toolbar clearance and WebGL-disabled portrait fallback passed')
